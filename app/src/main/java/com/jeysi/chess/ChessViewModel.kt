@@ -17,6 +17,7 @@ import com.jeysi.chess.engine.Square
 import com.jeysi.chess.model.BoardTheme
 import com.jeysi.chess.model.GameMode
 import com.jeysi.chess.model.NewGameConfig
+import com.jeysi.chess.model.PieceStyle
 import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.multiplayer.ConnectionState
 import com.jeysi.chess.multiplayer.DiscoveredPeer
@@ -46,8 +47,10 @@ enum class AppScreen {
 
 data class ChessUiState(
     val screen: AppScreen = AppScreen.HOME,
+    val backStack: List<AppScreen> = listOf(AppScreen.HOME),
     val config: NewGameConfig = NewGameConfig(),
     val boardTheme: BoardTheme = BoardTheme.EMERALD,
+    val pieceStyle: PieceStyle = PieceStyle.CERAMIC_3D,
     val showCoordinates: Boolean = true,
     val showLegalHints: Boolean = true,
     val gameState: GameState = ChessEngine.initialState(),
@@ -101,6 +104,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             boardTheme = runCatching {
                 BoardTheme.valueOf(prefs.getString("board_theme", BoardTheme.EMERALD.name)!!)
             }.getOrDefault(BoardTheme.EMERALD),
+            pieceStyle = runCatching {
+                PieceStyle.valueOf(prefs.getString("piece_style", PieceStyle.CERAMIC_3D.name)!!)
+            }.getOrDefault(PieceStyle.CERAMIC_3D),
             showCoordinates = prefs.getBoolean("show_coords", true),
             showLegalHints = prefs.getBoolean("show_legal_hints", true),
             localPlayerName = prefs.getString("player_name", multiplayer.defaultPlayerName)
@@ -175,6 +181,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(boardTheme = theme) }
     }
 
+    fun setPieceStyle(style: PieceStyle) {
+        prefs.edit().putString("piece_style", style.name).apply()
+        _uiState.update { it.copy(pieceStyle = style) }
+    }
+
     fun setShowCoordinates(show: Boolean) {
         prefs.edit().putBoolean("show_coords", show).apply()
         _uiState.update { it.copy(showCoordinates = show) }
@@ -193,6 +204,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Navigation & Lobby ---
 
+    private fun pushScreen(stack: List<AppScreen>, target: AppScreen): List<AppScreen> =
+        if (stack.lastOrNull() == target) stack else stack + target
+
     fun openMultiplayerLobby(transport: MultiplayerTransportType) {
         val mode = if (transport == MultiplayerTransportType.HOTSPOT_WIFI) {
             GameMode.HOTSPOT_MULTIPLAYER
@@ -202,6 +216,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 screen = AppScreen.MULTIPLAYER_LOBBY,
+                backStack = pushScreen(it.backStack, AppScreen.MULTIPLAYER_LOBBY),
                 lobbyTransport = transport,
                 config = it.config.copy(mode = mode)
             )
@@ -213,14 +228,30 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun navigateHome() {
-        aiJob?.cancel()
-        hintJob?.cancel()
-        clockJob?.cancel()
-        multiplayer.disconnectAll()
+    fun navigateBack() {
+        val current = _uiState.value
+        val previousStack = if (current.backStack.size > 1) {
+            current.backStack.dropLast(1)
+        } else {
+            listOf(AppScreen.HOME)
+        }
+        val target = previousStack.last()
+
+        if (current.screen == AppScreen.GAME) {
+            aiJob?.cancel()
+            hintJob?.cancel()
+            clockJob?.cancel()
+            if (current.isMultiplayer) {
+                multiplayer.disconnectAll()
+            }
+        } else if (target == AppScreen.HOME) {
+            multiplayer.disconnectAll()
+        }
+
         _uiState.update {
             it.copy(
-                screen = AppScreen.HOME,
+                screen = target,
+                backStack = previousStack,
                 selectedSquare = null,
                 legalMovesForSelection = emptyList(),
                 pendingPromotion = null,
@@ -230,9 +261,17 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 incomingDrawOffer = false,
                 incomingUndoRequest = false,
                 incomingRematchRequest = false,
-                localMultiplayerColor = null,
-                activeMultiplayerTransport = null
+                localMultiplayerColor = if (target == AppScreen.GAME) it.localMultiplayerColor else null,
+                activeMultiplayerTransport = if (target == AppScreen.GAME) it.activeMultiplayerTransport else null
             )
+        }
+
+        if (target == AppScreen.MULTIPLAYER_LOBBY) {
+            if (_uiState.value.lobbyTransport == MultiplayerTransportType.HOTSPOT_WIFI) {
+                multiplayer.startWifiDiscovery()
+            } else {
+                multiplayer.refreshBluetoothPaired()
+            }
         }
     }
 
@@ -289,6 +328,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 screen = AppScreen.GAME,
+                backStack = pushScreen(it.backStack, AppScreen.GAME),
                 gameState = initial,
                 selectedSquare = null,
                 legalMovesForSelection = emptyList(),
@@ -330,6 +370,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 screen = AppScreen.GAME,
+                backStack = pushScreen(it.backStack, AppScreen.GAME),
                 config = it.config.copy(
                     mode = mode,
                     playerColor = conn.localColor,
@@ -670,16 +711,6 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     fun flipBoard() {
         _uiState.update { it.copy(flipped = !it.flipped) }
-    }
-
-    fun currentPgn(): String {
-        val st = _uiState.value
-        return ChessEngine.exportPgn(
-            state = st.gameState,
-            whiteName = st.whitePlayerName,
-            blackName = st.blackPlayerName,
-            timeControl = st.config.timeControl.pgnLabel()
-        )
     }
 
     // --- Chess Clocks ---

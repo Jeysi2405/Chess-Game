@@ -1,5 +1,11 @@
 package com.jeysi.chess.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -12,7 +18,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,9 +50,12 @@ import com.jeysi.chess.engine.Move
 import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.Square
 import com.jeysi.chess.model.BoardTheme
+import com.jeysi.chess.model.PieceStyle
 import com.jeysi.chess.ui.theme.GoogleSansFamily
+import kotlin.math.PI
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 @Composable
 fun ChessBoardView(
@@ -53,6 +64,7 @@ fun ChessBoardView(
     legalMoves: List<Move>,
     hintMove: Move?,
     boardTheme: BoardTheme,
+    pieceStyle: PieceStyle,
     flipped: Boolean,
     showCoordinates: Boolean,
     showLegalHints: Boolean,
@@ -73,6 +85,44 @@ fun ChessBoardView(
     var draggingFrom by remember { mutableStateOf<Square?>(null) }
     var draggingPiece by remember { mutableStateOf<Piece?>(null) }
     var dragPointer by remember { mutableStateOf(Offset.Zero) }
+    var skipNextMoveAnimation by remember { mutableStateOf(false) }
+
+    // Smooth interactive piece slide animation for tap-to-move, AI moves, and multiplayer moves
+    var lastSeenHistorySize by remember { mutableIntStateOf(gameState.history.size) }
+    var animatingMove by remember { mutableStateOf<Move?>(null) }
+    val moveProgress = remember { Animatable(1f) }
+
+    LaunchedEffect(gameState.history.size, gameState.lastMove) {
+        val currentSize = gameState.history.size
+        val latest = gameState.lastMove
+        if (currentSize > lastSeenHistorySize && latest != null) {
+            lastSeenHistorySize = currentSize
+            if (skipNextMoveAnimation) {
+                skipNextMoveAnimation = false
+                animatingMove = null
+                moveProgress.snapTo(1f)
+            } else {
+                animatingMove = latest
+                moveProgress.snapTo(0f)
+                moveProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing)
+                )
+                animatingMove = null
+            }
+        } else {
+            lastSeenHistorySize = currentSize
+            animatingMove = null
+            moveProgress.snapTo(1f)
+        }
+    }
+
+    // Subtle spring lift when a piece is selected
+    val selectedScale by animateFloatAsState(
+        targetValue = if (selectedSquare != null) 1.08f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+        label = "selectedPieceScale"
+    )
 
     BoxWithConstraints(
         modifier = modifier.aspectRatio(1f)
@@ -130,6 +180,7 @@ fun ChessBoardView(
                             draggingFrom = null
                             draggingPiece = null
                             if (from != null && to != null && from != to) {
+                                skipNextMoveAnimation = true
                                 onDragMove(from, to)
                             }
                         },
@@ -143,6 +194,17 @@ fun ChessBoardView(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val sqSize = size.width / 8f
                 val lastMove = gameState.lastMove
+                val activeAnim = animatingMove
+                val animT = moveProgress.value
+
+                // Determine castling rook squares if animating a castle
+                val castleRookFromTo: Pair<Square, Square>? = when {
+                    activeAnim?.isCastleKingside == true ->
+                        Square(activeAnim.from.rank, 7) to Square(activeAnim.from.rank, 5)
+                    activeAnim?.isCastleQueenside == true ->
+                        Square(activeAnim.from.rank, 0) to Square(activeAnim.from.rank, 3)
+                    else -> null
+                }
 
                 for (row in 0..7) {
                     for (col in 0..7) {
@@ -184,10 +246,16 @@ fun ChessBoardView(
                         }
 
                         val piece = gameState.pieceAt(sq)
-                        if (piece != null && sq != draggingFrom) {
-                            val pad = sqSize * 0.06f
-                            translate(left = topLeft.x + pad, top = topLeft.y + pad) {
-                                drawScaledPiece(piece, Size(sqSize - pad * 2f, sqSize - pad * 2f))
+                        val isHiddenForAnim = activeAnim != null && animT < 1f &&
+                            (sq == activeAnim.to || sq == castleRookFromTo?.second)
+
+                        if (piece != null && sq != draggingFrom && !isHiddenForAnim) {
+                            val scale = if (sq == selectedSquare) selectedScale else 1f
+                            val basePad = sqSize * 0.06f
+                            val drawW = (sqSize - basePad * 2f) * scale
+                            val offsetAdjust = (sqSize - drawW) / 2f
+                            translate(left = topLeft.x + offsetAdjust, top = topLeft.y + offsetAdjust) {
+                                drawScaledPiece(piece, pieceStyle, Size(drawW, drawW))
                             }
                         }
 
@@ -213,6 +281,41 @@ fun ChessBoardView(
                     }
                 }
 
+                // Draw smoothly sliding piece(s) above the board
+                if (activeAnim != null && animT < 1f) {
+                    val liftScale = 1f + 0.09f * sin(animT * PI).toFloat()
+
+                    // Castling rook slide
+                    if (castleRookFromTo != null) {
+                        val rookPiece = gameState.pieceAt(castleRookFromTo.second)
+                        if (rookPiece != null) {
+                            val (rfc, rfr) = squareToColRow(castleRookFromTo.first)
+                            val (rtc, rtr) = squareToColRow(castleRookFromTo.second)
+                            val rx = (rfc + (rtc - rfc) * animT) * sqSize
+                            val ry = (rfr + (rtr - rfr) * animT) * sqSize
+                            val pad = sqSize * 0.06f
+                            val drawW = sqSize - pad * 2f
+                            translate(left = rx + pad, top = ry + pad) {
+                                drawScaledPiece(rookPiece, pieceStyle, Size(drawW, drawW))
+                            }
+                        }
+                    }
+
+                    // Primary moving piece slide
+                    val movedPiece = gameState.pieceAt(activeAnim.to)
+                    if (movedPiece != null) {
+                        val (fc, fr) = squareToColRow(activeAnim.from)
+                        val (tc, tr) = squareToColRow(activeAnim.to)
+                        val x = (fc + (tc - fc) * animT) * sqSize
+                        val y = (fr + (tr - fr) * animT) * sqSize
+                        val drawW = (sqSize - sqSize * 0.12f) * liftScale
+                        val adj = (sqSize - drawW) / 2f
+                        translate(left = x + adj, top = y + adj) {
+                            drawScaledPiece(movedPiece, pieceStyle, Size(drawW, drawW))
+                        }
+                    }
+                }
+
                 if (hintMove != null) {
                     val (fc, fr) = squareToColRow(hintMove.from)
                     val (tc, tr) = squareToColRow(hintMove.to)
@@ -222,7 +325,7 @@ fun ChessBoardView(
                 }
             }
 
-            // Crisp coordinates rendered INSIDE the edge squares
+            // Crisp coordinates inside the edge squares
             if (showCoordinates) {
                 for (i in 0..7) {
                     val rankNum = if (flipped) i + 1 else 8 - i
@@ -268,6 +371,7 @@ fun ChessBoardView(
                 val halfPx = (squarePx * 1.25f) / 2f
                 ChessPieceGraphic(
                     piece = activePiece,
+                    style = pieceStyle,
                     modifier = Modifier
                         .offset {
                             IntOffset(
@@ -284,14 +388,12 @@ fun ChessBoardView(
 
 private fun adaptiveLegalDotColor(theme: BoardTheme, squareColor: Color): Color {
     return if (squareColor.luminance() < 0.22f) {
-        // Dark square (e.g. Obsidian / Smoked Walnut / Midnight dark): use bright theme-tinted light dot
         Color(
             red = (theme.lightSquare.red * 0.45f + 0.55f).coerceIn(0f, 1f),
             green = (theme.lightSquare.green * 0.45f + 0.55f).coerceIn(0f, 1f),
             blue = (theme.lightSquare.blue * 0.45f + 0.55f).coerceIn(0f, 1f)
         )
     } else {
-        // Light or mid square: tint with deepened theme darkSquare for organic harmony
         Color(
             red = (theme.darkSquare.red * 0.42f).coerceIn(0f, 1f),
             green = (theme.darkSquare.green * 0.42f).coerceIn(0f, 1f),
@@ -302,7 +404,6 @@ private fun adaptiveLegalDotColor(theme: BoardTheme, squareColor: Color): Color 
 
 private fun adaptiveCoordColor(theme: BoardTheme, isLightSquare: Boolean, squareColor: Color): Color {
     val opposite = if (isLightSquare) theme.darkSquare else theme.lightSquare
-    // Guarantee readable contrast on very dark monochrome boards like Obsidian
     return if (squareColor.luminance() < 0.14f && opposite.luminance() < 0.35f) {
         Color(0xFFD4D4D8)
     } else if (squareColor.luminance() < 0.25f && isLightSquare) {
@@ -352,12 +453,13 @@ private fun DrawScope.drawHintArrow(
 
 private fun DrawScope.drawScaledPiece(
     piece: Piece,
+    style: PieceStyle,
     targetSize: Size
 ) {
     val sx = targetSize.width / size.width
     val sy = targetSize.height / size.height
     drawContext.canvas.save()
     drawContext.canvas.scale(sx, sy)
-    drawChessPiece(piece)
+    drawChessPiece(piece, style)
     drawContext.canvas.restore()
 }

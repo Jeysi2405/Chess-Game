@@ -16,6 +16,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -68,15 +69,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.jeysi.chess.engine.Piece
+import com.jeysi.chess.engine.PieceColor
+import com.jeysi.chess.engine.PieceType
 import com.jeysi.chess.model.BoardTheme
+import com.jeysi.chess.model.PieceStyle
+import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.OutlineCloseButton
 import com.jeysi.chess.ui.components.PhosphorIcon
-import com.jeysi.chess.ui.components.SmoothBottomSheet
 import com.jeysi.chess.ui.screens.GameScreen
 import com.jeysi.chess.ui.screens.HomeScreen
 import com.jeysi.chess.ui.screens.MultiplayerLobbyScreen
@@ -101,8 +107,16 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.8.0" to listOf(
+        "Added 3 new 3D chess piece sets: 3D Ceramic, 3D Metallic, and 3D Classic.",
+        "Added smooth sliding animations when chess pieces move.",
+        "Upgraded Settings to a clean full-screen view.",
+        "Fixed Back navigation so it always returns to the exact previous screen.",
+        "Removed PGN export and history sheet for a simpler game screen.",
+        "Added a clearer Changelog label on the Changelog screen."
+    ),
     "v1.7.0" to listOf(
-        "Pressing Back in gameplay or multiplayer now returns to the main screen instead of closing the app.",
+        "Pressing Back in gameplay or multiplayer now returns to the previous screen instead of closing the app.",
         "Moved rank numbers and file letters inside the board squares.",
         "Made legal move dots automatically adapt to each board theme.",
         "Grouped all board themes and AI level choices into unified outlined containers.",
@@ -114,34 +128,19 @@ private val APP_CHANGELOG = listOf(
         "Cleaned up unused fonts and code for a tidier build."
     ),
     "v1.5.0" to listOf(
-        "Updated text font to Urbanist and number font to Squada One.",
-        "Switched chess pieces to the Bauhaus Geometric set.",
-        "Redesigned board with clearer outer numbers and letters.",
         "Made Changelog full-screen with an outlined close button.",
-        "Added outlined close buttons, smooth animations, outlined AI levels, and a download indicator when updates are found."
+        "Added outlined close buttons, smooth animations, and a download indicator when updates are found."
     ),
     "v1.4.0" to listOf(
-        "Updated app logo to the Bento Grid King monochrome icon.",
-        "Redesigned all chess pieces in the clean Phosphor Line monoline style."
-    ),
-    "v1.3.1" to listOf(
-        "Cleaned up update notes to show only the new changes without markdown symbols."
+        "Updated app logo to the Bento Grid King monochrome icon."
     ),
     "v1.3.0" to listOf(
         "Added Android notifications whenever a new update is ready.",
-        "Added a Changelog viewer inside Settings.",
-        "Added a spinning refresh icon when checking for updates.",
-        "Made the gameplay bottom bar a floating rounded pill.",
-        "Replaced player color dots with person icons in gameplay."
+        "Added a Changelog viewer inside Settings and a spinning refresh icon when checking for updates.",
+        "Made the gameplay bottom bar a floating rounded pill with person icons."
     ),
     "v1.2.0" to listOf(
-        "Switched to a deeper dark monochrome theme with crisp outlines.",
-        "Added outlined Bento cards on the Home screen.",
-        "Made buttons and pills fully rounded across the app."
-    ),
-    "v1.1.0" to listOf(
-        "Made the chessboard stretch edge-to-edge.",
-        "Replaced cluttered popups with smooth bottom sheets."
+        "Switched to a deeper dark monochrome theme with outlined Bento mode cards and rounded buttons."
     ),
     "v1.0.0" to listOf(
         "Initial release with full chess rules, AI, Pass & Play, Hotspot/Wi-Fi, Bluetooth, clocks, hints, and in-app updates."
@@ -152,7 +151,7 @@ private val APP_CHANGELOG = listOf(
 private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
     val context = LocalContext.current
     val uiState by vm.uiState.collectAsStateWithLifecycle()
-    var showSettingsSheet by remember { mutableStateOf(false) }
+    var showSettingsScreen by remember { mutableStateOf(false) }
     var showChangelogScreen by remember { mutableStateOf(false) }
     var updateDialogDismissed by remember { mutableStateOf(false) }
 
@@ -176,7 +175,6 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
         }
     }
 
-    // Re-open dialog automatically whenever a fresh UpdateAvailable arrives
     LaunchedEffect(uiState.updateState) {
         if (uiState.updateState is UpdateState.UpdateAvailable ||
             uiState.updateState is UpdateState.UpToDate ||
@@ -212,7 +210,7 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
                     onSelectTimeControl = vm::setTimeControl,
                     onStartLocalGame = vm::startLocalGame,
                     onOpenMultiplayerLobby = vm::openMultiplayerLobby,
-                    onOpenSettings = { showSettingsSheet = true },
+                    onOpenSettings = { showSettingsScreen = true },
                     onOpenUpdate = { updateDialogDismissed = false }
                 )
 
@@ -227,7 +225,7 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
                     onHostBluetooth = vm::hostBluetoothMatch,
                     onJoinBluetooth = vm::joinBluetoothMatch,
                     onCancelConnection = vm::cancelMultiplayerConnection,
-                    onBack = vm::navigateHome
+                    onBack = vm::navigateBack
                 )
 
                 AppScreen.GAME -> GameScreen(
@@ -245,36 +243,37 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
                     onRematch = vm::requestRematch,
                     onRespondRematch = vm::respondRematchRequest,
                     onFlipBoard = vm::flipBoard,
-                    onOpenSettings = { showSettingsSheet = true },
-                    onGetPgn = vm::currentPgn,
-                    onBackHome = vm::navigateHome
+                    onOpenSettings = { showSettingsScreen = true },
+                    onBack = vm::navigateBack
                 )
             }
         }
 
-        if (showSettingsSheet) {
-            SettingsBottomSheet(
+        // Full-screen Settings (preserves underlying screen so Back returns right where you came from)
+        AnimatedVisibility(
+            visible = showSettingsScreen,
+            enter = slideInVertically(initialOffsetY = { it / 6 }, animationSpec = tween(240)) + fadeIn(tween(200)),
+            exit = slideOutVertically(targetOffsetY = { it / 6 }, animationSpec = tween(200)) + fadeOut(tween(180))
+        ) {
+            SettingsFullScreen(
                 uiState = uiState,
                 onSelectTheme = vm::setBoardTheme,
+                onSelectPieceStyle = vm::setPieceStyle,
                 onToggleCoordinates = vm::setShowCoordinates,
                 onToggleLegalHints = vm::setShowLegalHints,
-                onOpenChangelog = {
-                    showSettingsSheet = false
-                    showChangelogScreen = true
-                },
+                onOpenChangelog = { showChangelogScreen = true },
                 onCheckUpdates = {
                     if (uiState.updateState is UpdateState.UpdateAvailable) {
-                        showSettingsSheet = false
                         updateDialogDismissed = false
                     } else {
                         vm.checkForUpdates(silentIfUpToDate = false)
                     }
                 },
-                onDismiss = { showSettingsSheet = false }
+                onClose = { showSettingsScreen = false }
             )
         }
 
-        // Full-screen animated Changelog with outlined X button
+        // Full-screen Changelog layered above Settings so Back returns directly to Settings
         AnimatedVisibility(
             visible = showChangelogScreen,
             enter = slideInVertically(initialOffsetY = { it / 6 }, animationSpec = tween(240)) + fadeIn(tween(200)),
@@ -290,7 +289,6 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
             onDownload = vm::downloadUpdate,
             onDismissLater = {
                 if (uiState.updateState is UpdateState.UpdateAvailable) {
-                    // Keep UpdateAvailable state so download icon + red dot remains visible
                     updateDialogDismissed = true
                 } else {
                     vm.dismissUpdateState()
@@ -301,15 +299,18 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
 }
 
 @Composable
-private fun SettingsBottomSheet(
+private fun SettingsFullScreen(
     uiState: ChessUiState,
     onSelectTheme: (BoardTheme) -> Unit,
+    onSelectPieceStyle: (PieceStyle) -> Unit,
     onToggleCoordinates: (Boolean) -> Unit,
     onToggleLegalHints: (Boolean) -> Unit,
     onOpenChangelog: () -> Unit,
     onCheckUpdates: () -> Unit,
-    onDismiss: () -> Unit
+    onClose: () -> Unit
 ) {
+    BackHandler(onBack = onClose)
+
     val isChecking = uiState.updateState is UpdateState.Checking
     val hasUpdate = uiState.updateState is UpdateState.UpdateAvailable
     val infiniteTransition = rememberInfiniteTransition(label = "updateSpin")
@@ -323,161 +324,302 @@ private fun SettingsBottomSheet(
         label = "spinAngle"
     )
 
-    SmoothBottomSheet(
-        title = "Settings",
-        onDismiss = onDismiss
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
-        Text(
-            text = "BOARD THEME",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            letterSpacing = 1.sp
-        )
-        Spacer(Modifier.height(10.dp))
-        // All 6 board themes united inside one clean outlined container
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.weight(1f)
+            )
+            OutlineCloseButton(onClick = onClose)
+        }
+
+        Spacer(Modifier.height(18.dp))
+
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(MaterialTheme.colorScheme.background)
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
-                .padding(6.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            BoardTheme.entries.chunked(3).forEach { rowThemes ->
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    rowThemes.forEach { theme ->
-                        ThemeSwatchCard(
-                            theme = theme,
-                            selected = uiState.boardTheme == theme,
-                            onClick = { onSelectTheme(theme) },
+            // Board Theme (unified single outline)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "BOARD THEME",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    letterSpacing = 1.sp
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                        .padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    BoardTheme.entries.chunked(3).forEach { rowThemes ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            rowThemes.forEach { theme ->
+                                ThemeSwatchCard(
+                                    theme = theme,
+                                    selected = uiState.boardTheme == theme,
+                                    onClick = { onSelectTheme(theme) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Piece Style (3 3D Sets + Bauhaus in unified single outline)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "CHESS PIECES",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    letterSpacing = 1.sp
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                        .padding(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    PieceStyle.entries.chunked(2).forEach { rowStyles ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            rowStyles.forEach { style ->
+                                PieceStyleSwatch(
+                                    style = style,
+                                    selected = uiState.pieceStyle == style,
+                                    onClick = { onSelectPieceStyle(style) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Gameplay Display Options (unified single outline)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "DISPLAY",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    letterSpacing = 1.sp
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Coordinates",
+                            style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = uiState.showCoordinates,
+                            onCheckedChange = onToggleCoordinates
+                        )
+                    }
+
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Legal Move Dots",
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = uiState.showLegalHints,
+                            onCheckedChange = onToggleLegalHints
                         )
                     }
                 }
             }
-        }
 
-        Spacer(Modifier.height(18.dp))
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Coordinates",
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f)
-            )
-            Switch(
-                checked = uiState.showCoordinates,
-                onCheckedChange = onToggleCoordinates
-            )
-        }
-
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Legal Move Dots",
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f)
-            )
-            Switch(
-                checked = uiState.showLegalHints,
-                onCheckedChange = onToggleLegalHints
-            )
-        }
-
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(onClick = onOpenChangelog)
-                .padding(vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PhosphorIcon(
-                resId = R.drawable.ic_ph_list_bullets_regular,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(19.dp)
-            )
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = "Changelog",
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f)
-            )
-            PhosphorIcon(
-                resId = R.drawable.ic_ph_caret_right_regular,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-
-        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(enabled = !isChecking, onClick = onCheckUpdates)
-                .padding(vertical = 15.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                PhosphorIcon(
-                    resId = if (hasUpdate) {
-                        R.drawable.ic_ph_download_simple_regular
-                    } else {
-                        R.drawable.ic_ph_arrows_clockwise_regular
-                    },
-                    contentDescription = null,
-                    tint = if (isChecking || hasUpdate) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier
-                        .size(19.dp)
-                        .rotate(if (isChecking) spinAngle else 0f)
+            // App & Updates (unified single outline)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "APP",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    letterSpacing = 1.sp
                 )
-                if (hasUpdate) {
-                    Box(
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Row(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.error)
-                    )
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenChangelog)
+                            .padding(vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_list_bullets_regular,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(19.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "Changelog",
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_caret_right_regular,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !isChecking, onClick = onCheckUpdates)
+                            .padding(vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(modifier = Modifier.size(22.dp), contentAlignment = Alignment.Center) {
+                            PhosphorIcon(
+                                resId = if (hasUpdate) {
+                                    R.drawable.ic_ph_download_simple_regular
+                                } else {
+                                    R.drawable.ic_ph_arrows_clockwise_regular
+                                },
+                                contentDescription = null,
+                                tint = if (isChecking || hasUpdate) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier
+                                    .size(19.dp)
+                                    .rotate(if (isChecking) spinAngle else 0f)
+                            )
+                            if (hasUpdate) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.error)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = when {
+                                isChecking -> "Checking for Updates…"
+                                hasUpdate -> "Update Available"
+                                else -> "Check for Updates"
+                            },
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            text = "v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.width(12.dp))
-            Text(
-                text = when {
-                    isChecking -> "Checking for Updates…"
-                    hasUpdate -> "Update Available"
-                    else -> "Check for Updates"
-                },
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f)
+
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun PieceStyleSwatch(
+    style: PieceStyle,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(12.dp)
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(180),
+        label = "pieceStyleBg"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(180),
+        label = "pieceStyleLabel"
+    )
+
+    Row(
+        modifier = modifier
+            .clip(shape)
+            .background(bg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+            ChessPieceGraphic(
+                piece = Piece(PieceType.KING, PieceColor.WHITE),
+                style = style,
+                modifier = Modifier.size(28.dp)
             )
-            Text(
-                text = "v${BuildConfig.VERSION_NAME}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            ChessPieceGraphic(
+                piece = Piece(PieceType.KNIGHT, PieceColor.BLACK),
+                style = style,
+                modifier = Modifier.size(28.dp)
             )
         }
+        Text(
+            text = style.displayName,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = labelColor,
+            maxLines = 1
+        )
     }
 }
 
@@ -497,23 +639,30 @@ private fun ChangelogFullScreen(onClose: () -> Unit) {
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "Changelog",
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "CHANGELOG",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    letterSpacing = 1.sp
+                )
+                Text(
+                    text = "Version History",
+                    style = MaterialTheme.typography.headlineSmall
+                )
+            }
             OutlineCloseButton(onClick = onClose)
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(18.dp))
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            APP_CHANGELOG.forEach { (version, items) ->
+            APP_CHANGELOG.forEachIndexed { index, (version, items) ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -523,11 +672,28 @@ private fun ChangelogFullScreen(onClose: () -> Unit) {
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    Text(
-                        text = version,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = version,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        if (index == 0) {
+                            Text(
+                                text = "Latest",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
                     items.forEach { bullet ->
                         Text(
                             text = "• $bullet",

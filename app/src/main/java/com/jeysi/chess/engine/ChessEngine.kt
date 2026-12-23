@@ -1,9 +1,5 @@
 package com.jeysi.chess.engine
 
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-
 object ChessEngine {
 
     const val INITIAL_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
@@ -771,33 +767,5 @@ object ChessEngine {
             else blackMat += p.type.materialValue
         }
         return Triple(capturedByWhite, capturedByBlack, whiteMat - blackMat)
-    }
-
-    fun exportPgn(
-        state: GameState,
-        whiteName: String = "White",
-        blackName: String = "Black",
-        timeControl: String = "-"
-    ): String {
-        val dateStr = SimpleDateFormat("yyyy.MM.dd", Locale.US).format(Date())
-        val result = state.status.pgnResult()
-        val sb = StringBuilder()
-        sb.appendLine("[Event \"Pocket Chess Game\"]")
-        sb.appendLine("[Site \"Android\"]")
-        sb.appendLine("[Date \"$dateStr\"]")
-        sb.appendLine("[White \"$whiteName\"]")
-        sb.appendLine("[Black \"$blackName\"]")
-        sb.appendLine("[TimeControl \"$timeControl\"]")
-        sb.appendLine("[Result \"$result\"]")
-        sb.appendLine()
-
-        state.history.forEachIndexed { idx, record ->
-            if (idx % 2 == 0) {
-                sb.append("${idx / 2 + 1}. ")
-            }
-            sb.append(record.san).append(' ')
-        }
-        sb.append(result)
-        return sb.toString().trim()
     }
 }

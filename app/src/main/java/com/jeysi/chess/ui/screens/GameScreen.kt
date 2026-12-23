@@ -1,11 +1,7 @@
 package com.jeysi.chess.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
-import android.widget.Toast
-import androidx.annotation.DrawableRes
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -33,14 +29,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,10 +65,10 @@ import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.engine.PieceType
 import com.jeysi.chess.engine.Square
 import com.jeysi.chess.model.GameMode
+import com.jeysi.chess.model.PieceStyle
 import com.jeysi.chess.ui.components.ChessBoardView
 import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.PhosphorIcon
-import com.jeysi.chess.ui.components.SmoothBottomSheet
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -96,11 +89,8 @@ fun GameScreen(
     onRespondRematch: (Boolean) -> Unit,
     onFlipBoard: () -> Unit,
     onOpenSettings: () -> Unit,
-    onGetPgn: () -> String,
-    onBackHome: () -> Unit
+    onBack: () -> Unit
 ) {
-    val context = LocalContext.current
-    var showHistorySheet by remember { mutableStateOf(false) }
     var showResignConfirm by remember { mutableStateOf(false) }
     var dismissedGameOverKey by remember { mutableStateOf<Int?>(null) }
 
@@ -118,8 +108,7 @@ fun GameScreen(
         }
     }
 
-    // System back button returns to the app's main screen instead of exiting the app
-    BackHandler(onBack = onBackHome)
+    BackHandler(onBack = onBack)
 
     val topTitle = when {
         uiState.gameState.status is GameStatus.Check -> "Check"
@@ -151,10 +140,10 @@ fun GameScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBackHome) {
+                    IconButton(onClick = onBack) {
                         PhosphorIcon(
                             resId = R.drawable.ic_ph_arrow_left_regular,
-                            contentDescription = "Home",
+                            contentDescription = "Back",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(21.dp)
                         )
@@ -165,14 +154,6 @@ fun GameScreen(
                         PhosphorIcon(
                             resId = R.drawable.ic_ph_arrows_down_up_regular,
                             contentDescription = "Flip board",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    IconButton(onClick = { showHistorySheet = true }) {
-                        PhosphorIcon(
-                            resId = R.drawable.ic_ph_clock_counter_clockwise_regular,
-                            contentDescription = "Move history",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(20.dp)
                         )
@@ -220,10 +201,7 @@ fun GameScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(28.dp)
-                    .clickable(enabled = uiState.gameState.history.isNotEmpty()) {
-                        showHistorySheet = true
-                    },
+                    .height(28.dp),
                 contentAlignment = Alignment.CenterStart
             ) {
                 if (uiState.gameState.history.isNotEmpty()) {
@@ -258,6 +236,7 @@ fun GameScreen(
             PlayerStrip(
                 name = if (topColor == PieceColor.WHITE) uiState.whitePlayerName else uiState.blackPlayerName,
                 color = topColor,
+                pieceStyle = uiState.pieceStyle,
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == topColor,
                 captured = if (topColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (topColor == PieceColor.WHITE) materialDiff else -materialDiff,
@@ -271,6 +250,7 @@ fun GameScreen(
                 legalMoves = uiState.legalMovesForSelection,
                 hintMove = uiState.hintMove,
                 boardTheme = uiState.boardTheme,
+                pieceStyle = uiState.pieceStyle,
                 flipped = uiState.flipped,
                 showCoordinates = uiState.showCoordinates,
                 showLegalHints = uiState.showLegalHints,
@@ -283,6 +263,7 @@ fun GameScreen(
             PlayerStrip(
                 name = if (bottomColor == PieceColor.WHITE) uiState.whitePlayerName else uiState.blackPlayerName,
                 color = bottomColor,
+                pieceStyle = uiState.pieceStyle,
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == bottomColor,
                 captured = if (bottomColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (bottomColor == PieceColor.WHITE) materialDiff else -materialDiff,
@@ -293,21 +274,11 @@ fun GameScreen(
             Spacer(Modifier.weight(1f))
 
             if (uiState.gameState.status.isGameOver) {
-                Row(
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = { showHistorySheet = true },
-                        shape = CircleShape,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Text("PGN")
-                    }
                     Button(
                         onClick = {
                             dismissedGameOverKey = null
@@ -315,15 +286,15 @@ fun GameScreen(
                         },
                         shape = CircleShape,
                         modifier = Modifier
-                            .weight(1.5f)
-                            .height(48.dp)
+                            .fillMaxWidth()
+                            .height(50.dp)
                     ) {
                         PhosphorIcon(
                             resId = R.drawable.ic_ph_arrows_clockwise_regular,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(8.dp))
                         Text(if (uiState.isMultiplayer) "Rematch" else "New Game")
                     }
                 }
@@ -394,6 +365,7 @@ fun GameScreen(
                             Box(contentAlignment = Alignment.Center) {
                                 ChessPieceGraphic(
                                     piece = Piece(choice, uiState.gameState.turn),
+                                    style = uiState.pieceStyle,
                                     modifier = Modifier.size(46.dp)
                                 )
                             }
@@ -502,74 +474,6 @@ fun GameScreen(
             }
         )
     }
-
-    if (showHistorySheet) {
-        val pgn = remember(uiState.gameState) { onGetPgn() }
-        SmoothBottomSheet(
-            title = "Moves",
-            onDismiss = { showHistorySheet = false },
-            headerAction = {
-                OutlinedButton(
-                    shape = CircleShape,
-                    onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("Chess PGN", pgn))
-                        Toast.makeText(context, "PGN copied", Toast.LENGTH_SHORT).show()
-                    }
-                ) {
-                    PhosphorIcon(
-                        resId = R.drawable.ic_ph_copy_regular,
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text("Copy PGN")
-                }
-            }
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(240.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (uiState.gameState.history.isEmpty()) {
-                    Text(
-                        text = "No moves yet.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    val rows = uiState.gameState.history.chunked(2)
-                    rows.forEachIndexed { idx, pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Text(
-                                text = "${idx + 1}.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.width(34.dp)
-                            )
-                            Text(
-                                text = pair[0].san,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = pair.getOrNull(1)?.san.orEmpty(),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -616,6 +520,7 @@ private fun FlatToolbarAction(
 private fun PlayerStrip(
     name: String,
     color: PieceColor,
+    pieceStyle: PieceStyle,
     isActiveTurn: Boolean,
     captured: List<PieceType>,
     advantage: Int,
@@ -685,6 +590,7 @@ private fun PlayerStrip(
                     captured.forEach { pieceType ->
                         ChessPieceGraphic(
                             piece = Piece(pieceType, color.opposite()),
+                            style = pieceStyle,
                             modifier = Modifier.size(16.dp)
                         )
                     }

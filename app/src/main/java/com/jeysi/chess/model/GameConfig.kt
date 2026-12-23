@@ -118,6 +118,13 @@ enum class BoardTheme(
     )
 }
 
+enum class PieceStyle(val displayName: String) {
+    CERAMIC_3D("3D Ceramic"),
+    METALLIC_3D("3D Metallic"),
+    CLASSIC_3D("3D Classic"),
+    BAUHAUS("Bauhaus")
+}
+
 data class NewGameConfig(
     val mode: GameMode = GameMode.VS_AI,
     val playerColor: PieceColor = PieceColor.WHITE,
