@@ -102,6 +102,8 @@ fun GameScreen(
 ) {
     var showResignConfirm by remember { mutableStateOf(false) }
     var dismissedGameOverKey by remember { mutableStateOf<Int?>(null) }
+    // Null = live position; non-null = 0-indexed ply currently being reviewed
+    var reviewPlyIndex by remember { mutableStateOf<Int?>(null) }
 
     val (capturedByWhite, capturedByBlack, materialDiff) = remember(uiState.gameState) {
         ChessEngine.capturedAndAdvantage(uiState.gameState)
@@ -112,9 +114,27 @@ fun GameScreen(
 
     val moveListState = rememberLazyListState()
     LaunchedEffect(uiState.gameState.history.size) {
+        reviewPlyIndex = null
         if (uiState.gameState.history.isNotEmpty()) {
             moveListState.animateScrollToItem(uiState.gameState.history.lastIndex)
         }
+    }
+    LaunchedEffect(reviewPlyIndex) {
+        val target = reviewPlyIndex
+        if (target != null && target in uiState.gameState.history.indices) {
+            moveListState.animateScrollToItem(target)
+        }
+    }
+
+    val reviewedBoard = remember(reviewPlyIndex, uiState.gameState) {
+        val idx = reviewPlyIndex ?: return@remember null
+        val hist = uiState.gameState.history
+        if (idx !in hist.indices || idx == hist.lastIndex) null
+        else hist[idx + 1].previousSnapshot.board
+    }
+    val reviewedLastMove = remember(reviewPlyIndex, uiState.gameState) {
+        val idx = reviewPlyIndex ?: return@remember null
+        uiState.gameState.history.getOrNull(idx)?.move
     }
 
     BackHandler(onBack = onBack)
@@ -207,39 +227,30 @@ fun GameScreen(
                 }
             }
 
-            // Quiet algebraic move strip
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(28.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                if (uiState.gameState.history.isNotEmpty()) {
-                    LazyRow(
-                        state = moveListState,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        itemsIndexed(uiState.gameState.history) { idx, rec ->
-                            val prefix = if (idx % 2 == 0) "${idx / 2 + 1}." else ""
-                            val isLatest = idx == uiState.gameState.history.lastIndex
-                            Text(
-                                text = "$prefix${rec.san}",
-                                style = MaterialTheme.typography.bodySmall,
-                                fontWeight = if (isLatest) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isLatest) {
-                                    MaterialTheme.colorScheme.onBackground
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
+            // Interactive Move History Timeline Bar
+            MoveHistoryBar(
+                history = uiState.gameState.history,
+                activePlyIndex = reviewPlyIndex ?: uiState.gameState.history.lastIndex,
+                isReviewing = reviewedBoard != null,
+                turnColor = uiState.gameState.turn,
+                listState = moveListState,
+                onSelectPly = { idx ->
+                    reviewPlyIndex = if (idx == uiState.gameState.history.lastIndex) null else idx
+                },
+                onStepPrev = {
+                    val hist = uiState.gameState.history
+                    if (hist.isNotEmpty()) {
+                        val cur = reviewPlyIndex ?: hist.lastIndex
+                        reviewPlyIndex = (cur - 1).coerceAtLeast(0)
                     }
-                }
-            }
+                },
+                onStepNext = {
+                    val hist = uiState.gameState.history
+                    val cur = reviewPlyIndex ?: return@MoveHistoryBar
+                    reviewPlyIndex = if (cur + 1 >= hist.lastIndex) null else cur + 1
+                },
+                onJumpLive = { reviewPlyIndex = null }
+            )
 
             Spacer(Modifier.weight(1f))
 
@@ -264,9 +275,11 @@ fun GameScreen(
                 flipped = uiState.flipped,
                 showCoordinates = uiState.showCoordinates,
                 showLegalHints = uiState.showLegalHints,
-                isInteractive = uiState.canLocalUserMove,
+                isInteractive = uiState.canLocalUserMove && reviewedBoard == null,
                 onSquareTap = onSquareTap,
                 onDragMove = onDragMove,
+                overrideBoard = reviewedBoard,
+                overrideLastMove = reviewedLastMove,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -487,6 +500,161 @@ fun GameScreen(
                 TextButton(shape = CircleShape, onClick = { dismissedGameOverKey = gameOverHash }) { Text("Review") }
             }
         )
+    }
+}
+
+@Composable
+private fun MoveHistoryBar(
+    history: List<com.jeysi.chess.engine.MoveRecord>,
+    activePlyIndex: Int,
+    isReviewing: Boolean,
+    turnColor: PieceColor,
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    onSelectPly: (Int) -> Unit,
+    onStepPrev: () -> Unit,
+    onStepNext: () -> Unit,
+    onJumpLive: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .height(44.dp)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (history.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    text = if (turnColor == PieceColor.WHITE) "White to move" else "Black to move",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            return
+        }
+
+        // Step backward arrow
+        val canStepPrev = activePlyIndex > 0
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .alpha(if (canStepPrev) 1f else 0.28f)
+                .clip(CircleShape)
+                .clickable(enabled = canStepPrev, onClick = onStepPrev),
+            contentAlignment = Alignment.Center
+        ) {
+            PhosphorIcon(
+                resId = R.drawable.ic_ph_caret_right_regular,
+                contentDescription = "Previous move",
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier
+                    .size(15.dp)
+                    .graphicsLayer { rotationZ = 180f }
+            )
+        }
+
+        LazyRow(
+            state = listState,
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            itemsIndexed(history) { idx, rec ->
+                val isWhiteMove = idx % 2 == 0
+                val moveNum = idx / 2 + 1
+                val isSelected = idx == activePlyIndex
+                val isCheck = rec.san.endsWith("+") || rec.san.endsWith("#")
+
+                val chipBg by animateColorAsState(
+                    targetValue = when {
+                        isSelected -> MaterialTheme.colorScheme.primary
+                        else -> Color.Transparent
+                    },
+                    animationSpec = tween(160),
+                    label = "moveChipBg"
+                )
+                val chipFg by animateColorAsState(
+                    targetValue = when {
+                        isSelected -> MaterialTheme.colorScheme.onPrimary
+                        isCheck -> MaterialTheme.colorScheme.error
+                        else -> MaterialTheme.colorScheme.onSurface
+                    },
+                    animationSpec = tween(160),
+                    label = "moveChipFg"
+                )
+
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isWhiteMove) {
+                        Text(
+                            text = "$moveNum.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 4.dp, end = 2.dp)
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(chipBg)
+                            .clickable { onSelectPly(idx) }
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = rec.san,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = chipFg
+                        )
+                    }
+                }
+            }
+        }
+
+        if (isReviewing) {
+            Box(
+                modifier = Modifier
+                    .padding(end = 2.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary)
+                    .clickable(onClick = onJumpLive)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "Live",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimary
+                )
+            }
+        } else {
+            val canStepNext = activePlyIndex < history.lastIndex
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .alpha(if (canStepNext) 1f else 0.28f)
+                    .clip(CircleShape)
+                    .clickable(enabled = canStepNext, onClick = onStepNext),
+                contentAlignment = Alignment.Center
+            ) {
+                PhosphorIcon(
+                    resId = R.drawable.ic_ph_caret_right_regular,
+                    contentDescription = "Next move",
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
     }
 }
 

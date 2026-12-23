@@ -108,6 +108,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.11.0" to listOf(
+        "Added real studio-rendered 3D chess piece sets fetched from Lichess (3D Ceramic, 3D Metallic, and 3D Wood).",
+        "Upgraded gameplay move history into an interactive pill timeline with step arrows and move-by-move board review."
+    ),
     "v1.10.0" to listOf(
         "Added realistic parabolic piece arc glide, dynamic ground shadows, captured-piece fade, and pop-in legal move dots.",
         "Smoothed 3D chess piece silhouettes with softer studio rim lighting and finer natural edges.",
