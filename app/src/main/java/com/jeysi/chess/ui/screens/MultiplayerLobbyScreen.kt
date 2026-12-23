@@ -28,7 +28,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -61,6 +60,7 @@ import com.jeysi.chess.multiplayer.DiscoveredPeer
 import com.jeysi.chess.multiplayer.MultiplayerManager
 import com.jeysi.chess.multiplayer.MultiplayerTransportType
 import com.jeysi.chess.ui.components.AnimatedColorToggle
+import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.PhosphorIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -118,14 +118,14 @@ fun MultiplayerLobbyScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        PhosphorIcon(
-                            resId = R.drawable.ic_ph_arrow_left_regular,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
+                    AnimatedIconButton(
+                        resId = R.drawable.ic_ph_arrow_left_regular,
+                        contentDescription = "Back",
+                        onClick = onBack,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        iconSize = 21.dp,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
                 }
             )
         }

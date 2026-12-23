@@ -33,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -59,6 +58,7 @@ import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.model.TimeControlCategory
 import com.jeysi.chess.multiplayer.MultiplayerTransportType
 import com.jeysi.chess.ui.components.AnimatedColorToggle
+import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.SmoothBottomSheet
 import com.jeysi.chess.updater.UpdateState
@@ -143,26 +143,20 @@ fun HomeScreen(
                     enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.85f, animationSpec = tween(220)),
                     exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.85f, animationSpec = tween(180))
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 6.dp)
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                            .clickable(onClick = onOpenUpdate),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        PhosphorIcon(
+                    Box(modifier = Modifier.padding(end = 6.dp)) {
+                        AnimatedIconButton(
                             resId = R.drawable.ic_ph_download_simple_regular,
                             contentDescription = "Download update",
+                            onClick = onOpenUpdate,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(19.dp)
+                            iconSize = 19.dp,
+                            touchSize = 38.dp,
+                            outlined = true
                         )
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(7.dp)
+                                .padding(6.dp)
                                 .size(7.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.error)
@@ -170,14 +164,15 @@ fun HomeScreen(
                     }
                 }
 
-                IconButton(onClick = onOpenSettings) {
-                    PhosphorIcon(
-                        resId = R.drawable.ic_ph_gear_six_regular,
-                        contentDescription = "Settings",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
+                AnimatedIconButton(
+                    resId = R.drawable.ic_ph_gear_six_regular,
+                    contentDescription = "Settings",
+                    onClick = onOpenSettings,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    iconSize = 22.dp,
+                    touchSize = 42.dp,
+                    clickRotationDelta = 60f
+                )
             }
 
             Spacer(Modifier.height(20.dp))

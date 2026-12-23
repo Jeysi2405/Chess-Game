@@ -108,6 +108,12 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.10.0" to listOf(
+        "Added realistic parabolic piece arc glide, dynamic ground shadows, captured-piece fade, and pop-in legal move dots.",
+        "Smoothed 3D chess piece silhouettes with softer studio rim lighting and finer natural edges.",
+        "Removed default click ripple flashes in favor of responsive spring icon and button animations.",
+        "Added a live mini chessboard preview inside Settings so theme, piece, coordinate, and dot changes show instantly."
+    ),
     "v1.9.0" to listOf(
         "Upgraded 3D chess pieces with realistic studio shading, turned collars, specular gloss, and soft cast shadows.",
         "Added subtle 3D tactile lighting across board squares.",
@@ -364,6 +370,14 @@ private fun SettingsFullScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
+                // Live interactive preview reflecting current Board Theme, Piece Style, Coordinates & Dots
+                SettingsBoardPreview(
+                    boardTheme = uiState.boardTheme,
+                    pieceStyle = uiState.pieceStyle,
+                    showCoordinates = uiState.showCoordinates,
+                    showLegalHints = uiState.showLegalHints
+                )
+
                 // Board Theme (unified single outline)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -585,6 +599,104 @@ private fun SettingsFullScreen(
                 }
 
                 Spacer(Modifier.height(12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsBoardPreview(
+    boardTheme: BoardTheme,
+    pieceStyle: PieceStyle,
+    showCoordinates: Boolean,
+    showLegalHints: Boolean
+) {
+    val previewRows = listOf(
+        listOf(
+            Piece(PieceType.ROOK, PieceColor.BLACK),
+            Piece(PieceType.KNIGHT, PieceColor.BLACK),
+            Piece(PieceType.QUEEN, PieceColor.BLACK),
+            Piece(PieceType.KING, PieceColor.BLACK)
+        ),
+        listOf(
+            Piece(PieceType.PAWN, PieceColor.WHITE),
+            null,
+            Piece(PieceType.BISHOP, PieceColor.WHITE),
+            Piece(PieceType.KING, PieceColor.WHITE)
+        )
+    )
+    val files = listOf("a", "b", "c", "d")
+    val ranks = listOf("2", "1")
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+    ) {
+        previewRows.forEachIndexed { r, rowPieces ->
+            Row(modifier = Modifier.fillMaxWidth().height(72.dp)) {
+                rowPieces.forEachIndexed { c, piece ->
+                    val isLight = (r + c) % 2 == 0
+                    val sqColor by animateColorAsState(
+                        targetValue = if (r == 1 && c == 2) {
+                            boardTheme.lastMoveLight
+                        } else if (isLight) {
+                            boardTheme.lightSquare
+                        } else {
+                            boardTheme.darkSquare
+                        },
+                        animationSpec = tween(220),
+                        label = "previewSq"
+                    )
+                    val coordColor = if (isLight) boardTheme.darkSquare else boardTheme.lightSquare
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize()
+                            .background(sqColor),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (piece != null) {
+                            ChessPieceGraphic(
+                                piece = piece,
+                                style = pieceStyle,
+                                modifier = Modifier.size(56.dp)
+                            )
+                        } else if (showLegalHints) {
+                            Box(
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .clip(CircleShape)
+                                    .background(coordColor.copy(alpha = 0.55f))
+                            )
+                        }
+
+                        if (showCoordinates && c == 0) {
+                            Text(
+                                text = ranks[r],
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = coordColor,
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(start = 4.dp, top = 2.dp)
+                            )
+                        }
+                        if (showCoordinates && r == 1) {
+                            Text(
+                                text = files[c],
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = coordColor,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(end = 4.dp, bottom = 2.dp)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

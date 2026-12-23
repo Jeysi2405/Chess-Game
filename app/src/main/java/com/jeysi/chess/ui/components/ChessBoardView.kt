@@ -1,7 +1,7 @@
 package com.jeysi.chess.ui.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -87,32 +87,61 @@ fun ChessBoardView(
     var dragPointer by remember { mutableStateOf(Offset.Zero) }
     var skipNextMoveAnimation by remember { mutableStateOf(false) }
 
-    // Smooth interactive piece slide animation for tap-to-move, AI moves, and multiplayer moves
+    // Smooth interactive piece arc-slide & capture fade animation
     var lastSeenHistorySize by remember { mutableIntStateOf(gameState.history.size) }
     var animatingMove by remember { mutableStateOf<Move?>(null) }
+    var animatingCaptured by remember { mutableStateOf<Pair<Square, Piece>?>(null) }
     val moveProgress = remember { Animatable(1f) }
+    val legalDotsScale = remember { Animatable(0f) }
+
+    LaunchedEffect(selectedSquare, legalTargets) {
+        if (selectedSquare != null && legalTargets.isNotEmpty()) {
+            legalDotsScale.snapTo(0.25f)
+            legalDotsScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium)
+            )
+        } else {
+            legalDotsScale.snapTo(0f)
+        }
+    }
 
     LaunchedEffect(gameState.history.size, gameState.lastMove) {
         val currentSize = gameState.history.size
-        val latest = gameState.lastMove
+        val latestRecord = gameState.history.lastOrNull()
+        val latest = latestRecord?.move
         if (currentSize > lastSeenHistorySize && latest != null) {
             lastSeenHistorySize = currentSize
             if (skipNextMoveAnimation) {
                 skipNextMoveAnimation = false
                 animatingMove = null
+                animatingCaptured = null
                 moveProgress.snapTo(1f)
             } else {
                 animatingMove = latest
+                animatingCaptured = latestRecord.captured?.let { cap ->
+                    val capSq = if (latest.isEnPassant) {
+                        Square(latest.from.rank, latest.to.file)
+                    } else {
+                        latest.to
+                    }
+                    capSq to cap
+                }
                 moveProgress.snapTo(0f)
                 moveProgress.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing)
+                    animationSpec = tween(
+                        durationMillis = 270,
+                        easing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+                    )
                 )
                 animatingMove = null
+                animatingCaptured = null
             }
         } else {
             lastSeenHistorySize = currentSize
             animatingMove = null
+            animatingCaptured = null
             moveProgress.snapTo(1f)
         }
     }
@@ -272,33 +301,49 @@ fun ChessBoardView(
                             }
                         }
 
-                        // Theme & square-adaptive legal move dot / capture ring
+                        // Theme & square-adaptive legal move dot / capture ring with spring pop-in
                         if (showLegalHints && sq in legalTargets) {
-                            val center = Offset(topLeft.x + sqSize / 2f, topLeft.y + sqSize / 2f)
-                            val dotColor = adaptiveLegalDotColor(boardTheme, squareColor)
-                            if (piece != null) {
-                                drawCircle(
-                                    color = dotColor.copy(alpha = 0.58f),
-                                    radius = sqSize * 0.43f,
-                                    center = center,
-                                    style = Stroke(width = sqSize * 0.08f)
-                                )
-                            } else {
-                                drawCircle(
-                                    color = dotColor.copy(alpha = 0.52f),
-                                    radius = sqSize * 0.155f,
-                                    center = center
-                                )
+                            val dotScale = legalDotsScale.value
+                            if (dotScale > 0.02f) {
+                                val center = Offset(topLeft.x + sqSize / 2f, topLeft.y + sqSize / 2f)
+                                val dotColor = adaptiveLegalDotColor(boardTheme, squareColor)
+                                if (piece != null) {
+                                    drawCircle(
+                                        color = dotColor.copy(alpha = 0.58f * dotScale),
+                                        radius = sqSize * 0.43f * (0.85f + 0.15f * dotScale),
+                                        center = center,
+                                        style = Stroke(width = sqSize * 0.08f)
+                                    )
+                                } else {
+                                    drawCircle(
+                                        color = dotColor.copy(alpha = 0.52f * dotScale),
+                                        radius = sqSize * 0.155f * dotScale,
+                                        center = center
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                // Draw smoothly sliding piece(s) above the board
-                if (activeAnim != null && animT < 1f) {
-                    val liftScale = 1f + 0.09f * sin(animT * PI).toFloat()
+                // Smooth shrink-out of captured piece as attacker lands
+                val capInfo = animatingCaptured
+                if (capInfo != null && animT < 0.85f) {
+                    val shrinkT = (1f - (animT / 0.85f)).coerceIn(0f, 1f)
+                    val (cc, cr) = squareToColRow(capInfo.first)
+                    val drawW = (sqSize - sqSize * 0.12f) * (0.68f + 0.32f * shrinkT)
+                    val adj = (sqSize - drawW) / 2f
+                    translate(left = cc * sqSize + adj, top = cr * sqSize + adj) {
+                        drawScaledPiece(capInfo.second, pieceStyle, Size(drawW, drawW), drawGroundShadow = false)
+                    }
+                }
 
-                    // Castling rook slide
+                // Draw smoothly arcing & lifting piece(s) above the board with dynamic ground shadow
+                if (activeAnim != null && animT < 1f) {
+                    val arc = sin(animT * PI).toFloat()
+                    val liftScale = 1f + 0.11f * arc
+                    val arcLiftY = sqSize * 0.16f * arc
+
                     if (castleRookFromTo != null) {
                         val rookPiece = gameState.pieceAt(castleRookFromTo.second)
                         if (rookPiece != null) {
@@ -308,23 +353,34 @@ fun ChessBoardView(
                             val ry = (rfr + (rtr - rfr) * animT) * sqSize
                             val pad = sqSize * 0.06f
                             val drawW = sqSize - pad * 2f
-                            translate(left = rx + pad, top = ry + pad) {
+                            translate(left = rx + pad, top = ry + pad - arcLiftY * 0.45f) {
                                 drawScaledPiece(rookPiece, pieceStyle, Size(drawW, drawW))
                             }
                         }
                     }
 
-                    // Primary moving piece slide
                     val movedPiece = gameState.pieceAt(activeAnim.to)
                     if (movedPiece != null) {
                         val (fc, fr) = squareToColRow(activeAnim.from)
                         val (tc, tr) = squareToColRow(activeAnim.to)
                         val x = (fc + (tc - fc) * animT) * sqSize
                         val y = (fr + (tr - fr) * animT) * sqSize
+
+                        // Dynamic shadow remains grounded on the board while piece arcs upward
+                        drawOval(
+                            brush = Brush.radialGradient(
+                                colors = listOf(Color(0x4A000000), Color.Transparent),
+                                center = Offset(x + sqSize * 0.54f, y + sqSize * 0.86f),
+                                radius = sqSize * (0.36f + 0.08f * arc)
+                            ),
+                            topLeft = Offset(x + sqSize * 0.14f, y + sqSize * 0.74f),
+                            size = Size(sqSize * 0.78f, sqSize * 0.22f)
+                        )
+
                         val drawW = (sqSize - sqSize * 0.12f) * liftScale
                         val adj = (sqSize - drawW) / 2f
-                        translate(left = x + adj, top = y + adj) {
-                            drawScaledPiece(movedPiece, pieceStyle, Size(drawW, drawW))
+                        translate(left = x + adj, top = y + adj - arcLiftY) {
+                            drawScaledPiece(movedPiece, pieceStyle, Size(drawW, drawW), drawGroundShadow = false)
                         }
                     }
                 }
@@ -467,12 +523,13 @@ private fun DrawScope.drawHintArrow(
 private fun DrawScope.drawScaledPiece(
     piece: Piece,
     style: PieceStyle,
-    targetSize: Size
+    targetSize: Size,
+    drawGroundShadow: Boolean = true
 ) {
     val sx = targetSize.width / size.width
     val sy = targetSize.height / size.height
     drawContext.canvas.save()
     drawContext.canvas.scale(sx, sy)
-    drawChessPiece(piece, style)
+    drawChessPiece(piece, style, drawGroundShadow = drawGroundShadow)
     drawContext.canvas.restore()
 }

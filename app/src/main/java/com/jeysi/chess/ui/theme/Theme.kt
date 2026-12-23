@@ -1,10 +1,16 @@
 package com.jeysi.chess.ui.theme
 
+import androidx.compose.foundation.IndicationNodeFactory
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.node.DelegatableNode
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -18,6 +24,15 @@ val GoogleSansFamily = FontFamily(
     Font(R.font.google_sans_semibold, FontWeight.SemiBold),
     Font(R.font.google_sans_bold, FontWeight.Bold)
 )
+
+/**
+ * Globally disables harsh default ripple/click flashes in favor of smooth spring animations.
+ */
+object NoIndication : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = object : Modifier.Node() {}
+    override fun equals(other: Any?): Boolean = other === this
+    override fun hashCode(): Int = System.identityHashCode(this)
+}
 
 private val MonochromeDarkColors = darkColorScheme(
     primary = Color(0xFFFAFAFA),
@@ -69,7 +84,10 @@ fun AndroidChessTheme(
 ) {
     MaterialTheme(
         colorScheme = MonochromeDarkColors,
-        typography = GoogleSansTypography,
-        content = content
-    )
+        typography = GoogleSansTypography
+    ) {
+        CompositionLocalProvider(LocalIndication provides NoIndication) {
+            content()
+        }
+    }
 }

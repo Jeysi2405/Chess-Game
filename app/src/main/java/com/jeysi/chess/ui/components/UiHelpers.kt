@@ -1,6 +1,8 @@
 package com.jeysi.chess.ui.components
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -10,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -41,34 +44,109 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.jeysi.chess.R
 import com.jeysi.chess.engine.PieceColor
 import kotlinx.coroutines.launch
+
+/**
+ * Tactile Phosphor icon button with smooth spring press compression and click rotation/pop animation.
+ */
+@Composable
+fun AnimatedIconButton(
+    @DrawableRes resId: Int,
+    contentDescription: String?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    iconSize: Dp = 21.dp,
+    touchSize: Dp = 42.dp,
+    clickRotationDelta: Float = 0f,
+    outlined: Boolean = false
+) {
+    val scope = rememberCoroutineScope()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.82f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+        label = "iconPressScale"
+    )
+    val clickPop = remember { Animatable(1f) }
+    val rotation = remember { Animatable(0f) }
+
+    Box(
+        modifier = modifier
+            .size(touchSize)
+            .graphicsLayer {
+                val s = pressScale * clickPop.value
+                scaleX = s
+                scaleY = s
+            }
+            .clip(CircleShape)
+            .then(
+                if (outlined) {
+                    Modifier
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                } else {
+                    Modifier
+                }
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) {
+                scope.launch {
+                    clickPop.snapTo(0.84f)
+                    clickPop.animateTo(
+                        1f,
+                        animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium)
+                    )
+                }
+                if (clickRotationDelta != 0f) {
+                    scope.launch {
+                        rotation.animateTo(
+                            rotation.value + clickRotationDelta,
+                            animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow)
+                        )
+                    }
+                }
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        PhosphorIcon(
+            resId = resId,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = Modifier
+                .size(iconSize)
+                .graphicsLayer { rotationZ = rotation.value }
+        )
+    }
+}
 
 @Composable
 fun OutlineCloseButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Box(
+    AnimatedIconButton(
+        resId = R.drawable.ic_ph_x_regular,
+        contentDescription = "Close",
+        onClick = onClick,
+        tint = MaterialTheme.colorScheme.onSurface,
+        iconSize = 16.dp,
+        touchSize = 36.dp,
+        clickRotationDelta = 90f,
+        outlined = true,
         modifier = modifier
-            .size(34.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.background)
-            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        PhosphorIcon(
-            resId = R.drawable.ic_ph_x_regular,
-            contentDescription = "Close",
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(16.dp)
-        )
-    }
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -153,9 +231,6 @@ fun SmoothBottomSheet(
     }
 }
 
-/**
- * Smooth spring-animated sliding pill toggle for White / Black selection.
- */
 @Composable
 fun AnimatedColorToggle(
     selected: PieceColor,
@@ -200,7 +275,6 @@ fun AnimatedColorToggle(
             .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
             .padding(3.dp)
     ) {
-        // Sliding active pill
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
