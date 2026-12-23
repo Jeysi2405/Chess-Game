@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,15 +20,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -53,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jeysi.chess.ChessUiState
+import com.jeysi.chess.R
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.multiplayer.BluetoothTransport
@@ -60,6 +60,7 @@ import com.jeysi.chess.multiplayer.ConnectionState
 import com.jeysi.chess.multiplayer.DiscoveredPeer
 import com.jeysi.chess.multiplayer.MultiplayerManager
 import com.jeysi.chess.multiplayer.MultiplayerTransportType
+import com.jeysi.chess.ui.components.PhosphorIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -110,16 +111,16 @@ fun MultiplayerLobbyScreen(
                 title = {
                     Text(
                         text = "Multiplayer",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleLarge
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_arrow_left_regular,
                             contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 }
@@ -132,32 +133,51 @@ fun MultiplayerLobbyScreen(
                 .padding(padding)
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Flat transport switch
+            // Pill transport switcher
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 MultiplayerTransportType.entries.forEach { type ->
                     val selected = uiState.lobbyTransport == type
-                    Box(
+                    val iconRes = when (type) {
+                        MultiplayerTransportType.HOTSPOT_WIFI ->
+                            if (selected) R.drawable.ic_ph_broadcast_fill else R.drawable.ic_ph_broadcast_regular
+                        MultiplayerTransportType.BLUETOOTH ->
+                            if (selected) R.drawable.ic_ph_bluetooth_fill else R.drawable.ic_ph_bluetooth_regular
+                    }
+                    Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(CircleShape)
                             .background(
                                 if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surfaceVariant
+                                else MaterialTheme.colorScheme.surface
                             )
                             .clickable { onSwitchTransport(type) }
                             .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        PhosphorIcon(
+                            resId = iconRes,
+                            contentDescription = null,
+                            tint = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
                         Text(
                             text = type.label,
                             style = MaterialTheme.typography.labelLarge,
@@ -177,7 +197,8 @@ fun MultiplayerLobbyScreen(
                 is ConnectionState.Hosting -> {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
                     ) {
                         Row(
                             modifier = Modifier
@@ -200,7 +221,7 @@ fun MultiplayerLobbyScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            TextButton(onClick = onCancelConnection) {
+                            TextButton(onClick = onCancelConnection, shape = CircleShape) {
                                 Text("Stop")
                             }
                         }
@@ -209,7 +230,8 @@ fun MultiplayerLobbyScreen(
                 is ConnectionState.Connecting -> {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(12.dp)
+                        shape = RoundedCornerShape(18.dp),
+                        modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
                     ) {
                         Row(
                             modifier = Modifier
@@ -224,7 +246,7 @@ fun MultiplayerLobbyScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f)
                             )
-                            TextButton(onClick = onCancelConnection) {
+                            TextButton(onClick = onCancelConnection, shape = CircleShape) {
                                 Text("Cancel")
                             }
                         }
@@ -233,7 +255,7 @@ fun MultiplayerLobbyScreen(
                 is ConnectionState.Error -> {
                     Surface(
                         color = MaterialTheme.colorScheme.errorContainer,
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(16.dp)
                     ) {
                         Text(
                             text = conn.message,
@@ -248,14 +270,22 @@ fun MultiplayerLobbyScreen(
                 else -> Unit
             }
 
-            // Player Name & Host Side (flat, no nested card)
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Player Name & Host Side in outlined Bento surface
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
                 OutlinedTextField(
                     value = uiState.localPlayerName,
                     onValueChange = onPlayerNameChange,
                     label = { Text("Display Name") },
                     singleLine = true,
-                    shape = RoundedCornerShape(10.dp),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -273,8 +303,9 @@ fun MultiplayerLobbyScreen(
                     }
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.background)
+                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
                             .padding(3.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
@@ -282,10 +313,10 @@ fun MultiplayerLobbyScreen(
                             val selected = uiState.config.playerColor == color
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(CircleShape)
                                     .background(
                                         if (selected) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.surfaceVariant
+                                        else MaterialTheme.colorScheme.background
                                     )
                                     .clickable { onSelectHostColor(color) }
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -305,10 +336,8 @@ fun MultiplayerLobbyScreen(
                 }
             }
 
-            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-
             if (uiState.lobbyTransport == MultiplayerTransportType.HOTSPOT_WIFI) {
-                HotspotWifiFlatSection(
+                HotspotWifiBentoSection(
                     localIps = localIps,
                     directIp = directIp,
                     onDirectIpChange = { directIp = it },
@@ -317,7 +346,7 @@ fun MultiplayerLobbyScreen(
                     onJoinWifi = onJoinWifi
                 )
             } else {
-                BluetoothFlatSection(
+                BluetoothBentoSection(
                     hasPermissions = hasBtPerm,
                     isBluetoothAvailable = multiplayer.isBluetoothAvailable(),
                     isBluetoothEnabled = multiplayer.isBluetoothEnabled(),
@@ -349,13 +378,12 @@ private fun LobbySectionLabel(text: String) {
         text = text,
         style = MaterialTheme.typography.labelSmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        letterSpacing = 1.sp,
-        fontWeight = FontWeight.Medium
+        letterSpacing = 1.sp
     )
 }
 
 @Composable
-private fun HotspotWifiFlatSection(
+private fun HotspotWifiBentoSection(
     localIps: List<String>,
     directIp: String,
     onDirectIpChange: (String) -> Unit,
@@ -363,7 +391,15 @@ private fun HotspotWifiFlatSection(
     onHostWifi: () -> Unit,
     onJoinWifi: (String) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         LobbySectionLabel("HOST")
         if (localIps.isNotEmpty()) {
             Text(
@@ -375,7 +411,7 @@ private fun HotspotWifiFlatSection(
         }
         Button(
             onClick = onHostWifi,
-            shape = RoundedCornerShape(12.dp),
+            shape = CircleShape,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
@@ -384,9 +420,15 @@ private fun HotspotWifiFlatSection(
         }
     }
 
-    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         LobbySectionLabel("JOIN")
 
         if (discoveredPeers.isEmpty()) {
@@ -413,12 +455,12 @@ private fun HotspotWifiFlatSection(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    TextButton(onClick = { onJoinWifi(peer.address) }) {
+                    OutlinedButton(shape = CircleShape, onClick = { onJoinWifi(peer.address) }) {
                         Text("Join")
                     }
                 }
                 if (idx < discoveredPeers.lastIndex) {
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
                 }
             }
         }
@@ -432,13 +474,13 @@ private fun HotspotWifiFlatSection(
                 onValueChange = onDirectIpChange,
                 label = { Text("Host IP") },
                 singleLine = true,
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.weight(1f)
             )
             OutlinedButton(
                 onClick = { onJoinWifi(directIp) },
-                shape = RoundedCornerShape(10.dp),
-                modifier = Modifier.height(54.dp)
+                shape = CircleShape,
+                modifier = Modifier.height(50.dp)
             ) {
                 Text("Connect")
             }
@@ -447,7 +489,7 @@ private fun HotspotWifiFlatSection(
 }
 
 @Composable
-private fun BluetoothFlatSection(
+private fun BluetoothBentoSection(
     hasPermissions: Boolean,
     isBluetoothAvailable: Boolean,
     isBluetoothEnabled: Boolean,
@@ -469,7 +511,15 @@ private fun BluetoothFlatSection(
     }
 
     if (!hasPermissions) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
             Text(
                 text = "Allow Bluetooth access to host or find nearby phones.",
                 style = MaterialTheme.typography.bodyMedium,
@@ -477,7 +527,7 @@ private fun BluetoothFlatSection(
             )
             Button(
                 onClick = onRequestPermissions,
-                shape = RoundedCornerShape(12.dp),
+                shape = CircleShape,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -496,12 +546,20 @@ private fun BluetoothFlatSection(
         )
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         LobbySectionLabel("HOST")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = onHostBluetooth,
-                shape = RoundedCornerShape(12.dp),
+                shape = CircleShape,
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
@@ -510,7 +568,7 @@ private fun BluetoothFlatSection(
             }
             OutlinedButton(
                 onClick = onMakeDiscoverable,
-                shape = RoundedCornerShape(12.dp),
+                shape = CircleShape,
                 modifier = Modifier.height(48.dp)
             ) {
                 Text("Discoverable")
@@ -518,9 +576,15 @@ private fun BluetoothFlatSection(
         }
     }
 
-    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -528,7 +592,7 @@ private fun BluetoothFlatSection(
             Box(Modifier.weight(1f)) {
                 LobbySectionLabel("DEVICES")
             }
-            TextButton(onClick = onScanBluetooth, enabled = !isScanning) {
+            OutlinedButton(onClick = onScanBluetooth, enabled = !isScanning, shape = CircleShape) {
                 if (isScanning) {
                     CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                     Spacer(Modifier.width(6.dp))
@@ -562,12 +626,12 @@ private fun BluetoothFlatSection(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    TextButton(onClick = { onJoinBluetooth(peer) }) {
+                    OutlinedButton(shape = CircleShape, onClick = { onJoinBluetooth(peer) }) {
                         Text("Join")
                     }
                 }
                 if (idx < peers.lastIndex) {
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
                 }
             }
         }

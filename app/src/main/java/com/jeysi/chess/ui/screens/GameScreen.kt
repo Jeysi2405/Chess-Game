@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,23 +28,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Flag
-import androidx.compose.material.icons.rounded.Handshake
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Lightbulb
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.ScreenRotation
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -66,7 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jeysi.chess.ChessUiState
+import com.jeysi.chess.R
 import com.jeysi.chess.engine.ChessEngine
 import com.jeysi.chess.engine.GameStatus
 import com.jeysi.chess.engine.Piece
@@ -83,6 +72,7 @@ import com.jeysi.chess.engine.Square
 import com.jeysi.chess.model.GameMode
 import com.jeysi.chess.ui.components.ChessBoardView
 import com.jeysi.chess.ui.components.ChessPieceGraphic
+import com.jeysi.chess.ui.components.PhosphorIcon
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -156,33 +146,37 @@ fun GameScreen(
                 },
                 navigationIcon = {
                     IconButton(onClick = onBackHome) {
-                        Icon(
-                            Icons.AutoMirrored.Rounded.ArrowBack,
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_arrow_left_regular,
                             contentDescription = "Home",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                 },
                 actions = {
                     IconButton(onClick = onFlipBoard) {
-                        Icon(
-                            Icons.Rounded.ScreenRotation,
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_arrows_down_up_regular,
                             contentDescription = "Flip board",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     IconButton(onClick = { showHistorySheet = true }) {
-                        Icon(
-                            Icons.Rounded.History,
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_clock_counter_clockwise_regular,
                             contentDescription = "Move history",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     IconButton(onClick = onOpenSettings) {
-                        Icon(
-                            Icons.Rounded.Settings,
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_gear_six_regular,
                             contentDescription = "Settings",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -195,7 +189,6 @@ fun GameScreen(
                 .padding(padding)
                 .navigationBarsPadding()
         ) {
-            // Optional transient banner (multiplayer notices)
             if (uiState.infoBanner != null) {
                 Box(
                     modifier = Modifier
@@ -211,7 +204,7 @@ fun GameScreen(
                 }
             }
 
-            // Quiet algebraic move ticker (blank until first move)
+            // Quiet algebraic move strip
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -251,7 +244,6 @@ fun GameScreen(
 
             Spacer(Modifier.weight(1f))
 
-            // Top player row (flat, borderless)
             PlayerStrip(
                 name = if (topColor == PieceColor.WHITE) uiState.whitePlayerName else uiState.blackPlayerName,
                 color = topColor,
@@ -262,7 +254,6 @@ fun GameScreen(
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
 
-            // Full-width edge-to-edge Chessboard
             ChessBoardView(
                 gameState = uiState.gameState,
                 selectedSquare = uiState.selectedSquare,
@@ -278,7 +269,6 @@ fun GameScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Bottom player row (flat, borderless)
             PlayerStrip(
                 name = if (bottomColor == PieceColor.WHITE) uiState.whitePlayerName else uiState.blackPlayerName,
                 color = bottomColor,
@@ -293,10 +283,9 @@ fun GameScreen(
 
             HorizontalDivider(
                 thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant
+                color = MaterialTheme.colorScheme.outline
             )
 
-            // Bottom Action Bar
             if (uiState.gameState.status.isGameOver) {
                 Row(
                     modifier = Modifier
@@ -306,10 +295,10 @@ fun GameScreen(
                 ) {
                     OutlinedButton(
                         onClick = { showHistorySheet = true },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = CircleShape,
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp)
+                            .height(48.dp)
                     ) {
                         Text("PGN")
                     }
@@ -318,12 +307,16 @@ fun GameScreen(
                             dismissedGameOverKey = null
                             onRematch()
                         },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = CircleShape,
                         modifier = Modifier
                             .weight(1.5f)
-                            .height(46.dp)
+                            .height(48.dp)
                     ) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_arrows_clockwise_regular,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(Modifier.width(6.dp))
                         Text(if (uiState.isMultiplayer) "Rematch" else "New Game")
                     }
@@ -336,14 +329,14 @@ fun GameScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     FlatToolbarAction(
-                        icon = Icons.AutoMirrored.Rounded.Undo,
+                        iconRes = R.drawable.ic_ph_arrow_u_up_left_regular,
                         label = "Undo",
                         enabled = uiState.gameState.history.isNotEmpty() && !uiState.isAiThinking,
                         onClick = onRequestUndo,
                         modifier = Modifier.weight(1f)
                     )
                     FlatToolbarAction(
-                        icon = Icons.Rounded.Lightbulb,
+                        iconRes = if (uiState.hintMove != null) R.drawable.ic_ph_lightbulb_fill else R.drawable.ic_ph_lightbulb_regular,
                         label = "Hint",
                         enabled = uiState.canLocalUserMove && !uiState.isComputingHint,
                         loading = uiState.isComputingHint,
@@ -351,14 +344,14 @@ fun GameScreen(
                         modifier = Modifier.weight(1f)
                     )
                     FlatToolbarAction(
-                        icon = Icons.Rounded.Handshake,
+                        iconRes = R.drawable.ic_ph_handshake_regular,
                         label = "Draw",
                         enabled = true,
                         onClick = onOfferDraw,
                         modifier = Modifier.weight(1f)
                     )
                     FlatToolbarAction(
-                        icon = Icons.Rounded.Flag,
+                        iconRes = R.drawable.ic_ph_flag_regular,
                         label = "Resign",
                         enabled = true,
                         onClick = { showResignConfirm = true },
@@ -369,10 +362,10 @@ fun GameScreen(
         }
     }
 
-    // Pawn Promotion Dialog
     if (uiState.pendingPromotion != null) {
         AlertDialog(
             onDismissRequest = onCancelPromotion,
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Promote Pawn") },
             text = {
                 Row(
@@ -381,10 +374,11 @@ fun GameScreen(
                 ) {
                     PieceType.promotionChoices.forEach { choice ->
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
                                 .size(60.dp)
+                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
                                 .clickable { onConfirmPromotion(choice) }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -398,27 +392,36 @@ fun GameScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = onCancelPromotion) { Text("Cancel") }
+                TextButton(onClick = onCancelPromotion, shape = CircleShape) { Text("Cancel") }
             }
         )
     }
 
-    // Resign Confirmation
     if (showResignConfirm) {
         AlertDialog(
             onDismissRequest = { showResignConfirm = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Resign?") },
             text = { Text("End the current game and concede to your opponent?") },
             confirmButton = {
                 Button(
+                    shape = CircleShape,
                     onClick = {
                         showResignConfirm = false
                         onResign()
                     }
-                ) { Text("Resign") }
+                ) {
+                    PhosphorIcon(
+                        resId = R.drawable.ic_ph_flag_fill,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Resign")
+                }
             },
             dismissButton = {
-                TextButton(onClick = { showResignConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showResignConfirm = false }, shape = CircleShape) { Text("Cancel") }
             }
         )
     }
@@ -426,13 +429,14 @@ fun GameScreen(
     if (uiState.incomingDrawOffer) {
         AlertDialog(
             onDismissRequest = { onRespondDraw(false) },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Draw Offered") },
             text = { Text("Your opponent offered a draw.") },
             confirmButton = {
-                Button(onClick = { onRespondDraw(true) }) { Text("Accept") }
+                Button(shape = CircleShape, onClick = { onRespondDraw(true) }) { Text("Accept") }
             },
             dismissButton = {
-                TextButton(onClick = { onRespondDraw(false) }) { Text("Decline") }
+                TextButton(shape = CircleShape, onClick = { onRespondDraw(false) }) { Text("Decline") }
             }
         )
     }
@@ -440,13 +444,14 @@ fun GameScreen(
     if (uiState.incomingUndoRequest) {
         AlertDialog(
             onDismissRequest = { onRespondUndo(false) },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Undo Requested") },
             text = { Text("Allow your opponent to take back the last move?") },
             confirmButton = {
-                Button(onClick = { onRespondUndo(true) }) { Text("Allow") }
+                Button(shape = CircleShape, onClick = { onRespondUndo(true) }) { Text("Allow") }
             },
             dismissButton = {
-                TextButton(onClick = { onRespondUndo(false) }) { Text("Decline") }
+                TextButton(shape = CircleShape, onClick = { onRespondUndo(false) }) { Text("Decline") }
             }
         )
     }
@@ -454,26 +459,28 @@ fun GameScreen(
     if (uiState.incomingRematchRequest) {
         AlertDialog(
             onDismissRequest = { onRespondRematch(false) },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Rematch?") },
             text = { Text("Play again with colors swapped?") },
             confirmButton = {
-                Button(onClick = { onRespondRematch(true) }) { Text("Accept") }
+                Button(shape = CircleShape, onClick = { onRespondRematch(true) }) { Text("Accept") }
             },
             dismissButton = {
-                TextButton(onClick = { onRespondRematch(false) }) { Text("Decline") }
+                TextButton(shape = CircleShape, onClick = { onRespondRematch(false) }) { Text("Decline") }
             }
         )
     }
 
-    // Game Over Summary
     val gameOverHash = uiState.gameState.history.size * 31 + uiState.gameState.status.hashCode()
     if (uiState.gameState.status.isGameOver && dismissedGameOverKey != gameOverHash) {
         AlertDialog(
             onDismissRequest = { dismissedGameOverKey = gameOverHash },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(uiState.gameState.status.pgnResult()) },
             text = { Text(uiState.gameState.status.headline()) },
             confirmButton = {
                 Button(
+                    shape = CircleShape,
                     onClick = {
                         dismissedGameOverKey = gameOverHash
                         onRematch()
@@ -481,12 +488,11 @@ fun GameScreen(
                 ) { Text(if (uiState.isMultiplayer) "Rematch" else "Play Again") }
             },
             dismissButton = {
-                TextButton(onClick = { dismissedGameOverKey = gameOverHash }) { Text("Review") }
+                TextButton(shape = CircleShape, onClick = { dismissedGameOverKey = gameOverHash }) { Text("Review") }
             }
         )
     }
 
-    // Move History & PGN Bottom Sheet
     if (showHistorySheet) {
         val pgn = remember(uiState.gameState) { onGetPgn() }
         ModalBottomSheet(
@@ -509,17 +515,21 @@ fun GameScreen(
                     Text(
                         text = "Moves",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(
+                    OutlinedButton(
+                        shape = CircleShape,
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             cm.setPrimaryClip(ClipData.newPlainText("Chess PGN", pgn))
                             Toast.makeText(context, "PGN copied", Toast.LENGTH_SHORT).show()
                         }
                     ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_copy_regular,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
                         Spacer(Modifier.width(6.dp))
                         Text("Copy PGN")
                     }
@@ -572,7 +582,7 @@ fun GameScreen(
 
 @Composable
 private fun FlatToolbarAction(
-    icon: ImageVector,
+    @DrawableRes iconRes: Int,
     label: String,
     enabled: Boolean,
     loading: Boolean = false,
@@ -581,7 +591,7 @@ private fun FlatToolbarAction(
 ) {
     Column(
         modifier = modifier
-            .alpha(if (enabled) 1f else 0.35f)
+            .alpha(if (enabled) 1f else 0.32f)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -593,8 +603,8 @@ private fun FlatToolbarAction(
                 strokeWidth = 2.dp
             )
         } else {
-            Icon(
-                imageVector = icon,
+            PhosphorIcon(
+                resId = iconRes,
                 contentDescription = label,
                 tint = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.size(20.dp)
@@ -602,7 +612,8 @@ private fun FlatToolbarAction(
         }
         Text(
             text = label,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelSmall,
+            letterSpacing = 0.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1
         )
@@ -631,7 +642,7 @@ private fun PlayerStrip(
             modifier = Modifier
                 .size(12.dp)
                 .clip(CircleShape)
-                .background(if (color == PieceColor.WHITE) Color(0xFFFAF8F2) else Color(0xFF1B1D20))
+                .background(if (color == PieceColor.WHITE) Color(0xFFFAFAFA) else Color(0xFF18181B))
                 .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
         )
         Spacer(Modifier.width(10.dp))
@@ -656,7 +667,7 @@ private fun PlayerStrip(
                         text = "+$advantage",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.Medium
+                        letterSpacing = 0.sp
                     )
                 }
             }
@@ -690,15 +701,15 @@ private fun PlayerStrip(
             }
             Surface(
                 color = clockBg,
-                shape = RoundedCornerShape(8.dp)
+                shape = CircleShape
             ) {
                 Text(
                     text = formatClock(timeMs),
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
-                    fontSize = 17.sp,
+                    fontSize = 16.sp,
                     color = clockFg,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                 )
             }
         }
