@@ -1,6 +1,13 @@
 package com.jeysi.chess.ui.screens
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -131,7 +138,11 @@ fun HomeScreen(
                 )
 
                 // Download icon with red dot indicator when an update is found
-                if (hasUpdate) {
+                AnimatedVisibility(
+                    visible = hasUpdate,
+                    enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.85f, animationSpec = tween(220)),
+                    exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.85f, animationSpec = tween(180))
+                ) {
                     Box(
                         modifier = Modifier
                             .padding(end = 6.dp)
@@ -346,29 +357,35 @@ fun HomeScreen(
         }
     }
 
-    // AI Level Bottom Sheet (with outlined choice cards + smooth open + outlined X)
+    // AI Level Bottom Sheet (unified single outline around all choices + smooth animations)
     if (showDifficultySheet) {
         SmoothBottomSheet(
             title = "AI Level",
             onDismiss = { showDifficultySheet = false }
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AiDifficulty.entries.forEach { diff ->
+            val containerShape = RoundedCornerShape(18.dp)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(containerShape)
+                    .background(MaterialTheme.colorScheme.background)
+                    .border(1.dp, MaterialTheme.colorScheme.outline, containerShape)
+            ) {
+                AiDifficulty.entries.forEachIndexed { idx, diff ->
                     val selected = uiState.config.aiDifficulty == diff
-                    val cardShape = RoundedCornerShape(16.dp)
+                    val rowBg by animateColorAsState(
+                        targetValue = if (selected) {
+                            MaterialTheme.colorScheme.surfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.background
+                        },
+                        animationSpec = tween(180),
+                        label = "aiLevelBg"
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(cardShape)
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.surfaceVariant
-                                else MaterialTheme.colorScheme.background
-                            )
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                shape = cardShape
-                            )
+                            .background(rowBg)
                             .clickable {
                                 onSelectDifficulty(diff)
                                 showDifficultySheet = false
@@ -398,6 +415,12 @@ fun HomeScreen(
                             )
                         }
                     }
+                    if (idx < AiDifficulty.entries.lastIndex) {
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outline
+                        )
+                    }
                 }
             }
         }
@@ -414,8 +437,16 @@ private fun BentoHeroCard(
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(22.dp)
-    val bg = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
-    val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(200),
+        label = "bentoBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        animationSpec = tween(200),
+        label = "bentoBorder"
+    )
 
     Column(
         modifier = Modifier
@@ -481,8 +512,16 @@ private fun BentoTallCard(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(22.dp)
-    val bg = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
-    val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(200),
+        label = "bentoBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        animationSpec = tween(200),
+        label = "bentoBorder"
+    )
 
     Column(
         modifier = modifier
@@ -525,8 +564,16 @@ private fun BentoCompactCard(
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(20.dp)
-    val bg = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface
-    val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(200),
+        label = "compactBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        animationSpec = tween(200),
+        label = "compactBorder"
+    )
 
     Row(
         modifier = modifier
@@ -604,46 +651,55 @@ fun ThemeSwatchCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(16.dp)
-    val borderColor = if (selected) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outline
-    }
+    val shape = RoundedCornerShape(12.dp)
+    val bg by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background,
+        animationSpec = tween(180),
+        label = "swatchBg"
+    )
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(180),
+        label = "swatchLabel"
+    )
 
     Column(
         modifier = modifier
             .clip(shape)
-            .background(if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background)
-            .border(1.dp, borderColor, shape)
+            .background(bg)
             .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 6.dp),
+            .padding(vertical = 10.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .size(40.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .clip(RoundedCornerShape(7.dp))
+                .then(
+                    if (selected) {
+                        Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(7.dp))
+                    } else {
+                        Modifier
+                    }
+                )
         ) {
-            Row(Modifier.weight(1f)) {
-                Box(Modifier.weight(1f).fillMaxSize().background(theme.lightSquare))
-                Box(Modifier.weight(1f).fillMaxSize().background(theme.darkSquare))
-            }
-            Row(Modifier.weight(1f)) {
-                Box(Modifier.weight(1f).fillMaxSize().background(theme.darkSquare))
-                Box(Modifier.weight(1f).fillMaxSize().background(theme.lightSquare))
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f).fillMaxSize().background(theme.lightSquare))
+                    Box(Modifier.weight(1f).fillMaxSize().background(theme.darkSquare))
+                }
+                Row(Modifier.weight(1f)) {
+                    Box(Modifier.weight(1f).fillMaxSize().background(theme.darkSquare))
+                    Box(Modifier.weight(1f).fillMaxSize().background(theme.lightSquare))
+                }
             }
         }
         Text(
             text = theme.displayName,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) {
-                MaterialTheme.colorScheme.onSurface
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
+            color = labelColor,
             letterSpacing = 0.sp,
             maxLines = 1
         )

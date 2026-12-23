@@ -2,6 +2,7 @@ package com.jeysi.chess.ui.screens
 
 import android.bluetooth.BluetoothAdapter
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -100,6 +101,8 @@ fun MultiplayerLobbyScreen(
             multiplayer.refreshBluetoothPaired()
         }
     }
+
+    BackHandler(onBack = onBack)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

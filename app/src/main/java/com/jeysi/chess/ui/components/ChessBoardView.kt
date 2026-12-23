@@ -1,24 +1,15 @@
 package com.jeysi.chess.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +28,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -69,114 +61,6 @@ fun ChessBoardView(
     onDragMove: (from: Square, to: Square) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val railSize = 22.dp
-    val railBg = MaterialTheme.colorScheme.surface
-    val railBorder = MaterialTheme.colorScheme.outline
-
-    // Calculate exact board width so left rank rail matches board height 1:1
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(railBg)
-            .border(0.5.dp, railBorder)
-    ) {
-        val boardWidthDp = if (showCoordinates) maxWidth - railSize else maxWidth
-
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                if (showCoordinates) {
-                    Column(
-                        modifier = Modifier
-                            .width(railSize)
-                            .height(boardWidthDp)
-                            .background(railBg)
-                    ) {
-                        for (i in 0..7) {
-                            val rankNum = if (flipped) i + 1 else 8 - i
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .weight(1f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = rankNum.toString(),
-                                    fontFamily = GoogleSansFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 11.sp,
-                                    color = Color(0xFFD4D4D8)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 8x8 Interactive Board Canvas
-                BoardGridCanvas(
-                    gameState = gameState,
-                    selectedSquare = selectedSquare,
-                    legalMoves = legalMoves,
-                    hintMove = hintMove,
-                    boardTheme = boardTheme,
-                    flipped = flipped,
-                    showLegalHints = showLegalHints,
-                    isInteractive = isInteractive,
-                    onSquareTap = onSquareTap,
-                    onDragMove = onDragMove,
-                    modifier = Modifier
-                        .size(boardWidthDp)
-                        .aspectRatio(1f)
-                )
-            }
-
-            // Bottom visual File Letters rail (Urbanist Bold)
-            if (showCoordinates) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(railSize)
-                        .background(railBg),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Spacer(Modifier.width(railSize))
-                    for (i in 0..7) {
-                        val fileChar = ('A' + (if (flipped) 7 - i else i))
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = fileChar.toString(),
-                                fontFamily = GoogleSansFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 11.sp,
-                                letterSpacing = 0.4.sp,
-                                color = Color(0xFFD4D4D8)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun BoardGridCanvas(
-    gameState: GameState,
-    selectedSquare: Square?,
-    legalMoves: List<Move>,
-    hintMove: Move?,
-    boardTheme: BoardTheme,
-    flipped: Boolean,
-    showLegalHints: Boolean,
-    isInteractive: Boolean,
-    onSquareTap: (Square) -> Unit,
-    onDragMove: (from: Square, to: Square) -> Unit,
-    modifier: Modifier = Modifier
-) {
     val legalTargets = remember(legalMoves) { legalMoves.map { it.to }.toSet() }
     val checkedKingSquare = remember(gameState) {
         when (val st = gameState.status) {
@@ -190,7 +74,9 @@ private fun BoardGridCanvas(
     var draggingPiece by remember { mutableStateOf<Piece?>(null) }
     var dragPointer by remember { mutableStateOf(Offset.Zero) }
 
-    BoxWithConstraints(modifier = modifier) {
+    BoxWithConstraints(
+        modifier = modifier.aspectRatio(1f)
+    ) {
         val boardPx = with(LocalDensity.current) { maxWidth.toPx() }
         val squarePx = boardPx / 8f
         val squareDp = maxWidth / 8f
@@ -265,20 +151,20 @@ private fun BoardGridCanvas(
                         val sq = Square(rank, file)
                         val isLight = (rank + file) % 2 != 0
 
-                        var color = if (isLight) boardTheme.lightSquare else boardTheme.darkSquare
+                        var squareColor = if (isLight) boardTheme.lightSquare else boardTheme.darkSquare
                         if (lastMove != null && (sq == lastMove.from || sq == lastMove.to)) {
-                            color = if (isLight) boardTheme.lastMoveLight else boardTheme.lastMoveDark
+                            squareColor = if (isLight) boardTheme.lastMoveLight else boardTheme.lastMoveDark
                         }
                         if (sq == selectedSquare) {
-                            color = boardTheme.selectedSquare
+                            squareColor = boardTheme.selectedSquare
                         }
 
                         val topLeft = Offset(col * sqSize, row * sqSize)
-                        drawRect(color = color, topLeft = topLeft, size = Size(sqSize, sqSize))
+                        drawRect(color = squareColor, topLeft = topLeft, size = Size(sqSize, sqSize))
 
                         if (hintMove != null && (sq == hintMove.from || sq == hintMove.to)) {
                             drawRect(
-                                color = boardTheme.hintHighlight.copy(alpha = 0.24f),
+                                color = boardTheme.hintHighlight.copy(alpha = 0.26f),
                                 topLeft = topLeft,
                                 size = Size(sqSize, sqSize)
                             )
@@ -305,19 +191,21 @@ private fun BoardGridCanvas(
                             }
                         }
 
+                        // Theme & square-adaptive legal move dot / capture ring
                         if (showLegalHints && sq in legalTargets) {
                             val center = Offset(topLeft.x + sqSize / 2f, topLeft.y + sqSize / 2f)
+                            val dotColor = adaptiveLegalDotColor(boardTheme, squareColor)
                             if (piece != null) {
                                 drawCircle(
-                                    color = Color(0x45141414),
+                                    color = dotColor.copy(alpha = 0.58f),
                                     radius = sqSize * 0.43f,
                                     center = center,
-                                    style = Stroke(width = sqSize * 0.075f)
+                                    style = Stroke(width = sqSize * 0.08f)
                                 )
                             } else {
                                 drawCircle(
-                                    color = Color(0x3D141414),
-                                    radius = sqSize * 0.145f,
+                                    color = dotColor.copy(alpha = 0.52f),
+                                    radius = sqSize * 0.155f,
                                     center = center
                                 )
                             }
@@ -330,7 +218,47 @@ private fun BoardGridCanvas(
                     val (tc, tr) = squareToColRow(hintMove.to)
                     val start = Offset((fc + 0.5f) * sqSize, (fr + 0.5f) * sqSize)
                     val end = Offset((tc + 0.5f) * sqSize, (tr + 0.5f) * sqSize)
-                    drawHintArrow(start, end, sqSize, boardTheme.hintHighlight.copy(alpha = 0.85f))
+                    drawHintArrow(start, end, sqSize, boardTheme.hintHighlight.copy(alpha = 0.88f))
+                }
+            }
+
+            // Crisp coordinates rendered INSIDE the edge squares
+            if (showCoordinates) {
+                for (i in 0..7) {
+                    val rankNum = if (flipped) i + 1 else 8 - i
+                    val rankSqIsLight = ((if (flipped) i else 7 - i) + (if (flipped) 7 else 0)) % 2 != 0
+                    val rankSqColor = if (rankSqIsLight) boardTheme.lightSquare else boardTheme.darkSquare
+                    val rankTextColor = adaptiveCoordColor(boardTheme, rankSqIsLight, rankSqColor)
+
+                    Text(
+                        text = rankNum.toString(),
+                        fontFamily = GoogleSansFamily,
+                        color = rankTextColor,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.offset(x = 3.dp, y = squareDp * i + 2.dp)
+                    )
+
+                    val fileChar = ('a' + (if (flipped) 7 - i else i))
+                    val fileSqIsLight = ((if (flipped) 7 else 0) + (if (flipped) 7 - i else i)) % 2 != 0
+                    val fileSqColor = if (fileSqIsLight) boardTheme.lightSquare else boardTheme.darkSquare
+                    val fileTextColor = adaptiveCoordColor(boardTheme, fileSqIsLight, fileSqColor)
+
+                    Box(
+                        modifier = Modifier
+                            .offset(x = squareDp * i, y = squareDp * 7)
+                            .size(squareDp)
+                            .padding(end = 3.dp, bottom = 2.dp),
+                        contentAlignment = Alignment.BottomEnd
+                    ) {
+                        Text(
+                            text = fileChar.toString(),
+                            fontFamily = GoogleSansFamily,
+                            color = fileTextColor,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
 
@@ -351,6 +279,36 @@ private fun BoardGridCanvas(
                 )
             }
         }
+    }
+}
+
+private fun adaptiveLegalDotColor(theme: BoardTheme, squareColor: Color): Color {
+    return if (squareColor.luminance() < 0.22f) {
+        // Dark square (e.g. Obsidian / Smoked Walnut / Midnight dark): use bright theme-tinted light dot
+        Color(
+            red = (theme.lightSquare.red * 0.45f + 0.55f).coerceIn(0f, 1f),
+            green = (theme.lightSquare.green * 0.45f + 0.55f).coerceIn(0f, 1f),
+            blue = (theme.lightSquare.blue * 0.45f + 0.55f).coerceIn(0f, 1f)
+        )
+    } else {
+        // Light or mid square: tint with deepened theme darkSquare for organic harmony
+        Color(
+            red = (theme.darkSquare.red * 0.42f).coerceIn(0f, 1f),
+            green = (theme.darkSquare.green * 0.42f).coerceIn(0f, 1f),
+            blue = (theme.darkSquare.blue * 0.42f).coerceIn(0f, 1f)
+        )
+    }
+}
+
+private fun adaptiveCoordColor(theme: BoardTheme, isLightSquare: Boolean, squareColor: Color): Color {
+    val opposite = if (isLightSquare) theme.darkSquare else theme.lightSquare
+    // Guarantee readable contrast on very dark monochrome boards like Obsidian
+    return if (squareColor.luminance() < 0.14f && opposite.luminance() < 0.35f) {
+        Color(0xFFD4D4D8)
+    } else if (squareColor.luminance() < 0.25f && isLightSquare) {
+        Color(0xFFE4E4E7)
+    } else {
+        opposite.copy(alpha = 0.92f)
     }
 }
 

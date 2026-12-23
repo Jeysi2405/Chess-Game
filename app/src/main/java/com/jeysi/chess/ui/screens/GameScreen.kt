@@ -5,6 +5,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.annotation.DrawableRes
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -112,6 +118,9 @@ fun GameScreen(
         }
     }
 
+    // System back button returns to the app's main screen instead of exiting the app
+    BackHandler(onBack = onBackHome)
+
     val topTitle = when {
         uiState.gameState.status is GameStatus.Check -> "Check"
         uiState.gameState.status.isGameOver -> uiState.gameState.status.pgnResult()
@@ -186,18 +195,24 @@ fun GameScreen(
                 .padding(padding)
                 .navigationBarsPadding()
         ) {
-            if (uiState.infoBanner != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(horizontal = 16.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = uiState.infoBanner,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+            AnimatedVisibility(
+                visible = uiState.infoBanner != null,
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(180))
+            ) {
+                uiState.infoBanner?.let { banner ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 16.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = banner,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             }
 
@@ -678,16 +693,24 @@ private fun PlayerStrip(
         }
 
         if (!isUnlimited) {
-            val clockBg = when {
-                isLowTime && isActiveTurn -> MaterialTheme.colorScheme.error
-                isActiveTurn -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.surfaceVariant
-            }
-            val clockFg = when {
-                isLowTime && isActiveTurn -> MaterialTheme.colorScheme.onError
-                isActiveTurn -> MaterialTheme.colorScheme.onPrimary
-                else -> MaterialTheme.colorScheme.onSurfaceVariant
-            }
+            val clockBg by animateColorAsState(
+                targetValue = when {
+                    isLowTime && isActiveTurn -> MaterialTheme.colorScheme.error
+                    isActiveTurn -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.surfaceVariant
+                },
+                animationSpec = tween(220),
+                label = "clockBg"
+            )
+            val clockFg by animateColorAsState(
+                targetValue = when {
+                    isLowTime && isActiveTurn -> MaterialTheme.colorScheme.onError
+                    isActiveTurn -> MaterialTheme.colorScheme.onPrimary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                animationSpec = tween(220),
+                label = "clockFg"
+            )
             Surface(
                 color = clockBg,
                 shape = CircleShape

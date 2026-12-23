@@ -14,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -23,8 +24,11 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -97,6 +101,13 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.7.0" to listOf(
+        "Pressing Back in gameplay or multiplayer now returns to the main screen instead of closing the app.",
+        "Moved rank numbers and file letters inside the board squares.",
+        "Made legal move dots automatically adapt to each board theme.",
+        "Grouped all board themes and AI level choices into unified outlined containers.",
+        "Added smooth screen and button animations across the app."
+    ),
     "v1.6.0" to listOf(
         "Added 3 new board themes: Obsidian, Midnight, and Walnut.",
         "Updated all text and numbers across the app to Google Sans.",
@@ -178,52 +189,67 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        when (uiState.screen) {
-            AppScreen.HOME -> HomeScreen(
-                uiState = uiState,
-                onSelectMode = vm::setGameMode,
-                onSelectColor = vm::setPlayerColor,
-                onSelectDifficulty = vm::setAiDifficulty,
-                onSelectTimeControl = vm::setTimeControl,
-                onStartLocalGame = vm::startLocalGame,
-                onOpenMultiplayerLobby = vm::openMultiplayerLobby,
-                onOpenSettings = { showSettingsSheet = true },
-                onOpenUpdate = { updateDialogDismissed = false }
-            )
+        AnimatedContent(
+            targetState = uiState.screen,
+            transitionSpec = {
+                val forward = targetState.ordinal > initialState.ordinal
+                if (forward) {
+                    (slideInHorizontally(tween(240)) { it / 5 } + fadeIn(tween(220)))
+                        .togetherWith(slideOutHorizontally(tween(200)) { -it / 8 } + fadeOut(tween(180)))
+                } else {
+                    (slideInHorizontally(tween(240)) { -it / 5 } + fadeIn(tween(220)))
+                        .togetherWith(slideOutHorizontally(tween(200)) { it / 8 } + fadeOut(tween(180)))
+                }
+            },
+            label = "screenTransition"
+        ) { targetScreen ->
+            when (targetScreen) {
+                AppScreen.HOME -> HomeScreen(
+                    uiState = uiState,
+                    onSelectMode = vm::setGameMode,
+                    onSelectColor = vm::setPlayerColor,
+                    onSelectDifficulty = vm::setAiDifficulty,
+                    onSelectTimeControl = vm::setTimeControl,
+                    onStartLocalGame = vm::startLocalGame,
+                    onOpenMultiplayerLobby = vm::openMultiplayerLobby,
+                    onOpenSettings = { showSettingsSheet = true },
+                    onOpenUpdate = { updateDialogDismissed = false }
+                )
 
-            AppScreen.MULTIPLAYER_LOBBY -> MultiplayerLobbyScreen(
-                uiState = uiState,
-                multiplayer = vm.multiplayer,
-                onSwitchTransport = vm::openMultiplayerLobby,
-                onPlayerNameChange = vm::setLocalPlayerName,
-                onSelectHostColor = vm::setPlayerColor,
-                onHostWifi = vm::hostWifiMatch,
-                onJoinWifi = vm::joinWifiMatch,
-                onHostBluetooth = vm::hostBluetoothMatch,
-                onJoinBluetooth = vm::joinBluetoothMatch,
-                onCancelConnection = vm::cancelMultiplayerConnection,
-                onBack = vm::navigateHome
-            )
+                AppScreen.MULTIPLAYER_LOBBY -> MultiplayerLobbyScreen(
+                    uiState = uiState,
+                    multiplayer = vm.multiplayer,
+                    onSwitchTransport = vm::openMultiplayerLobby,
+                    onPlayerNameChange = vm::setLocalPlayerName,
+                    onSelectHostColor = vm::setPlayerColor,
+                    onHostWifi = vm::hostWifiMatch,
+                    onJoinWifi = vm::joinWifiMatch,
+                    onHostBluetooth = vm::hostBluetoothMatch,
+                    onJoinBluetooth = vm::joinBluetoothMatch,
+                    onCancelConnection = vm::cancelMultiplayerConnection,
+                    onBack = vm::navigateHome
+                )
 
-            AppScreen.GAME -> GameScreen(
-                uiState = uiState,
-                onSquareTap = vm::onSquareTap,
-                onDragMove = vm::onDragMove,
-                onConfirmPromotion = vm::confirmPromotion,
-                onCancelPromotion = vm::cancelPromotion,
-                onRequestHint = vm::requestHint,
-                onRequestUndo = vm::requestUndo,
-                onRespondUndo = vm::respondUndoRequest,
-                onOfferDraw = vm::offerOrAgreeDraw,
-                onRespondDraw = vm::respondDrawOffer,
-                onResign = vm::resignGame,
-                onRematch = vm::requestRematch,
-                onRespondRematch = vm::respondRematchRequest,
-                onFlipBoard = vm::flipBoard,
-                onOpenSettings = { showSettingsSheet = true },
-                onGetPgn = vm::currentPgn,
-                onBackHome = vm::navigateHome
-            )
+                AppScreen.GAME -> GameScreen(
+                    uiState = uiState,
+                    onSquareTap = vm::onSquareTap,
+                    onDragMove = vm::onDragMove,
+                    onConfirmPromotion = vm::confirmPromotion,
+                    onCancelPromotion = vm::cancelPromotion,
+                    onRequestHint = vm::requestHint,
+                    onRequestUndo = vm::requestUndo,
+                    onRespondUndo = vm::respondUndoRequest,
+                    onOfferDraw = vm::offerOrAgreeDraw,
+                    onRespondDraw = vm::respondDrawOffer,
+                    onResign = vm::resignGame,
+                    onRematch = vm::requestRematch,
+                    onRespondRematch = vm::respondRematchRequest,
+                    onFlipBoard = vm::flipBoard,
+                    onOpenSettings = { showSettingsSheet = true },
+                    onGetPgn = vm::currentPgn,
+                    onBackHome = vm::navigateHome
+                )
+            }
         }
 
         if (showSettingsSheet) {
@@ -308,9 +334,18 @@ private fun SettingsBottomSheet(
             letterSpacing = 1.sp
         )
         Spacer(Modifier.height(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // All 6 board themes united inside one clean outlined container
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(MaterialTheme.colorScheme.background)
+                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                .padding(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             BoardTheme.entries.chunked(3).forEach { rowThemes ->
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     rowThemes.forEach { theme ->
                         ThemeSwatchCard(
                             theme = theme,
