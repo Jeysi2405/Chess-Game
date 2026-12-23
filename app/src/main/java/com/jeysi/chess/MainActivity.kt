@@ -1,13 +1,24 @@
 package com.jeysi.chess
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,6 +28,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
@@ -32,18 +45,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jeysi.chess.model.BoardTheme
+import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.screens.GameScreen
 import com.jeysi.chess.ui.screens.HomeScreen
 import com.jeysi.chess.ui.screens.MultiplayerLobbyScreen
@@ -67,10 +85,55 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private val APP_CHANGELOG = listOf(
+    "v1.3.0" to listOf(
+        "Added Android notifications whenever a new update is ready.",
+        "Added a Changelog viewer inside Settings.",
+        "Added a spinning refresh icon when checking for updates.",
+        "Made the gameplay bottom bar a floating rounded pill.",
+        "Replaced player color dots with person icons in gameplay."
+    ),
+    "v1.2.0" to listOf(
+        "Switched to a deeper dark monochrome theme with crisp outlines.",
+        "Added outlined Bento cards on the Home screen.",
+        "Updated typography to DM Sans and icons to Phosphor Regular & Filled.",
+        "Made buttons and pills fully rounded across the app."
+    ),
+    "v1.1.0" to listOf(
+        "Made the chessboard stretch edge-to-edge.",
+        "Replaced cluttered popups with smooth bottom sheets."
+    ),
+    "v1.0.0" to listOf(
+        "Initial release with full chess rules, AI, Pass & Play, Hotspot/Wi-Fi, Bluetooth, clocks, hints, and in-app updates."
+    )
+)
+
 @Composable
 private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
+    val context = LocalContext.current
     val uiState by vm.uiState.collectAsStateWithLifecycle()
     var showSettingsSheet by remember { mutableStateOf(false) }
+    var showChangelogSheet by remember { mutableStateOf(false) }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            vm.checkForUpdates(silentIfUpToDate = true)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     when (uiState.screen) {
         AppScreen.HOME -> HomeScreen(
@@ -125,12 +188,19 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
             onSelectTheme = vm::setBoardTheme,
             onToggleCoordinates = vm::setShowCoordinates,
             onToggleLegalHints = vm::setShowLegalHints,
-            onCheckUpdates = {
+            onOpenChangelog = {
                 showSettingsSheet = false
+                showChangelogSheet = true
+            },
+            onCheckUpdates = {
                 vm.checkForUpdates(silentIfUpToDate = false)
             },
             onDismiss = { showSettingsSheet = false }
         )
+    }
+
+    if (showChangelogSheet) {
+        ChangelogBottomSheet(onDismiss = { showChangelogSheet = false })
     }
 
     UpdateDialogHost(
@@ -147,9 +217,22 @@ private fun SettingsBottomSheet(
     onSelectTheme: (BoardTheme) -> Unit,
     onToggleCoordinates: (Boolean) -> Unit,
     onToggleLegalHints: (Boolean) -> Unit,
+    onOpenChangelog: () -> Unit,
     onCheckUpdates: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val isChecking = uiState.updateState is UpdateState.Checking
+    val infiniteTransition = rememberInfiniteTransition(label = "updateSpin")
+    val spinAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "spinAngle"
+    )
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -231,12 +314,54 @@ private fun SettingsBottomSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onCheckUpdates)
-                    .padding(vertical = 16.dp),
+                    .clickable(onClick = onOpenChangelog)
+                    .padding(vertical = 15.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                PhosphorIcon(
+                    resId = R.drawable.ic_ph_list_bullets_regular,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(19.dp)
+                )
+                Spacer(Modifier.width(12.dp))
                 Text(
-                    text = "Check for Updates",
+                    text = "Changelog",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                PhosphorIcon(
+                    resId = R.drawable.ic_ph_caret_right_regular,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !isChecking, onClick = onCheckUpdates)
+                    .padding(vertical = 15.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PhosphorIcon(
+                    resId = R.drawable.ic_ph_arrows_clockwise_regular,
+                    contentDescription = null,
+                    tint = if (isChecking) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier
+                        .size(19.dp)
+                        .rotate(if (isChecking) spinAngle else 0f)
+                )
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = if (isChecking) "Checking for Updates…" else "Check for Updates",
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.weight(1f)
                 )
@@ -245,6 +370,51 @@ private fun SettingsBottomSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChangelogBottomSheet(onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Text(
+                text = "Changelog",
+                style = MaterialTheme.typography.titleLarge
+            )
+            APP_CHANGELOG.forEachIndexed { idx, (version, items) ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = version,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    items.forEach { bullet ->
+                        Text(
+                            text = "• $bullet",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                if (idx < APP_CHANGELOG.lastIndex) {
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                }
             }
         }
     }
@@ -259,21 +429,7 @@ private fun UpdateDialogHost(
     val context = LocalContext.current
 
     when (updateState) {
-        UpdateState.Idle -> Unit
-
-        UpdateState.Checking -> {
-            AlertDialog(
-                onDismissRequest = onDismiss,
-                containerColor = MaterialTheme.colorScheme.surface,
-                title = { Text("Checking for Updates") },
-                text = {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                },
-                confirmButton = {
-                    TextButton(onClick = onDismiss, shape = CircleShape) { Text("Hide") }
-                }
-            )
-        }
+        UpdateState.Idle, UpdateState.Checking -> Unit
 
         is UpdateState.UpToDate -> {
             AlertDialog(

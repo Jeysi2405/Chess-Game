@@ -25,6 +25,7 @@ import com.jeysi.chess.multiplayer.MultiplayerTransportType
 import com.jeysi.chess.multiplayer.WireMessage
 import com.jeysi.chess.updater.GitHubUpdater
 import com.jeysi.chess.updater.ReleaseInfo
+import com.jeysi.chess.updater.UpdateNotifier
 import com.jeysi.chess.updater.UpdateState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -789,6 +790,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(updateState = UpdateState.Checking) }
             }
             val result = GitHubUpdater.checkForUpdates()
+            if (result is UpdateState.UpdateAvailable) {
+                UpdateNotifier.notifyUpdateAvailable(getApplication(), result.release)
+            }
             if (silentIfUpToDate && result !is UpdateState.UpdateAvailable) {
                 return@launch
             }

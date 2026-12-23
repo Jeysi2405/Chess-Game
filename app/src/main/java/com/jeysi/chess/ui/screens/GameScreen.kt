@@ -281,11 +281,6 @@ fun GameScreen(
 
             Spacer(Modifier.weight(1f))
 
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outline
-            )
-
             if (uiState.gameState.status.isGameOver) {
                 Row(
                     modifier = Modifier
@@ -325,7 +320,11 @@ fun GameScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 6.dp),
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     FlatToolbarAction(
@@ -640,11 +639,23 @@ private fun PlayerStrip(
     ) {
         Box(
             modifier = Modifier
-                .size(12.dp)
+                .size(28.dp)
                 .clip(CircleShape)
                 .background(if (color == PieceColor.WHITE) Color(0xFFFAFAFA) else Color(0xFF18181B))
-                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-        )
+                .border(
+                    1.dp,
+                    if (isActiveTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            PhosphorIcon(
+                resId = if (isActiveTurn) R.drawable.ic_ph_user_fill else R.drawable.ic_ph_user_regular,
+                contentDescription = null,
+                tint = if (color == PieceColor.WHITE) Color(0xFF09090B) else Color(0xFFFAFAFA),
+                modifier = Modifier.size(16.dp)
+            )
+        }
         Spacer(Modifier.width(10.dp))
 
         Column(modifier = Modifier.weight(1f)) {
