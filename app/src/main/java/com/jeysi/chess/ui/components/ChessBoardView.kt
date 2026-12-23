@@ -224,6 +224,19 @@ fun ChessBoardView(
                         val topLeft = Offset(col * sqSize, row * sqSize)
                         drawRect(color = squareColor, topLeft = topLeft, size = Size(sqSize, sqSize))
 
+                        // Subtle tactile 3D surface shading on each square when using 3D pieces
+                        if (pieceStyle != PieceStyle.BAUHAUS) {
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(Color(0x0DFFFFFF), Color.Transparent, Color(0x14000000)),
+                                    startY = topLeft.y,
+                                    endY = topLeft.y + sqSize
+                                ),
+                                topLeft = topLeft,
+                                size = Size(sqSize, sqSize)
+                            )
+                        }
+
                         if (hintMove != null && (sq == hintMove.from || sq == hintMove.to)) {
                             drawRect(
                                 color = boardTheme.hintHighlight.copy(alpha = 0.26f),

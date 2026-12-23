@@ -653,7 +653,7 @@ fun ThemeSwatchCard(
 ) {
     val shape = RoundedCornerShape(12.dp)
     val bg by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.background,
+        targetValue = if (selected) MaterialTheme.colorScheme.surfaceVariant else androidx.compose.ui.graphics.Color.Transparent,
         animationSpec = tween(180),
         label = "swatchBg"
     )

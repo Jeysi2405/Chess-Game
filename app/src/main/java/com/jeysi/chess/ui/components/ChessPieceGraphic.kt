@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.engine.PieceType
@@ -36,9 +37,9 @@ fun DrawScope.drawChessPiece(
 ) {
     when (style) {
         PieceStyle.BAUHAUS -> drawBauhausPiece(piece)
-        PieceStyle.CERAMIC_3D -> drawSculpted3DPiece(piece, Material3D.CERAMIC)
-        PieceStyle.METALLIC_3D -> drawSculpted3DPiece(piece, Material3D.METALLIC)
-        PieceStyle.CLASSIC_3D -> drawSculpted3DPiece(piece, Material3D.CLASSIC)
+        PieceStyle.CERAMIC_3D -> drawRealistic3DPiece(piece, Material3D.CERAMIC)
+        PieceStyle.METALLIC_3D -> drawRealistic3DPiece(piece, Material3D.METALLIC)
+        PieceStyle.CLASSIC_3D -> drawRealistic3DPiece(piece, Material3D.CLASSIC)
     }
 }
 
@@ -48,365 +49,504 @@ private enum class Material3D {
     CLASSIC
 }
 
-private data class Palette3D(
-    val bodyBrush: Brush,
-    val headBrush: Brush,
-    val rimColor: Color,
-    val specularColor: Color,
-    val detailColor: Color,
-    val shadowColor: Color
+private data class Studio3DMaterial(
+    val bodyHorizontal: Brush,
+    val bodyVerticalAO: Brush,
+    val baseRimBrush: Brush,
+    val headSphere: Brush,
+    val edgeStroke: Color,
+    val collarLight: Color,
+    val collarShadow: Color,
+    val specularGleam: Color,
+    val castShadow: Color
 )
 
-private fun build3DPalette(
+private fun createStudioMaterial(
     isWhite: Boolean,
     material: Material3D,
     w: Float,
     h: Float
-): Palette3D {
+): Studio3DMaterial {
+    val aoBrush = Brush.verticalGradient(
+        0.0f to Color(0x18FFFFFF),
+        0.55f to Color.Transparent,
+        0.86f to Color(0x28000000),
+        1.0f to Color(0x4A000000),
+        startY = h * 0.12f,
+        endY = h * 0.88f
+    )
+
     return when (material) {
         Material3D.CERAMIC -> if (isWhite) {
-            Palette3D(
-                bodyBrush = Brush.horizontalGradient(
-                    0.0f to Color(0xFFDCDCE2),
-                    0.30f to Color(0xFFFFFFFF),
-                    0.68f to Color(0xFFEAEAF0),
-                    1.0f to Color(0xFFB8B8C2),
+            Studio3DMaterial(
+                bodyHorizontal = Brush.horizontalGradient(
+                    0.00f to Color(0xFFC5C7CE),
+                    0.24f to Color(0xFFFFFFFF),
+                    0.50f to Color(0xFFF2F3F7),
+                    0.78f to Color(0xFFC8CBD4),
+                    0.94f to Color(0xFFAEB2BC),
+                    1.00f to Color(0xFFDDE0E6),
                     startX = w * 0.16f,
                     endX = w * 0.84f
                 ),
-                headBrush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFFFFFFF), Color(0xFFE6E6EC), Color(0xFFB4B4BE)),
-                    center = Offset(w * 0.42f, h * 0.24f),
-                    radius = w * 0.30f
+                bodyVerticalAO = aoBrush,
+                baseRimBrush = Brush.horizontalGradient(
+                    0.0f to Color(0xFFB5B8C0),
+                    0.28f to Color(0xFFFFFFFF),
+                    0.72f to Color(0xFFD5D8E0),
+                    1.0f to Color(0xFF9EA2AD),
+                    startX = w * 0.16f,
+                    endX = w * 0.84f
                 ),
-                rimColor = Color(0xFF1E1E24),
-                specularColor = Color(0xDDFFFFFF),
-                detailColor = Color(0xFF8E8E98),
-                shadowColor = Color(0x45000000)
+                headSphere = Brush.radialGradient(
+                    0.0f to Color(0xFFFFFFFF),
+                    0.45f to Color(0xFFF0F1F5),
+                    0.82f to Color(0xFFC3C6CF),
+                    1.0f to Color(0xFFA2A6B0),
+                    center = Offset(w * 0.42f, h * 0.22f),
+                    radius = w * 0.24f
+                ),
+                edgeStroke = Color(0x991C1E24),
+                collarLight = Color(0xCCFFFFFF),
+                collarShadow = Color(0x45000000),
+                specularGleam = Color(0xD9FFFFFF),
+                castShadow = Color(0x52000000)
             )
         } else {
-            Palette3D(
-                bodyBrush = Brush.horizontalGradient(
-                    0.0f to Color(0xFF101014),
-                    0.30f to Color(0xFF3E3E48),
-                    0.62f to Color(0xFF1D1D23),
-                    1.0f to Color(0xFF09090B),
+            Studio3DMaterial(
+                bodyHorizontal = Brush.horizontalGradient(
+                    0.00f to Color(0xFF141519),
+                    0.24f to Color(0xFF4F5360),
+                    0.46f to Color(0xFF23252C),
+                    0.76f to Color(0xFF111216),
+                    0.93f to Color(0xFF0A0B0E),
+                    1.00f to Color(0xFF2D303A),
                     startX = w * 0.16f,
                     endX = w * 0.84f
                 ),
-                headBrush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF52525E), Color(0xFF202026), Color(0xFF0A0A0D)),
-                    center = Offset(w * 0.42f, h * 0.24f),
-                    radius = w * 0.30f
+                bodyVerticalAO = aoBrush,
+                baseRimBrush = Brush.horizontalGradient(
+                    0.0f to Color(0xFF101115),
+                    0.28f to Color(0xFF4C505D),
+                    0.70f to Color(0xFF1A1B21),
+                    1.0f to Color(0xFF0A0B0E),
+                    startX = w * 0.16f,
+                    endX = w * 0.84f
                 ),
-                rimColor = Color(0xFFE4E4E7),
-                specularColor = Color(0x66FFFFFF),
-                detailColor = Color(0xFF71717A),
-                shadowColor = Color(0x55000000)
+                headSphere = Brush.radialGradient(
+                    0.0f to Color(0xFF6B7080),
+                    0.38f to Color(0xFF2B2E36),
+                    0.78f to Color(0xFF121318),
+                    1.0f to Color(0xFF090A0D),
+                    center = Offset(w * 0.42f, h * 0.22f),
+                    radius = w * 0.24f
+                ),
+                edgeStroke = Color(0x99E4E4E7),
+                collarLight = Color(0x55FFFFFF),
+                collarShadow = Color(0x88000000),
+                specularGleam = Color(0x70FFFFFF),
+                castShadow = Color(0x66000000)
             )
         }
 
         Material3D.METALLIC -> if (isWhite) {
-            Palette3D(
-                bodyBrush = Brush.linearGradient(
-                    0.0f to Color(0xFF9CA3AF),
-                    0.26f to Color(0xFFF8FAFC),
-                    0.50f to Color(0xFFCBD5E1),
-                    0.78f to Color(0xFF94A3B8),
-                    1.0f to Color(0xFFE2E8F0),
-                    start = Offset(w * 0.15f, h * 0.15f),
-                    end = Offset(w * 0.85f, h * 0.85f)
+            Studio3DMaterial(
+                bodyHorizontal = Brush.linearGradient(
+                    0.00f to Color(0xFF8B95A5),
+                    0.22f to Color(0xFFFFFFFF),
+                    0.42f to Color(0xFFCBD5E1),
+                    0.62f to Color(0xFF94A3B8),
+                    0.82f to Color(0xFFF1F5F9),
+                    1.00f to Color(0xFF64748B),
+                    start = Offset(w * 0.14f, h * 0.12f),
+                    end = Offset(w * 0.86f, h * 0.88f)
                 ),
-                headBrush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFFFFFFF), Color(0xFFCBD5E1), Color(0xFF64748B)),
-                    center = Offset(w * 0.40f, h * 0.22f),
-                    radius = w * 0.28f
+                bodyVerticalAO = aoBrush,
+                baseRimBrush = Brush.horizontalGradient(
+                    0.0f to Color(0xFF7B8798),
+                    0.25f to Color(0xFFFFFFFF),
+                    0.55f to Color(0xFFB5C0CE),
+                    0.85f to Color(0xFF64748B),
+                    1.0f to Color(0xFFD8E0EA),
+                    startX = w * 0.16f,
+                    endX = w * 0.84f
                 ),
-                rimColor = Color(0xFF0F172A),
-                specularColor = Color(0xEEFFFFFF),
-                detailColor = Color(0xFF475569),
-                shadowColor = Color(0x4D000000)
+                headSphere = Brush.radialGradient(
+                    0.0f to Color(0xFFFFFFFF),
+                    0.35f to Color(0xFFDCE4EE),
+                    0.72f to Color(0xFF8C99AC),
+                    1.0f to Color(0xFF566376),
+                    center = Offset(w * 0.40f, h * 0.21f),
+                    radius = w * 0.24f
+                ),
+                edgeStroke = Color(0xAA0F172A),
+                collarLight = Color(0xEEFFFFFF),
+                collarShadow = Color(0x550F172A),
+                specularGleam = Color(0xEEFFFFFF),
+                castShadow = Color(0x55000000)
             )
         } else {
-            Palette3D(
-                bodyBrush = Brush.linearGradient(
-                    0.0f to Color(0xFF1E293B),
-                    0.28f to Color(0xFF64748B),
-                    0.52f to Color(0xFF263140),
-                    0.80f to Color(0xFF0F172A),
-                    1.0f to Color(0xFF475569),
-                    start = Offset(w * 0.15f, h * 0.15f),
-                    end = Offset(w * 0.85f, h * 0.85f)
+            Studio3DMaterial(
+                bodyHorizontal = Brush.linearGradient(
+                    0.00f to Color(0xFF151C28),
+                    0.24f to Color(0xFF75859B),
+                    0.45f to Color(0xFF283446),
+                    0.70f to Color(0xFF0E1520),
+                    0.88f to Color(0xFF475569),
+                    1.00f to Color(0xFF0B111A),
+                    start = Offset(w * 0.14f, h * 0.12f),
+                    end = Offset(w * 0.86f, h * 0.88f)
                 ),
-                headBrush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF94A3B8), Color(0xFF334155), Color(0xFF0F172A)),
-                    center = Offset(w * 0.40f, h * 0.22f),
-                    radius = w * 0.28f
+                bodyVerticalAO = aoBrush,
+                baseRimBrush = Brush.horizontalGradient(
+                    0.0f to Color(0xFF131A26),
+                    0.28f to Color(0xFF6B7B91),
+                    0.65f to Color(0xFF1E293B),
+                    1.0f to Color(0xFF0C121D),
+                    startX = w * 0.16f,
+                    endX = w * 0.84f
                 ),
-                rimColor = Color(0xFFCBD5E1),
-                specularColor = Color(0x88E2E8F0),
-                detailColor = Color(0xFF94A3B8),
-                shadowColor = Color(0x55000000)
+                headSphere = Brush.radialGradient(
+                    0.0f to Color(0xFF9FB0C4),
+                    0.36f to Color(0xFF39475A),
+                    0.76f to Color(0xFF141D2B),
+                    1.0f to Color(0xFF0A0F18),
+                    center = Offset(w * 0.40f, h * 0.21f),
+                    radius = w * 0.24f
+                ),
+                edgeStroke = Color(0xAACBD5E1),
+                collarLight = Color(0x88E2E8F0),
+                collarShadow = Color(0x88000000),
+                specularGleam = Color(0x99E2E8F0),
+                castShadow = Color(0x66000000)
             )
         }
 
         Material3D.CLASSIC -> if (isWhite) {
-            Palette3D(
-                bodyBrush = Brush.horizontalGradient(
-                    0.0f to Color(0xFFD8C9AE),
-                    0.32f to Color(0xFFFFFBF0),
-                    0.70f to Color(0xFFE8DAC0),
-                    1.0f to Color(0xFFB39F7F),
+            Studio3DMaterial(
+                bodyHorizontal = Brush.horizontalGradient(
+                    0.00f to Color(0xFFCBB898),
+                    0.26f to Color(0xFFFFFCF3),
+                    0.52f to Color(0xFFF1E4CA),
+                    0.80f to Color(0xFFC2AC88),
+                    0.95f to Color(0xFFA7906D),
+                    1.00f to Color(0xFFD9C7A7),
                     startX = w * 0.16f,
                     endX = w * 0.84f
                 ),
-                headBrush = Brush.radialGradient(
-                    colors = listOf(Color(0xFFFFFDF7), Color(0xFFECDFC7), Color(0xFFB39E7E)),
-                    center = Offset(w * 0.42f, h * 0.24f),
-                    radius = w * 0.30f
+                bodyVerticalAO = aoBrush,
+                baseRimBrush = Brush.horizontalGradient(
+                    0.0f to Color(0xFFBBA584),
+                    0.28f to Color(0xFFFFFDF6),
+                    0.72f to Color(0xFFD4C1A1),
+                    1.0f to Color(0xFF9A8360),
+                    startX = w * 0.16f,
+                    endX = w * 0.84f
                 ),
-                rimColor = Color(0xFF2D2116),
-                specularColor = Color(0xCCFFFDF7),
-                detailColor = Color(0xFF8C7355),
-                shadowColor = Color(0x48000000)
+                headSphere = Brush.radialGradient(
+                    0.0f to Color(0xFFFFFEF9),
+                    0.45f to Color(0xFFF2E5CC),
+                    0.80f to Color(0xFFC2AB87),
+                    1.0f to Color(0xFF9C8461),
+                    center = Offset(w * 0.42f, h * 0.22f),
+                    radius = w * 0.24f
+                ),
+                edgeStroke = Color(0x99332415),
+                collarLight = Color(0xCCFFFDF5),
+                collarShadow = Color(0x4D3A2714),
+                specularGleam = Color(0xCCFFFDF6),
+                castShadow = Color(0x52000000)
             )
         } else {
-            Palette3D(
-                bodyBrush = Brush.horizontalGradient(
-                    0.0f to Color(0xFF1A1410),
-                    0.32f to Color(0xFF564334),
-                    0.66f to Color(0xFF2B2018),
-                    1.0f to Color(0xFF110D0A),
+            Studio3DMaterial(
+                bodyHorizontal = Brush.horizontalGradient(
+                    0.00f to Color(0xFF1A130E),
+                    0.26f to Color(0xFF634B38),
+                    0.50f to Color(0xFF2F2219),
+                    0.78f to Color(0xFF16100C),
+                    0.94f to Color(0xFF0E0A07),
+                    1.00f to Color(0xFF3E2E22),
                     startX = w * 0.16f,
                     endX = w * 0.84f
                 ),
-                headBrush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF6B5442), Color(0xFF2E2219), Color(0xFF120D0A)),
-                    center = Offset(w * 0.42f, h * 0.24f),
-                    radius = w * 0.30f
+                bodyVerticalAO = aoBrush,
+                baseRimBrush = Brush.horizontalGradient(
+                    0.0f to Color(0xFF16100C),
+                    0.28f to Color(0xFF5D4634),
+                    0.70f to Color(0xFF241A13),
+                    1.0f to Color(0xFF0E0A07),
+                    startX = w * 0.16f,
+                    endX = w * 0.84f
                 ),
-                rimColor = Color(0xFFE7D8C0),
-                specularColor = Color(0x55FDE6C4),
-                detailColor = Color(0xFFA68B6B),
-                shadowColor = Color(0x58000000)
+                headSphere = Brush.radialGradient(
+                    0.0f to Color(0xFF7B5E47),
+                    0.40f to Color(0xFF34261C),
+                    0.78f to Color(0xFF17110C),
+                    1.0f to Color(0xFF0D0906),
+                    center = Offset(w * 0.42f, h * 0.22f),
+                    radius = w * 0.24f
+                ),
+                edgeStroke = Color(0x99E6D6BC),
+                collarLight = Color(0x55FDE6C4),
+                collarShadow = Color(0x88000000),
+                specularGleam = Color(0x66FDE6C4),
+                castShadow = Color(0x66000000)
             )
         }
     }
 }
 
-private fun DrawScope.drawSculpted3DPiece(piece: Piece, material: Material3D) {
+private fun DrawScope.drawRealistic3DPiece(piece: Piece, material: Material3D) {
     val w = size.width
     val h = size.height
-    val pal = build3DPalette(piece.color == PieceColor.WHITE, material, w, h)
-    val rimW = (w * 0.036f).coerceAtLeast(1.2f)
+    val mat = createStudioMaterial(piece.color == PieceColor.WHITE, material, w, h)
+    val rimW = (w * 0.022f).coerceAtLeast(0.85f)
     val rimStyle = Stroke(width = rimW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val detailW = (w * 0.025f).coerceAtLeast(0.9f)
 
-    // Soft 3D contact shadow under plinth
+    // Directional studio cast shadow (slightly offset bottom-right for 3D depth on the board)
     drawOval(
         brush = Brush.radialGradient(
-            colors = listOf(pal.shadowColor, Color.Transparent),
-            center = Offset(w * 0.50f, h * 0.87f),
-            radius = w * 0.38f
+            colors = listOf(mat.castShadow, Color(0x22000000), Color.Transparent),
+            center = Offset(w * 0.54f, h * 0.875f),
+            radius = w * 0.41f
         ),
-        topLeft = Offset(w * 0.14f, h * 0.80f),
-        size = Size(w * 0.72f, h * 0.14f)
+        topLeft = Offset(w * 0.14f, h * 0.79f),
+        size = Size(w * 0.78f, h * 0.17f)
     )
+
+    fun DrawScope.fillSculpted(path: Path) {
+        drawPath(path, brush = mat.bodyHorizontal, style = Fill)
+        clipPath(path) {
+            drawRect(brush = mat.bodyVerticalAO, topLeft = Offset.Zero, size = Size(w, h))
+        }
+        drawPath(path, color = mat.edgeStroke, style = rimStyle)
+    }
+
+    fun DrawScope.drawTurnedCollar(y: Float, leftFrac: Float, rightFrac: Float, thickFrac: Float = 0.036f) {
+        val left = w * leftFrac
+        val width = w * (rightFrac - leftFrac)
+        val height = h * thickFrac
+        val cr = CornerRadius(height * 0.5f, height * 0.5f)
+        drawRoundRect(brush = mat.baseRimBrush, topLeft = Offset(left, y), size = Size(width, height), cornerRadius = cr)
+        drawLine(mat.collarLight, Offset(left + width * 0.12f, y + height * 0.25f), Offset(left + width * 0.55f, y + height * 0.25f), strokeWidth = (height * 0.24f).coerceAtLeast(0.7f), cap = StrokeCap.Round)
+        drawLine(mat.collarShadow, Offset(left + width * 0.08f, y + height * 0.92f), Offset(left + width * 0.92f, y + height * 0.92f), strokeWidth = (height * 0.22f).coerceAtLeast(0.7f), cap = StrokeCap.Round)
+        drawRoundRect(color = mat.edgeStroke, topLeft = Offset(left, y), size = Size(width, height), cornerRadius = cr, style = rimStyle)
+    }
+
+    fun DrawScope.drawSculptedBase(leftFrac: Float = 0.20f, rightFrac: Float = 0.80f) {
+        // Upper base torus + main plinth foot
+        drawTurnedCollar(h * 0.715f, leftFrac + 0.05f, rightFrac - 0.05f, 0.044f)
+        drawTurnedCollar(h * 0.765f, leftFrac, rightFrac, 0.095f)
+    }
 
     when (piece.type) {
         PieceType.PAWN -> {
             val body = Path().apply {
-                moveTo(w * 0.21f, h * 0.85f)
-                lineTo(w * 0.79f, h * 0.85f)
-                cubicTo(w * 0.78f, h * 0.77f, w * 0.72f, h * 0.74f, w * 0.65f, h * 0.70f)
-                cubicTo(w * 0.60f, h * 0.62f, w * 0.58f, h * 0.53f, w * 0.57f, h * 0.45f)
-                lineTo(w * 0.64f, h * 0.43f)
-                lineTo(w * 0.64f, h * 0.39f)
-                lineTo(w * 0.36f, h * 0.39f)
-                lineTo(w * 0.36f, h * 0.43f)
-                lineTo(w * 0.43f, h * 0.45f)
-                cubicTo(w * 0.42f, h * 0.53f, w * 0.40f, h * 0.62f, w * 0.35f, h * 0.70f)
-                cubicTo(w * 0.28f, h * 0.74f, w * 0.22f, h * 0.77f, w * 0.21f, h * 0.85f)
+                moveTo(w * 0.29f, h * 0.73f)
+                cubicTo(w * 0.36f, h * 0.65f, w * 0.41f, h * 0.54f, w * 0.43f, h * 0.42f)
+                lineTo(w * 0.57f, h * 0.42f)
+                cubicTo(w * 0.59f, h * 0.54f, w * 0.64f, h * 0.65f, w * 0.71f, h * 0.73f)
                 close()
             }
-            drawPath(body, brush = pal.bodyBrush, style = Fill)
-            drawPath(body, color = pal.rimColor, style = rimStyle)
+            fillSculpted(body)
+            // Soft lit shoulder reflection
+            drawLine(mat.specularGleam, Offset(w * 0.43f, h * 0.47f), Offset(w * 0.37f, h * 0.67f), strokeWidth = w * 0.032f, cap = StrokeCap.Round)
 
-            // Sculpted spherical head with specular gleam
-            drawCircle(brush = pal.headBrush, radius = w * 0.15f, center = Offset(w * 0.50f, h * 0.27f))
-            drawCircle(color = pal.rimColor, radius = w * 0.15f, center = Offset(w * 0.50f, h * 0.27f), style = rimStyle)
-            drawCircle(color = pal.specularColor, radius = w * 0.042f, center = Offset(w * 0.44f, h * 0.22f))
+            drawTurnedCollar(h * 0.39f, 0.35f, 0.65f, 0.042f)
+            drawSculptedBase(0.22f, 0.78f)
 
-            drawLine(pal.detailColor, Offset(w * 0.29f, h * 0.76f), Offset(w * 0.71f, h * 0.76f), strokeWidth = detailW)
+            // Spherical 3D head
+            val headCenter = Offset(w * 0.50f, h * 0.265f)
+            drawCircle(brush = mat.headSphere, radius = w * 0.148f, center = headCenter)
+            drawCircle(color = mat.edgeStroke, radius = w * 0.148f, center = headCenter, style = rimStyle)
+            drawOval(
+                color = mat.specularGleam,
+                topLeft = Offset(w * 0.41f, h * 0.175f),
+                size = Size(w * 0.085f, h * 0.055f)
+            )
         }
 
         PieceType.ROOK -> {
-            val path = Path().apply {
-                moveTo(w * 0.19f, h * 0.85f)
-                lineTo(w * 0.81f, h * 0.85f)
-                lineTo(w * 0.78f, h * 0.76f)
-                lineTo(w * 0.70f, h * 0.70f)
-                lineTo(w * 0.67f, h * 0.37f)
-                lineTo(w * 0.76f, h * 0.32f)
-                lineTo(w * 0.76f, h * 0.17f)
-                lineTo(w * 0.63f, h * 0.17f)
-                lineTo(w * 0.63f, h * 0.25f)
-                lineTo(w * 0.56f, h * 0.25f)
-                lineTo(w * 0.56f, h * 0.17f)
-                lineTo(w * 0.44f, h * 0.17f)
-                lineTo(w * 0.44f, h * 0.25f)
-                lineTo(w * 0.37f, h * 0.25f)
-                lineTo(w * 0.37f, h * 0.17f)
-                lineTo(w * 0.24f, h * 0.17f)
-                lineTo(w * 0.24f, h * 0.32f)
-                lineTo(w * 0.33f, h * 0.37f)
-                lineTo(w * 0.30f, h * 0.70f)
-                lineTo(w * 0.22f, h * 0.76f)
+            val shaft = Path().apply {
+                moveTo(w * 0.29f, h * 0.73f)
+                lineTo(w * 0.33f, h * 0.36f)
+                lineTo(w * 0.67f, h * 0.36f)
+                lineTo(w * 0.71f, h * 0.73f)
                 close()
             }
-            drawPath(path, brush = pal.bodyBrush, style = Fill)
-            drawPath(path, color = pal.rimColor, style = rimStyle)
+            fillSculpted(shaft)
+            drawLine(mat.specularGleam, Offset(w * 0.39f, h * 0.40f), Offset(w * 0.37f, h * 0.68f), strokeWidth = w * 0.042f, cap = StrokeCap.Round)
 
-            // Vertical 3D cylindrical specular strip
-            drawLine(
-                color = pal.specularColor,
-                start = Offset(w * 0.40f, h * 0.41f),
-                end = Offset(w * 0.38f, h * 0.68f),
-                strokeWidth = w * 0.045f,
-                cap = StrokeCap.Round
-            )
-            drawLine(pal.detailColor, Offset(w * 0.33f, h * 0.37f), Offset(w * 0.67f, h * 0.37f), strokeWidth = detailW)
-            drawLine(pal.detailColor, Offset(w * 0.28f, h * 0.75f), Offset(w * 0.72f, h * 0.75f), strokeWidth = detailW)
+            val turret = Path().apply {
+                moveTo(w * 0.24f, h * 0.33f)
+                lineTo(w * 0.24f, h * 0.16f)
+                lineTo(w * 0.37f, h * 0.16f)
+                lineTo(w * 0.37f, h * 0.24f)
+                lineTo(w * 0.44f, h * 0.24f)
+                lineTo(w * 0.44f, h * 0.16f)
+                lineTo(w * 0.56f, h * 0.16f)
+                lineTo(w * 0.56f, h * 0.24f)
+                lineTo(w * 0.63f, h * 0.24f)
+                lineTo(w * 0.63f, h * 0.16f)
+                lineTo(w * 0.76f, h * 0.16f)
+                lineTo(w * 0.76f, h * 0.33f)
+                lineTo(w * 0.68f, h * 0.37f)
+                lineTo(w * 0.32f, h * 0.37f)
+                close()
+            }
+            fillSculpted(turret)
+            drawTurnedCollar(h * 0.35f, 0.30f, 0.70f, 0.036f)
+            drawSculptedBase(0.19f, 0.81f)
         }
 
         PieceType.KNIGHT -> {
             val horse = Path().apply {
-                moveTo(w * 0.20f, h * 0.85f)
-                lineTo(w * 0.80f, h * 0.85f)
-                lineTo(w * 0.77f, h * 0.76f)
-                lineTo(w * 0.71f, h * 0.70f)
-                cubicTo(w * 0.76f, h * 0.48f, w * 0.72f, h * 0.25f, w * 0.52f, h * 0.18f)
-                lineTo(w * 0.47f, h * 0.11f)
-                lineTo(w * 0.40f, h * 0.20f)
-                cubicTo(w * 0.30f, h * 0.25f, w * 0.22f, h * 0.36f, w * 0.18f, h * 0.46f)
-                cubicTo(w * 0.16f, h * 0.52f, w * 0.21f, h * 0.56f, w * 0.27f, h * 0.55f)
-                lineTo(w * 0.40f, h * 0.50f)
-                cubicTo(w * 0.44f, h * 0.48f, w * 0.47f, h * 0.45f, w * 0.49f, h * 0.43f)
-                cubicTo(w * 0.45f, h * 0.54f, w * 0.33f, h * 0.61f, w * 0.26f, h * 0.72f)
-                lineTo(w * 0.22f, h * 0.77f)
+                moveTo(w * 0.27f, h * 0.74f)
+                cubicTo(w * 0.33f, h * 0.62f, w * 0.44f, h * 0.54f, w * 0.48f, h * 0.44f)
+                cubicTo(w * 0.44f, h * 0.48f, w * 0.38f, h * 0.51f, w * 0.27f, h * 0.55f)
+                cubicTo(w * 0.20f, h * 0.56f, w * 0.16f, h * 0.51f, w * 0.19f, h * 0.44f)
+                cubicTo(w * 0.23f, h * 0.35f, w * 0.31f, h * 0.24f, w * 0.41f, h * 0.19f)
+                lineTo(w * 0.46f, h * 0.11f)
+                lineTo(w * 0.53f, h * 0.18f)
+                cubicTo(w * 0.73f, h * 0.24f, w * 0.78f, h * 0.49f, w * 0.72f, h * 0.74f)
                 close()
             }
-            drawPath(horse, brush = pal.bodyBrush, style = Fill)
-            drawPath(horse, color = pal.rimColor, style = rimStyle)
+            fillSculpted(horse)
 
-            // Sculpted mane specular highlight & eye
-            val highlight = Path().apply {
-                moveTo(w * 0.53f, h * 0.25f)
-                cubicTo(w * 0.62f, h * 0.35f, w * 0.64f, h * 0.52f, w * 0.61f, h * 0.68f)
+            // Carved sculpted mane highlight + jawline shadow + eye
+            val maneHighlight = Path().apply {
+                moveTo(w * 0.49f, h * 0.23f)
+                cubicTo(w * 0.61f, h * 0.31f, w * 0.65f, h * 0.50f, w * 0.60f, h * 0.68f)
             }
-            drawPath(highlight, color = pal.specularColor, style = Stroke(width = w * 0.036f, cap = StrokeCap.Round))
-            drawCircle(color = pal.rimColor, radius = w * 0.030f, center = Offset(w * 0.36f, h * 0.33f))
-            drawLine(pal.detailColor, Offset(w * 0.26f, h * 0.76f), Offset(w * 0.74f, h * 0.76f), strokeWidth = detailW)
+            drawPath(maneHighlight, color = mat.specularGleam, style = Stroke(width = w * 0.034f, cap = StrokeCap.Round))
+
+            val cheekCrest = Path().apply {
+                moveTo(w * 0.30f, h * 0.42f)
+                cubicTo(w * 0.35f, h * 0.35f, w * 0.42f, h * 0.30f, w * 0.48f, h * 0.28f)
+            }
+            drawPath(cheekCrest, color = mat.collarLight, style = Stroke(width = w * 0.022f, cap = StrokeCap.Round))
+
+            drawCircle(color = mat.edgeStroke, radius = w * 0.026f, center = Offset(w * 0.36f, h * 0.32f))
+            drawSculptedBase(0.20f, 0.80f)
         }
 
         PieceType.BISHOP -> {
-            val body = Path().apply {
-                moveTo(w * 0.19f, h * 0.85f)
-                lineTo(w * 0.81f, h * 0.85f)
-                lineTo(w * 0.76f, h * 0.76f)
-                cubicTo(w * 0.66f, h * 0.71f, w * 0.63f, h * 0.64f, w * 0.61f, h * 0.57f)
-                cubicTo(w * 0.71f, h * 0.48f, w * 0.68f, h * 0.30f, w * 0.50f, h * 0.19f)
-                cubicTo(w * 0.32f, h * 0.30f, w * 0.29f, h * 0.48f, w * 0.39f, h * 0.57f)
-                cubicTo(w * 0.37f, h * 0.64f, w * 0.34f, h * 0.71f, w * 0.24f, h * 0.76f)
+            val shaft = Path().apply {
+                moveTo(w * 0.28f, h * 0.73f)
+                cubicTo(w * 0.35f, h * 0.65f, w * 0.38f, h * 0.59f, w * 0.40f, h * 0.53f)
+                lineTo(w * 0.60f, h * 0.53f)
+                cubicTo(w * 0.62f, h * 0.59f, w * 0.65f, h * 0.65f, w * 0.72f, h * 0.73f)
                 close()
             }
-            drawPath(body, brush = pal.bodyBrush, style = Fill)
-            drawPath(body, color = pal.rimColor, style = rimStyle)
+            fillSculpted(shaft)
 
-            drawCircle(brush = pal.headBrush, radius = w * 0.056f, center = Offset(w * 0.50f, h * 0.14f))
-            drawCircle(color = pal.rimColor, radius = w * 0.056f, center = Offset(w * 0.50f, h * 0.14f), style = rimStyle)
+            val mitre = Path().apply {
+                moveTo(w * 0.38f, h * 0.54f)
+                cubicTo(w * 0.29f, h * 0.45f, w * 0.32f, h * 0.28f, w * 0.50f, h * 0.18f)
+                cubicTo(w * 0.68f, h * 0.28f, w * 0.71f, h * 0.45f, w * 0.62f, h * 0.54f)
+                close()
+            }
+            fillSculpted(mitre)
 
-            // Carved diagonal mitre cleft + specular gleam
-            drawLine(pal.rimColor, Offset(w * 0.59f, h * 0.31f), Offset(w * 0.47f, h * 0.44f), strokeWidth = rimW)
-            drawLine(pal.specularColor, Offset(w * 0.39f, h * 0.34f), Offset(w * 0.39f, h * 0.49f), strokeWidth = w * 0.038f, cap = StrokeCap.Round)
-            drawLine(pal.detailColor, Offset(w * 0.38f, h * 0.59f), Offset(w * 0.62f, h * 0.59f), strokeWidth = detailW)
-            drawLine(pal.detailColor, Offset(w * 0.27f, h * 0.76f), Offset(w * 0.73f, h * 0.76f), strokeWidth = detailW)
+            // Specular highlight curve on lit side + carved diagonal mitre notch
+            val mitreGleam = Path().apply {
+                moveTo(w * 0.43f, h * 0.27f)
+                cubicTo(w * 0.37f, h * 0.34f, w * 0.37f, h * 0.44f, w * 0.41f, h * 0.50f)
+            }
+            drawPath(mitreGleam, color = mat.specularGleam, style = Stroke(width = w * 0.032f, cap = StrokeCap.Round))
+            drawLine(mat.edgeStroke, Offset(w * 0.59f, h * 0.29f), Offset(w * 0.48f, h * 0.42f), strokeWidth = rimW * 1.4f, cap = StrokeCap.Round)
+
+            drawCircle(brush = mat.headSphere, radius = w * 0.056f, center = Offset(w * 0.50f, h * 0.135f))
+            drawCircle(color = mat.edgeStroke, radius = w * 0.056f, center = Offset(w * 0.50f, h * 0.135f), style = rimStyle)
+
+            drawTurnedCollar(h * 0.525f, 0.35f, 0.65f, 0.042f)
+            drawSculptedBase(0.20f, 0.80f)
         }
 
         PieceType.QUEEN -> {
             val crown = Path().apply {
-                moveTo(w * 0.19f, h * 0.85f)
-                lineTo(w * 0.81f, h * 0.85f)
-                lineTo(w * 0.76f, h * 0.75f)
-                lineTo(w * 0.72f, h * 0.66f)
-                lineTo(w * 0.84f, h * 0.29f)
-                lineTo(w * 0.66f, h * 0.49f)
-                lineTo(w * 0.64f, h * 0.22f)
-                lineTo(w * 0.54f, h * 0.46f)
-                lineTo(w * 0.50f, h * 0.19f)
-                lineTo(w * 0.46f, h * 0.46f)
-                lineTo(w * 0.36f, h * 0.22f)
-                lineTo(w * 0.34f, h * 0.49f)
-                lineTo(w * 0.16f, h * 0.29f)
-                lineTo(w * 0.28f, h * 0.66f)
-                lineTo(w * 0.24f, h * 0.75f)
+                moveTo(w * 0.27f, h * 0.73f)
+                lineTo(w * 0.29f, h * 0.62f)
+                lineTo(w * 0.16f, h * 0.27f)
+                lineTo(w * 0.34f, h * 0.47f)
+                lineTo(w * 0.36f, h * 0.21f)
+                lineTo(w * 0.46f, h * 0.45f)
+                lineTo(w * 0.50f, h * 0.18f)
+                lineTo(w * 0.54f, h * 0.45f)
+                lineTo(w * 0.64f, h * 0.21f)
+                lineTo(w * 0.66f, h * 0.47f)
+                lineTo(w * 0.84f, h * 0.27f)
+                lineTo(w * 0.71f, h * 0.62f)
+                lineTo(w * 0.73f, h * 0.73f)
                 close()
             }
-            drawPath(crown, brush = pal.bodyBrush, style = Fill)
-            drawPath(crown, color = pal.rimColor, style = rimStyle)
+            fillSculpted(crown)
+
+            drawLine(mat.specularGleam, Offset(w * 0.36f, h * 0.50f), Offset(w * 0.35f, h * 0.64f), strokeWidth = w * 0.036f, cap = StrokeCap.Round)
 
             val pearls = listOf(
-                Offset(w * 0.15f, h * 0.26f),
-                Offset(w * 0.36f, h * 0.19f),
-                Offset(w * 0.50f, h * 0.16f),
-                Offset(w * 0.64f, h * 0.19f),
-                Offset(w * 0.85f, h * 0.26f)
+                Offset(w * 0.15f, h * 0.25f),
+                Offset(w * 0.36f, h * 0.18f),
+                Offset(w * 0.50f, h * 0.15f),
+                Offset(w * 0.64f, h * 0.18f),
+                Offset(w * 0.85f, h * 0.25f)
             )
             for (pt in pearls) {
-                drawCircle(brush = pal.headBrush, radius = w * 0.044f, center = pt)
-                drawCircle(color = pal.rimColor, radius = w * 0.044f, center = pt, style = rimStyle)
+                drawCircle(brush = mat.headSphere, radius = w * 0.042f, center = pt)
+                drawCircle(color = mat.edgeStroke, radius = w * 0.042f, center = pt, style = rimStyle)
             }
-            drawLine(pal.specularColor, Offset(w * 0.36f, h * 0.54f), Offset(w * 0.36f, h * 0.65f), strokeWidth = w * 0.036f, cap = StrokeCap.Round)
-            drawLine(pal.detailColor, Offset(w * 0.28f, h * 0.67f), Offset(w * 0.72f, h * 0.67f), strokeWidth = detailW)
-            drawLine(pal.detailColor, Offset(w * 0.25f, h * 0.76f), Offset(w * 0.75f, h * 0.76f), strokeWidth = detailW)
+
+            drawTurnedCollar(h * 0.625f, 0.28f, 0.72f, 0.042f)
+            drawSculptedBase(0.19f, 0.81f)
         }
 
         PieceType.KING -> {
-            drawLine(pal.rimColor, Offset(w * 0.50f, h * 0.09f), Offset(w * 0.50f, h * 0.28f), strokeWidth = rimW * 1.45f, cap = StrokeCap.Round)
-            drawLine(pal.rimColor, Offset(w * 0.41f, h * 0.16f), Offset(w * 0.59f, h * 0.16f), strokeWidth = rimW * 1.45f, cap = StrokeCap.Round)
+            // Sculpted top cross
+            val cross = Path().apply {
+                moveTo(w * 0.465f, h * 0.085f); lineTo(w * 0.535f, h * 0.085f); lineTo(w * 0.535f, h * 0.14f)
+                lineTo(w * 0.60f, h * 0.14f); lineTo(w * 0.60f, h * 0.195f); lineTo(w * 0.535f, h * 0.195f)
+                lineTo(w * 0.535f, h * 0.26f); lineTo(w * 0.465f, h * 0.26f); lineTo(w * 0.465f, h * 0.195f)
+                lineTo(w * 0.40f, h * 0.195f); lineTo(w * 0.40f, h * 0.14f); lineTo(w * 0.465f, h * 0.14f); close()
+            }
+            fillSculpted(cross)
 
             val body = Path().apply {
-                moveTo(w * 0.20f, h * 0.85f)
-                lineTo(w * 0.80f, h * 0.85f)
-                lineTo(w * 0.75f, h * 0.75f)
-                lineTo(w * 0.72f, h * 0.65f)
-                cubicTo(w * 0.86f, h * 0.49f, w * 0.82f, h * 0.30f, w * 0.64f, h * 0.31f)
-                cubicTo(w * 0.57f, h * 0.32f, w * 0.53f, h * 0.37f, w * 0.50f, h * 0.42f)
-                cubicTo(w * 0.47f, h * 0.37f, w * 0.43f, h * 0.32f, w * 0.36f, h * 0.31f)
-                cubicTo(w * 0.18f, h * 0.30f, w * 0.14f, h * 0.49f, w * 0.28f, h * 0.65f)
-                lineTo(w * 0.25f, h * 0.75f)
+                moveTo(w * 0.27f, h * 0.73f)
+                lineTo(w * 0.29f, h * 0.63f)
+                cubicTo(w * 0.15f, h * 0.48f, w * 0.18f, h * 0.28f, w * 0.36f, h * 0.30f)
+                cubicTo(w * 0.43f, h * 0.31f, w * 0.47f, h * 0.36f, w * 0.50f, h * 0.40f)
+                cubicTo(w * 0.53f, h * 0.36f, w * 0.57f, h * 0.31f, w * 0.64f, h * 0.30f)
+                cubicTo(w * 0.82f, h * 0.28f, w * 0.85f, h * 0.48f, w * 0.71f, h * 0.63f)
+                lineTo(w * 0.73f, h * 0.73f)
                 close()
             }
-            drawPath(body, brush = pal.bodyBrush, style = Fill)
-            drawPath(body, color = pal.rimColor, style = rimStyle)
+            fillSculpted(body)
 
+            // Center finial cap
             drawRoundRect(
-                brush = pal.headBrush,
-                topLeft = Offset(w * 0.44f, h * 0.25f),
+                brush = mat.headSphere,
+                topLeft = Offset(w * 0.44f, h * 0.24f),
                 size = Size(w * 0.12f, h * 0.14f),
                 cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
             )
             drawRoundRect(
-                color = pal.rimColor,
-                topLeft = Offset(w * 0.44f, h * 0.25f),
+                color = mat.edgeStroke,
+                topLeft = Offset(w * 0.44f, h * 0.24f),
                 size = Size(w * 0.12f, h * 0.14f),
                 cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
                 style = rimStyle
             )
-            drawLine(pal.specularColor, Offset(w * 0.32f, h * 0.39f), Offset(w * 0.35f, h * 0.59f), strokeWidth = w * 0.04f, cap = StrokeCap.Round)
-            drawLine(pal.detailColor, Offset(w * 0.50f, h * 0.42f), Offset(w * 0.50f, h * 0.64f), strokeWidth = detailW)
-            drawLine(pal.detailColor, Offset(w * 0.28f, h * 0.66f), Offset(w * 0.72f, h * 0.66f), strokeWidth = detailW)
-            drawLine(pal.detailColor, Offset(w * 0.26f, h * 0.76f), Offset(w * 0.74f, h * 0.76f), strokeWidth = detailW)
+
+            // Curved specular highlight along left crown lobe + center flute
+            val lobeGleam = Path().apply {
+                moveTo(w * 0.31f, h * 0.36f)
+                cubicTo(w * 0.27f, h * 0.45f, w * 0.30f, h * 0.54f, w * 0.35f, h * 0.60f)
+            }
+            drawPath(lobeGleam, color = mat.specularGleam, style = Stroke(width = w * 0.036f, cap = StrokeCap.Round))
+            drawLine(mat.collarShadow, Offset(w * 0.50f, h * 0.40f), Offset(w * 0.50f, h * 0.62f), strokeWidth = rimW)
+
+            drawTurnedCollar(h * 0.625f, 0.28f, 0.72f, 0.042f)
+            drawSculptedBase(0.19f, 0.81f)
         }
     }
 }
@@ -437,7 +577,6 @@ private fun DrawScope.drawPlinthBase(
 ) {
     drawRect(color = fill, topLeft = Offset(w * 0.25f, h * 0.72f), size = Size(w * 0.50f, h * 0.06f))
     drawRect(color = stroke, topLeft = Offset(w * 0.25f, h * 0.72f), size = Size(w * 0.50f, h * 0.06f), style = lineStyle)
-
     drawRect(color = fill, topLeft = Offset(w * 0.18f, h * 0.78f), size = Size(w * 0.64f, h * 0.09f))
     drawRect(color = stroke, topLeft = Offset(w * 0.18f, h * 0.78f), size = Size(w * 0.64f, h * 0.09f), style = lineStyle)
 }
@@ -453,16 +592,13 @@ private fun DrawScope.drawBauhausKing(
     }
     drawPath(cross, color = fill, style = Fill)
     drawPath(cross, color = stroke, style = lineStyle)
-
     val crown = Path().apply {
         moveTo(w * 0.28f, h * 0.31f); lineTo(w * 0.72f, h * 0.31f); lineTo(w * 0.64f, h * 0.44f); lineTo(w * 0.36f, h * 0.44f); close()
     }
     drawPath(crown, color = fill, style = Fill)
     drawPath(crown, color = stroke, style = lineStyle)
-
     drawRect(color = fill, topLeft = Offset(w * 0.33f, h * 0.44f), size = Size(w * 0.34f, h * 0.05f))
     drawRect(color = stroke, topLeft = Offset(w * 0.33f, h * 0.44f), size = Size(w * 0.34f, h * 0.05f), style = lineStyle)
-
     val shaft = Path().apply {
         moveTo(w * 0.36f, h * 0.49f); lineTo(w * 0.64f, h * 0.49f); lineTo(w * 0.71f, h * 0.72f); lineTo(w * 0.29f, h * 0.72f); close()
     }
@@ -476,17 +612,14 @@ private fun DrawScope.drawBauhausQueen(
 ) {
     drawCircle(color = fill, radius = w * 0.075f, center = Offset(w * 0.50f, h * 0.20f))
     drawCircle(color = stroke, radius = w * 0.075f, center = Offset(w * 0.50f, h * 0.20f), style = lineStyle)
-
     val chalice = Path().apply {
         moveTo(w * 0.26f, h * 0.28f); lineTo(w * 0.50f, h * 0.36f); lineTo(w * 0.74f, h * 0.28f)
         lineTo(w * 0.64f, h * 0.46f); lineTo(w * 0.36f, h * 0.46f); close()
     }
     drawPath(chalice, color = fill, style = Fill)
     drawPath(chalice, color = stroke, style = lineStyle)
-
     drawRect(color = fill, topLeft = Offset(w * 0.33f, h * 0.46f), size = Size(w * 0.34f, h * 0.05f))
     drawRect(color = stroke, topLeft = Offset(w * 0.33f, h * 0.46f), size = Size(w * 0.34f, h * 0.05f), style = lineStyle)
-
     val shaft = Path().apply {
         moveTo(w * 0.36f, h * 0.51f); lineTo(w * 0.64f, h * 0.51f); lineTo(w * 0.71f, h * 0.72f); lineTo(w * 0.29f, h * 0.72f); close()
     }
@@ -507,7 +640,6 @@ private fun DrawScope.drawBauhausRook(
     }
     drawPath(turret, color = fill, style = Fill)
     drawPath(turret, color = stroke, style = lineStyle)
-
     val shaft = Path().apply {
         moveTo(w * 0.33f, h * 0.41f); lineTo(w * 0.67f, h * 0.41f); lineTo(w * 0.71f, h * 0.72f); lineTo(w * 0.29f, h * 0.72f); close()
     }
@@ -522,7 +654,6 @@ private fun DrawScope.drawBauhausBishop(
 ) {
     drawCircle(color = fill, radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.16f))
     drawCircle(color = stroke, radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.16f), style = lineStyle)
-
     val mitre = Path().apply {
         moveTo(w * 0.50f, h * 0.22f); lineTo(w * 0.64f, h * 0.35f); lineTo(w * 0.50f, h * 0.43f)
         lineTo(w * 0.66f, h * 0.41f); lineTo(w * 0.68f, h * 0.50f); lineTo(w * 0.32f, h * 0.50f)
@@ -530,10 +661,8 @@ private fun DrawScope.drawBauhausBishop(
     }
     drawPath(mitre, color = fill, style = Fill)
     drawPath(mitre, color = stroke, style = lineStyle)
-
     drawRect(color = fill, topLeft = Offset(w * 0.34f, h * 0.50f), size = Size(w * 0.32f, h * 0.05f))
     drawRect(color = stroke, topLeft = Offset(w * 0.34f, h * 0.50f), size = Size(w * 0.32f, h * 0.05f), style = lineStyle)
-
     val shaft = Path().apply {
         moveTo(w * 0.37f, h * 0.55f); lineTo(w * 0.63f, h * 0.55f); lineTo(w * 0.70f, h * 0.72f); lineTo(w * 0.30f, h * 0.72f); close()
     }
@@ -561,10 +690,8 @@ private fun DrawScope.drawBauhausPawn(
 ) {
     drawCircle(color = fill, radius = w * 0.135f, center = Offset(w * 0.50f, h * 0.31f))
     drawCircle(color = stroke, radius = w * 0.135f, center = Offset(w * 0.50f, h * 0.31f), style = lineStyle)
-
     drawRect(color = fill, topLeft = Offset(w * 0.35f, h * 0.45f), size = Size(w * 0.30f, h * 0.05f))
     drawRect(color = stroke, topLeft = Offset(w * 0.35f, h * 0.45f), size = Size(w * 0.30f, h * 0.05f), style = lineStyle)
-
     val body = Path().apply {
         moveTo(w * 0.39f, h * 0.50f); lineTo(w * 0.61f, h * 0.50f); lineTo(w * 0.71f, h * 0.72f); lineTo(w * 0.29f, h * 0.72f); close()
     }
