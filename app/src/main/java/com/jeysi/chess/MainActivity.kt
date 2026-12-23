@@ -78,7 +78,6 @@ import com.jeysi.chess.ui.screens.HomeScreen
 import com.jeysi.chess.ui.screens.MultiplayerLobbyScreen
 import com.jeysi.chess.ui.screens.ThemeSwatchCard
 import com.jeysi.chess.ui.theme.AndroidChessTheme
-import com.jeysi.chess.ui.theme.SquadaOneFamily
 import com.jeysi.chess.updater.GitHubUpdater
 import com.jeysi.chess.updater.UpdateState
 
@@ -98,6 +97,11 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.6.0" to listOf(
+        "Added 3 new board themes: Obsidian, Midnight, and Walnut.",
+        "Updated all text and numbers across the app to Google Sans.",
+        "Cleaned up unused fonts and code for a tidier build."
+    ),
     "v1.5.0" to listOf(
         "Updated text font to Urbanist and number font to Squada One.",
         "Switched chess pieces to the Bauhaus Geometric set.",
@@ -304,14 +308,18 @@ private fun SettingsBottomSheet(
             letterSpacing = 1.sp
         )
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            BoardTheme.entries.forEach { theme ->
-                ThemeSwatchCard(
-                    theme = theme,
-                    selected = uiState.boardTheme == theme,
-                    onClick = { onSelectTheme(theme) },
-                    modifier = Modifier.weight(1f)
-                )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            BoardTheme.entries.chunked(3).forEach { rowThemes ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    rowThemes.forEach { theme ->
+                        ThemeSwatchCard(
+                            theme = theme,
+                            selected = uiState.boardTheme == theme,
+                            onClick = { onSelectTheme(theme) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
         }
 
@@ -431,8 +439,7 @@ private fun SettingsBottomSheet(
             )
             Text(
                 text = "v${BuildConfig.VERSION_NAME}",
-                fontFamily = SquadaOneFamily,
-                fontSize = 16.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
@@ -483,8 +490,7 @@ private fun ChangelogFullScreen(onClose: () -> Unit) {
                 ) {
                     Text(
                         text = version,
-                        fontFamily = SquadaOneFamily,
-                        fontSize = 20.sp,
+                        style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
                     items.forEach { bullet ->
@@ -574,8 +580,7 @@ private fun UpdateDialogHost(
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             text = "${updateState.progressPercent}%",
-                            fontFamily = SquadaOneFamily,
-                            fontSize = 20.sp
+                            style = MaterialTheme.typography.titleMedium
                         )
                         LinearProgressIndicator(
                             progress = { updateState.progressPercent / 100f },

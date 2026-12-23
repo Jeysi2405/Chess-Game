@@ -50,8 +50,7 @@ import com.jeysi.chess.engine.Move
 import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.Square
 import com.jeysi.chess.model.BoardTheme
-import com.jeysi.chess.ui.theme.SquadaOneFamily
-import com.jeysi.chess.ui.theme.UrbanistFamily
+import com.jeysi.chess.ui.theme.GoogleSansFamily
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -102,8 +101,9 @@ fun ChessBoardView(
                             ) {
                                 Text(
                                     text = rankNum.toString(),
-                                    fontFamily = SquadaOneFamily,
-                                    fontSize = 13.sp,
+                                    fontFamily = GoogleSansFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp,
                                     color = Color(0xFFD4D4D8)
                                 )
                             }
@@ -149,7 +149,7 @@ fun ChessBoardView(
                         ) {
                             Text(
                                 text = fileChar.toString(),
-                                fontFamily = UrbanistFamily,
+                                fontFamily = GoogleSansFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
                                 letterSpacing = 0.4.sp,

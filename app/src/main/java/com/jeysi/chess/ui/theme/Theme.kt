@@ -12,15 +12,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.jeysi.chess.R
 
-val UrbanistFamily = FontFamily(
-    Font(R.font.urbanist_regular, FontWeight.Normal),
-    Font(R.font.urbanist_medium, FontWeight.Medium),
-    Font(R.font.urbanist_semibold, FontWeight.SemiBold),
-    Font(R.font.urbanist_bold, FontWeight.Bold)
-)
-
-val SquadaOneFamily = FontFamily(
-    Font(R.font.squada_one_regular, FontWeight.Normal)
+val GoogleSansFamily = FontFamily(
+    Font(R.font.google_sans_regular, FontWeight.Normal),
+    Font(R.font.google_sans_medium, FontWeight.Medium),
+    Font(R.font.google_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.google_sans_bold, FontWeight.Bold)
 )
 
 private val MonochromeDarkColors = darkColorScheme(
@@ -51,20 +47,20 @@ private val MonochromeDarkColors = darkColorScheme(
     onErrorContainer = Color(0xFFFCA5A5)
 )
 
-private val UrbanistTypography = Typography(
-    displayLarge = TextStyle(fontFamily = UrbanistFamily, fontWeight = FontWeight.Bold, fontSize = 36.sp, letterSpacing = (-0.6).sp),
-    headlineLarge = TextStyle(fontFamily = UrbanistFamily, fontWeight = FontWeight.Bold, fontSize = 30.sp, letterSpacing = (-0.5).sp),
-    headlineMedium = TextStyle(fontFamily = UrbanistFamily, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = (-0.4).sp),
-    headlineSmall = TextStyle(fontFamily = UrbanistFamily, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, letterSpacing = (-0.2).sp),
-    titleLarge = TextStyle(fontFamily = UrbanistFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, letterSpacing = (-0.1).sp),
-    titleMedium = TextStyle(fontFamily = UrbanistFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
-    titleSmall = TextStyle(fontFamily = UrbanistFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp),
-    bodyLarge = TextStyle(fontFamily = UrbanistFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
-    bodyMedium = TextStyle(fontFamily = UrbanistFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
-    bodySmall = TextStyle(fontFamily = UrbanistFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
-    labelLarge = TextStyle(fontFamily = UrbanistFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp),
-    labelMedium = TextStyle(fontFamily = UrbanistFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp),
-    labelSmall = TextStyle(fontFamily = UrbanistFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 0.8.sp)
+private val GoogleSansTypography = Typography(
+    displayLarge = TextStyle(fontFamily = GoogleSansFamily, fontWeight = FontWeight.Bold, fontSize = 36.sp, letterSpacing = (-0.6).sp),
+    headlineLarge = TextStyle(fontFamily = GoogleSansFamily, fontWeight = FontWeight.Bold, fontSize = 30.sp, letterSpacing = (-0.5).sp),
+    headlineMedium = TextStyle(fontFamily = GoogleSansFamily, fontWeight = FontWeight.Bold, fontSize = 26.sp, letterSpacing = (-0.4).sp),
+    headlineSmall = TextStyle(fontFamily = GoogleSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, letterSpacing = (-0.2).sp),
+    titleLarge = TextStyle(fontFamily = GoogleSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 20.sp, letterSpacing = (-0.1).sp),
+    titleMedium = TextStyle(fontFamily = GoogleSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 16.sp),
+    titleSmall = TextStyle(fontFamily = GoogleSansFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp),
+    bodyLarge = TextStyle(fontFamily = GoogleSansFamily, fontWeight = FontWeight.Normal, fontSize = 15.sp, lineHeight = 22.sp),
+    bodyMedium = TextStyle(fontFamily = GoogleSansFamily, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp),
+    bodySmall = TextStyle(fontFamily = GoogleSansFamily, fontWeight = FontWeight.Normal, fontSize = 12.sp, lineHeight = 16.sp),
+    labelLarge = TextStyle(fontFamily = GoogleSansFamily, fontWeight = FontWeight.Medium, fontSize = 14.sp),
+    labelMedium = TextStyle(fontFamily = GoogleSansFamily, fontWeight = FontWeight.Medium, fontSize = 12.sp),
+    labelSmall = TextStyle(fontFamily = GoogleSansFamily, fontWeight = FontWeight.SemiBold, fontSize = 11.sp, letterSpacing = 0.8.sp)
 )
 
 @Composable
@@ -73,7 +69,7 @@ fun AndroidChessTheme(
 ) {
     MaterialTheme(
         colorScheme = MonochromeDarkColors,
-        typography = UrbanistTypography,
+        typography = GoogleSansTypography,
         content = content
     )
 }

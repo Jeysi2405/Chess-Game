@@ -53,7 +53,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -71,7 +70,6 @@ import com.jeysi.chess.ui.components.ChessBoardView
 import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.SmoothBottomSheet
-import com.jeysi.chess.ui.theme.SquadaOneFamily
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -228,7 +226,6 @@ fun GameScreen(
                             Text(
                                 text = "$prefix${rec.san}",
                                 style = MaterialTheme.typography.bodySmall,
-                                fontFamily = FontFamily.Monospace,
                                 fontWeight = if (isLatest) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (isLatest) {
                                     MaterialTheme.colorScheme.onBackground
@@ -537,19 +534,19 @@ fun GameScreen(
                         ) {
                             Text(
                                 text = "${idx + 1}.",
-                                fontFamily = SquadaOneFamily,
-                                fontSize = 15.sp,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.width(34.dp)
                             )
                             Text(
                                 text = pair[0].san,
-                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = pair.getOrNull(1)?.san.orEmpty(),
-                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -657,8 +654,8 @@ private fun PlayerStrip(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = "+$advantage",
-                        fontFamily = SquadaOneFamily,
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -697,11 +694,12 @@ private fun PlayerStrip(
             ) {
                 Text(
                     text = formatClock(timeMs),
-                    fontFamily = SquadaOneFamily,
-                    fontSize = 20.sp,
-                    letterSpacing = 0.8.sp,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFeatureSettings = "tnum"
+                    ),
+                    fontWeight = FontWeight.SemiBold,
                     color = clockFg,
-                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 5.dp)
+                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 6.dp)
                 )
             }
         }

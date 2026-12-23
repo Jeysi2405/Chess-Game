@@ -54,7 +54,6 @@ import com.jeysi.chess.multiplayer.MultiplayerTransportType
 import com.jeysi.chess.ui.components.AnimatedColorToggle
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.SmoothBottomSheet
-import com.jeysi.chess.ui.theme.SquadaOneFamily
 import com.jeysi.chess.updater.UpdateState
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -251,7 +250,6 @@ fun HomeScreen(
                 OptionRow(
                     label = "Time",
                     value = uiState.config.timeControl.shortSummary(),
-                    isNumeric = !uiState.config.timeControl.isUnlimited,
                     onClick = { showTimeSheet = true }
                 )
 
@@ -330,8 +328,8 @@ fun HomeScreen(
                                 ) {
                                     Text(
                                         text = tc.label,
-                                        fontFamily = if (tc.isUnlimited) MaterialTheme.typography.bodyMedium.fontFamily else SquadaOneFamily,
-                                        fontSize = if (tc.isUnlimited) 14.sp else 17.sp,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                         color = if (selected) {
                                             MaterialTheme.colorScheme.onPrimary
                                         } else {
@@ -570,7 +568,6 @@ private fun SectionLabel(text: String) {
 private fun OptionRow(
     label: String,
     value: String,
-    isNumeric: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
@@ -587,8 +584,7 @@ private fun OptionRow(
         )
         Text(
             text = value,
-            fontFamily = if (isNumeric) SquadaOneFamily else MaterialTheme.typography.bodyMedium.fontFamily,
-            fontSize = if (isNumeric) 16.sp else 14.sp,
+            style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.width(6.dp))

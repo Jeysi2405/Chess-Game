@@ -60,8 +60,7 @@ enum class BoardTheme(
     val lastMoveLight: Color,
     val lastMoveDark: Color,
     val selectedSquare: Color,
-    val hintHighlight: Color,
-    val boardBorder: Color
+    val hintHighlight: Color
 ) {
     CLASSIC_WOOD(
         displayName = "Classic Wood",
@@ -70,8 +69,7 @@ enum class BoardTheme(
         lastMoveLight = Color(0xFFEAD78A),
         lastMoveDark = Color(0xFFC5A452),
         selectedSquare = Color(0xFF839669),
-        hintHighlight = Color(0xFFC47F2A),
-        boardBorder = Color(0xFF5A3E2B)
+        hintHighlight = Color(0xFFC47F2A)
     ),
     EMERALD(
         displayName = "Emerald",
@@ -80,8 +78,7 @@ enum class BoardTheme(
         lastMoveLight = Color(0xFFE7EA8E),
         lastMoveDark = Color(0xFFB2C448),
         selectedSquare = Color(0xFF5C7C42),
-        hintHighlight = Color(0xFFC47F2A),
-        boardBorder = Color(0xFF3A4F2E)
+        hintHighlight = Color(0xFFC47F2A)
     ),
     SLATE(
         displayName = "Slate",
@@ -90,8 +87,34 @@ enum class BoardTheme(
         lastMoveLight = Color(0xFFC2D6E6),
         lastMoveDark = Color(0xFF7096B5),
         selectedSquare = Color(0xFF557693),
-        hintHighlight = Color(0xFFC47F2A),
-        boardBorder = Color(0xFF37434D)
+        hintHighlight = Color(0xFFC47F2A)
+    ),
+    OBSIDIAN_MONO(
+        displayName = "Obsidian",
+        lightSquare = Color(0xFF52525B),
+        darkSquare = Color(0xFF1C1C20),
+        lastMoveLight = Color(0xFF71717A),
+        lastMoveDark = Color(0xFF3F3F46),
+        selectedSquare = Color(0xFF8A8A94),
+        hintHighlight = Color(0xFFE4E4E7)
+    ),
+    MIDNIGHT_INDIGO(
+        displayName = "Midnight",
+        lightSquare = Color(0xFFCBD5E1),
+        darkSquare = Color(0xFF334155),
+        lastMoveLight = Color(0xFF93C5FD),
+        lastMoveDark = Color(0xFF3B6790),
+        selectedSquare = Color(0xFF475569),
+        hintHighlight = Color(0xFF60A5FA)
+    ),
+    SMOKED_WALNUT(
+        displayName = "Walnut",
+        lightSquare = Color(0xFFC8B8A2),
+        darkSquare = Color(0xFF4A3A2E),
+        lastMoveLight = Color(0xFFD6B87A),
+        lastMoveDark = Color(0xFF7A5C35),
+        selectedSquare = Color(0xFF6B5340),
+        hintHighlight = Color(0xFFD99B38)
     )
 }
 
