@@ -25,15 +25,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,10 +51,13 @@ import com.jeysi.chess.model.GameMode
 import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.model.TimeControlCategory
 import com.jeysi.chess.multiplayer.MultiplayerTransportType
+import com.jeysi.chess.ui.components.AnimatedColorToggle
 import com.jeysi.chess.ui.components.PhosphorIcon
+import com.jeysi.chess.ui.components.SmoothBottomSheet
+import com.jeysi.chess.ui.theme.SquadaOneFamily
 import com.jeysi.chess.updater.UpdateState
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     uiState: ChessUiState,
@@ -67,7 +67,8 @@ fun HomeScreen(
     onSelectTimeControl: (TimeControl) -> Unit,
     onStartLocalGame: () -> Unit,
     onOpenMultiplayerLobby: (MultiplayerTransportType) -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenUpdate: () -> Unit
 ) {
     val hasUpdate = uiState.updateState is UpdateState.UpdateAvailable
     var showTimeSheet by remember { mutableStateOf(false) }
@@ -129,29 +130,43 @@ fun HomeScreen(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
-                Box {
-                    IconButton(onClick = onOpenSettings) {
+
+                // Download icon with red dot indicator when an update is found
+                if (hasUpdate) {
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                            .clickable(onClick = onOpenUpdate),
+                        contentAlignment = Alignment.Center
+                    ) {
                         PhosphorIcon(
-                            resId = if (hasUpdate) R.drawable.ic_ph_gear_six_fill else R.drawable.ic_ph_gear_six_regular,
-                            contentDescription = "Settings",
-                            tint = if (hasUpdate) {
-                                MaterialTheme.colorScheme.onBackground
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            modifier = Modifier.size(22.dp)
+                            resId = R.drawable.ic_ph_download_simple_regular,
+                            contentDescription = "Download update",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(19.dp)
                         )
-                    }
-                    if (hasUpdate) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(10.dp)
+                                .padding(7.dp)
                                 .size(7.dp)
                                 .clip(CircleShape)
                                 .background(MaterialTheme.colorScheme.error)
                         )
                     }
+                }
+
+                IconButton(onClick = onOpenSettings) {
+                    PhosphorIcon(
+                        resId = R.drawable.ic_ph_gear_six_regular,
+                        contentDescription = "Settings",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
 
@@ -162,7 +177,6 @@ fun HomeScreen(
             Spacer(Modifier.height(10.dp))
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Hero Full-Width Bento Card: Play vs AI
                 BentoHeroCard(
                     title = GameMode.VS_AI.title,
                     meta = "${uiState.config.aiDifficulty.displayName} · ${if (uiState.config.playerColor == PieceColor.WHITE) "White" else "Black"}",
@@ -172,7 +186,6 @@ fun HomeScreen(
                     onClick = { onSelectMode(GameMode.VS_AI) }
                 )
 
-                // Asymmetric Second Row: Tall Left (Pass & Play) + Stacked Right (Hotspot, Bluetooth)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -223,7 +236,7 @@ fun HomeScreen(
 
             Spacer(Modifier.height(24.dp))
 
-            // Match Options inside clean outlined monochrome bento block
+            // Match Options
             SectionLabel("MATCH")
             Spacer(Modifier.height(10.dp))
 
@@ -238,6 +251,7 @@ fun HomeScreen(
                 OptionRow(
                     label = "Time",
                     value = uiState.config.timeControl.shortSummary(),
+                    isNumeric = !uiState.config.timeControl.isUnlimited,
                     onClick = { showTimeSheet = true }
                 )
 
@@ -255,10 +269,22 @@ fun HomeScreen(
                         thickness = 0.5.dp,
                         color = MaterialTheme.colorScheme.outline
                     )
-                    SidePickerRow(
-                        selected = uiState.config.playerColor,
-                        onSelect = onSelectColor
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Side",
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        AnimatedColorToggle(
+                            selected = uiState.config.playerColor,
+                            onSelect = onSelectColor
+                        )
+                    }
                 }
             }
 
@@ -266,26 +292,13 @@ fun HomeScreen(
         }
     }
 
-    // Time Control Bottom Sheet
+    // Time Control Bottom Sheet (with smooth open + outlined X)
     if (showTimeSheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showTimeSheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface
+        SmoothBottomSheet(
+            title = "Time Control",
+            onDismiss = { showTimeSheet = false }
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                Text(
-                    text = "Time Control",
-                    style = MaterialTheme.typography.titleLarge
-                )
-
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 TimeControlCategory.entries.forEach { category ->
                     val items = TimeControl.presets.filter { it.category == category }
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -317,14 +330,14 @@ fun HomeScreen(
                                 ) {
                                     Text(
                                         text = tc.label,
+                                        fontFamily = if (tc.isUnlimited) MaterialTheme.typography.bodyMedium.fontFamily else SquadaOneFamily,
+                                        fontSize = if (tc.isUnlimited) 14.sp else 17.sp,
                                         color = if (selected) {
                                             MaterialTheme.colorScheme.onPrimary
                                         } else {
                                             MaterialTheme.colorScheme.onSurface
                                         },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
                                     )
                                 }
                             }
@@ -335,42 +348,42 @@ fun HomeScreen(
         }
     }
 
-    // AI Difficulty Bottom Sheet
+    // AI Level Bottom Sheet (with outlined choice cards + smooth open + outlined X)
     if (showDifficultySheet) {
-        ModalBottomSheet(
-            onDismissRequest = { showDifficultySheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface
+        SmoothBottomSheet(
+            title = "AI Level",
+            onDismiss = { showDifficultySheet = false }
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 24.dp)
-            ) {
-                Text(
-                    text = "AI Level",
-                    style = MaterialTheme.typography.titleLarge
-                )
-                Spacer(Modifier.height(12.dp))
-                AiDifficulty.entries.forEachIndexed { idx, diff ->
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AiDifficulty.entries.forEach { diff ->
                     val selected = uiState.config.aiDifficulty == diff
+                    val cardShape = RoundedCornerShape(16.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(cardShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.surfaceVariant
+                                else MaterialTheme.colorScheme.background
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                shape = cardShape
+                            )
                             .clickable {
                                 onSelectDifficulty(diff)
                                 showDifficultySheet = false
                             }
-                            .padding(vertical = 14.dp),
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = diff.displayName,
                                 style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = diff.subtitle,
@@ -386,12 +399,6 @@ fun HomeScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
-                    }
-                    if (idx < AiDifficulty.entries.lastIndex) {
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outline
-                        )
                     }
                 }
             }
@@ -563,6 +570,7 @@ private fun SectionLabel(text: String) {
 private fun OptionRow(
     label: String,
     value: String,
+    isNumeric: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
@@ -579,7 +587,8 @@ private fun OptionRow(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = if (isNumeric) SquadaOneFamily else MaterialTheme.typography.bodyMedium.fontFamily,
+            fontSize = if (isNumeric) 16.sp else 14.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Spacer(Modifier.width(6.dp))
@@ -589,58 +598,6 @@ private fun OptionRow(
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(16.dp)
         )
-    }
-}
-
-@Composable
-private fun SidePickerRow(
-    selected: PieceColor,
-    onSelect: (PieceColor) -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "Side",
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f)
-        )
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.background)
-                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            PieceColor.entries.forEach { color ->
-                val isSelected = selected == color
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(
-                            if (isSelected) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.background
-                        )
-                        .clickable { onSelect(color) }
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
-                    Text(
-                        text = if (color == PieceColor.WHITE) "White" else "Black",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isSelected) {
-                            MaterialTheme.colorScheme.onPrimary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
-            }
-        }
     }
 }
 

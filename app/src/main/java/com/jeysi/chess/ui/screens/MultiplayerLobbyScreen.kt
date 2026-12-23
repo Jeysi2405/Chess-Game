@@ -60,6 +60,7 @@ import com.jeysi.chess.multiplayer.ConnectionState
 import com.jeysi.chess.multiplayer.DiscoveredPeer
 import com.jeysi.chess.multiplayer.MultiplayerManager
 import com.jeysi.chess.multiplayer.MultiplayerTransportType
+import com.jeysi.chess.ui.components.AnimatedColorToggle
 import com.jeysi.chess.ui.components.PhosphorIcon
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -301,38 +302,10 @@ fun MultiplayerLobbyScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Row(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.background)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                            .padding(3.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        PieceColor.entries.forEach { color ->
-                            val selected = uiState.config.playerColor == color
-                            Box(
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (selected) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.background
-                                    )
-                                    .clickable { onSelectHostColor(color) }
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = if (color == PieceColor.WHITE) "White" else "Black",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    AnimatedColorToggle(
+                        selected = uiState.config.playerColor,
+                        onSelect = onSelectHostColor
+                    )
                 }
             }
 

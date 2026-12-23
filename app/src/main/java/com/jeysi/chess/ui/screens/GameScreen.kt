@@ -32,10 +32,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -43,7 +41,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +70,8 @@ import com.jeysi.chess.model.GameMode
 import com.jeysi.chess.ui.components.ChessBoardView
 import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.PhosphorIcon
+import com.jeysi.chess.ui.components.SmoothBottomSheet
+import com.jeysi.chess.ui.theme.SquadaOneFamily
 import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -494,83 +493,65 @@ fun GameScreen(
 
     if (showHistorySheet) {
         val pgn = remember(uiState.gameState) { onGetPgn() }
-        ModalBottomSheet(
-            onDismissRequest = { showHistorySheet = false },
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MaterialTheme.colorScheme.surface
+        SmoothBottomSheet(
+            title = "Moves",
+            onDismiss = { showHistorySheet = false },
+            headerAction = {
+                OutlinedButton(
+                    shape = CircleShape,
+                    onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                        cm.setPrimaryClip(ClipData.newPlainText("Chess PGN", pgn))
+                        Toast.makeText(context, "PGN copied", Toast.LENGTH_SHORT).show()
+                    }
+                ) {
+                    PhosphorIcon(
+                        resId = R.drawable.ic_ph_copy_regular,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Copy PGN")
+                }
+            }
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 24.dp)
-                    .padding(bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .height(240.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                if (uiState.gameState.history.isEmpty()) {
                     Text(
-                        text = "Moves",
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f)
+                        text = "No moves yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    OutlinedButton(
-                        shape = CircleShape,
-                        onClick = {
-                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                            cm.setPrimaryClip(ClipData.newPlainText("Chess PGN", pgn))
-                            Toast.makeText(context, "PGN copied", Toast.LENGTH_SHORT).show()
-                        }
-                    ) {
-                        PhosphorIcon(
-                            resId = R.drawable.ic_ph_copy_regular,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Copy PGN")
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(240.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (uiState.gameState.history.isEmpty()) {
-                        Text(
-                            text = "No moves yet.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        val rows = uiState.gameState.history.chunked(2)
-                        rows.forEachIndexed { idx, pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Text(
-                                    text = "${idx + 1}.",
-                                    fontFamily = FontFamily.Monospace,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.width(34.dp)
-                                )
-                                Text(
-                                    text = pair[0].san,
-                                    fontFamily = FontFamily.Monospace,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Text(
-                                    text = pair.getOrNull(1)?.san.orEmpty(),
-                                    fontFamily = FontFamily.Monospace,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
+                } else {
+                    val rows = uiState.gameState.history.chunked(2)
+                    rows.forEachIndexed { idx, pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Text(
+                                text = "${idx + 1}.",
+                                fontFamily = SquadaOneFamily,
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.width(34.dp)
+                            )
+                            Text(
+                                text = pair[0].san,
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = pair.getOrNull(1)?.san.orEmpty(),
+                                fontFamily = FontFamily.Monospace,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -676,9 +657,9 @@ private fun PlayerStrip(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = "+$advantage",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        letterSpacing = 0.sp
+                        fontFamily = SquadaOneFamily,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -716,11 +697,11 @@ private fun PlayerStrip(
             ) {
                 Text(
                     text = formatClock(timeMs),
-                    fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 16.sp,
+                    fontFamily = SquadaOneFamily,
+                    fontSize = 20.sp,
+                    letterSpacing = 0.8.sp,
                     color = clockFg,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 5.dp)
                 )
             }
         }

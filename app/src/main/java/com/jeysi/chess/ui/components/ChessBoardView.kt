@@ -1,15 +1,24 @@
 package com.jeysi.chess.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +50,8 @@ import com.jeysi.chess.engine.Move
 import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.Square
 import com.jeysi.chess.model.BoardTheme
+import com.jeysi.chess.ui.theme.SquadaOneFamily
+import com.jeysi.chess.ui.theme.UrbanistFamily
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -53,6 +64,113 @@ fun ChessBoardView(
     boardTheme: BoardTheme,
     flipped: Boolean,
     showCoordinates: Boolean,
+    showLegalHints: Boolean,
+    isInteractive: Boolean,
+    onSquareTap: (Square) -> Unit,
+    onDragMove: (from: Square, to: Square) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val railSize = 22.dp
+    val railBg = MaterialTheme.colorScheme.surface
+    val railBorder = MaterialTheme.colorScheme.outline
+
+    // Calculate exact board width so left rank rail matches board height 1:1
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(railBg)
+            .border(0.5.dp, railBorder)
+    ) {
+        val boardWidthDp = if (showCoordinates) maxWidth - railSize else maxWidth
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.fillMaxWidth()) {
+                if (showCoordinates) {
+                    Column(
+                        modifier = Modifier
+                            .width(railSize)
+                            .height(boardWidthDp)
+                            .background(railBg)
+                    ) {
+                        for (i in 0..7) {
+                            val rankNum = if (flipped) i + 1 else 8 - i
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = rankNum.toString(),
+                                    fontFamily = SquadaOneFamily,
+                                    fontSize = 13.sp,
+                                    color = Color(0xFFD4D4D8)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 8x8 Interactive Board Canvas
+                BoardGridCanvas(
+                    gameState = gameState,
+                    selectedSquare = selectedSquare,
+                    legalMoves = legalMoves,
+                    hintMove = hintMove,
+                    boardTheme = boardTheme,
+                    flipped = flipped,
+                    showLegalHints = showLegalHints,
+                    isInteractive = isInteractive,
+                    onSquareTap = onSquareTap,
+                    onDragMove = onDragMove,
+                    modifier = Modifier
+                        .size(boardWidthDp)
+                        .aspectRatio(1f)
+                )
+            }
+
+            // Bottom visual File Letters rail (Urbanist Bold)
+            if (showCoordinates) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(railSize)
+                        .background(railBg),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Spacer(Modifier.width(railSize))
+                    for (i in 0..7) {
+                        val fileChar = ('A' + (if (flipped) 7 - i else i))
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = fileChar.toString(),
+                                fontFamily = UrbanistFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                letterSpacing = 0.4.sp,
+                                color = Color(0xFFD4D4D8)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BoardGridCanvas(
+    gameState: GameState,
+    selectedSquare: Square?,
+    legalMoves: List<Move>,
+    hintMove: Move?,
+    boardTheme: BoardTheme,
+    flipped: Boolean,
     showLegalHints: Boolean,
     isInteractive: Boolean,
     onSquareTap: (Square) -> Unit,
@@ -72,9 +190,7 @@ fun ChessBoardView(
     var draggingPiece by remember { mutableStateOf<Piece?>(null) }
     var dragPointer by remember { mutableStateOf(Offset.Zero) }
 
-    BoxWithConstraints(
-        modifier = modifier.aspectRatio(1f)
-    ) {
+    BoxWithConstraints(modifier = modifier) {
         val boardPx = with(LocalDensity.current) { maxWidth.toPx() }
         val squarePx = boardPx / 8f
         val squareDp = maxWidth / 8f
@@ -215,41 +331,6 @@ fun ChessBoardView(
                     val start = Offset((fc + 0.5f) * sqSize, (fr + 0.5f) * sqSize)
                     val end = Offset((tc + 0.5f) * sqSize, (tr + 0.5f) * sqSize)
                     drawHintArrow(start, end, sqSize, boardTheme.hintHighlight.copy(alpha = 0.85f))
-                }
-            }
-
-            if (showCoordinates) {
-                for (i in 0..7) {
-                    val rankNum = if (flipped) i + 1 else 8 - i
-                    val isLightRank = ((if (flipped) i else 7 - i) + (if (flipped) 7 else 0)) % 2 != 0
-                    val rankColor = if (isLightRank) boardTheme.darkSquare else boardTheme.lightSquare
-
-                    Text(
-                        text = rankNum.toString(),
-                        color = rankColor.copy(alpha = 0.88f),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.offset(x = 2.dp, y = squareDp * i + 1.dp)
-                    )
-
-                    val fileChar = ('a' + (if (flipped) 7 - i else i))
-                    val isLightFile = ((if (flipped) 7 else 0) + (if (flipped) 7 - i else i)) % 2 != 0
-                    val fileColor = if (isLightFile) boardTheme.darkSquare else boardTheme.lightSquare
-
-                    Box(
-                        modifier = Modifier
-                            .offset(x = squareDp * i, y = squareDp * 7)
-                            .size(squareDp)
-                            .padding(end = 2.dp, bottom = 1.dp),
-                        contentAlignment = Alignment.BottomEnd
-                    ) {
-                        Text(
-                            text = fileChar.toString(),
-                            color = fileColor.copy(alpha = 0.88f),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
                 }
             }
 
