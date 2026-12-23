@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stylized Chess Knight -->
+    <path
+        android:fillColor="#F5EFE0"
+        android:strokeColor="#111815"
+        android:strokeWidth="2.5"
+        android:strokeLineJoin="round"
+        android:pathData="M36,78 L72,78 L72,71 C69,71 67,69 67,66 L67,56 C67,44 61,35 52,32 L51,26 L44,31 C40,32 36,36 33,43 L31,48 C30,51 32,54 35,54 L41,54 C42,54 44,53 46,51 L48,49 C47,55 43,60 40,66 C39,69 38,71 36,71 Z" />
+    <path
+        android:fillColor="#111815"
+        android:pathData="M43,41 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+    <path
+        android:fillColor="#D9A84E"
+        android:pathData="M34,78 L74,78 L74,83 L34,83 Z" />
+</vector>

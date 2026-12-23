@@ -1,0 +1,837 @@
+package com.jeysi.chess
+
+import android.app.Application
+import android.content.Context
+import android.os.SystemClock
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.jeysi.chess.engine.AiDifficulty
+import com.jeysi.chess.engine.ChessAI
+import com.jeysi.chess.engine.ChessEngine
+import com.jeysi.chess.engine.GameState
+import com.jeysi.chess.engine.GameStatus
+import com.jeysi.chess.engine.Move
+import com.jeysi.chess.engine.PieceColor
+import com.jeysi.chess.engine.PieceType
+import com.jeysi.chess.engine.Square
+import com.jeysi.chess.model.BoardTheme
+import com.jeysi.chess.model.GameMode
+import com.jeysi.chess.model.NewGameConfig
+import com.jeysi.chess.model.TimeControl
+import com.jeysi.chess.multiplayer.ConnectionState
+import com.jeysi.chess.multiplayer.DiscoveredPeer
+import com.jeysi.chess.multiplayer.MultiplayerManager
+import com.jeysi.chess.multiplayer.MultiplayerTransportType
+import com.jeysi.chess.multiplayer.WireMessage
+import com.jeysi.chess.updater.GitHubUpdater
+import com.jeysi.chess.updater.ReleaseInfo
+import com.jeysi.chess.updater.UpdateState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class AppScreen {
+    HOME,
+    MULTIPLAYER_LOBBY,
+    GAME
+}
+
+data class ChessUiState(
+    val screen: AppScreen = AppScreen.HOME,
+    val config: NewGameConfig = NewGameConfig(),
+    val boardTheme: BoardTheme = BoardTheme.EMERALD,
+    val showCoordinates: Boolean = true,
+    val showLegalHints: Boolean = true,
+    val gameState: GameState = ChessEngine.initialState(),
+    val selectedSquare: Square? = null,
+    val legalMovesForSelection: List<Move> = emptyList(),
+    val pendingPromotion: Pair<Square, Square>? = null,
+    val hintMove: Move? = null,
+    val isComputingHint: Boolean = false,
+    val isAiThinking: Boolean = false,
+    val flipped: Boolean = false,
+    val whiteTimeMs: Long = TimeControl.default.initialMillis,
+    val blackTimeMs: Long = TimeControl.default.initialMillis,
+    val whitePlayerName: String = "White",
+    val blackPlayerName: String = "Black",
+    val lobbyTransport: MultiplayerTransportType = MultiplayerTransportType.HOTSPOT_WIFI,
+    val localPlayerName: String = "Player",
+    val localMultiplayerColor: PieceColor? = null,
+    val activeMultiplayerTransport: MultiplayerTransportType? = null,
+    val connectionState: ConnectionState = ConnectionState.Idle,
+    val wifiPeers: List<DiscoveredPeer> = emptyList(),
+    val bluetoothPeers: List<DiscoveredPeer> = emptyList(),
+    val isScanningBluetooth: Boolean = false,
+    val incomingDrawOffer: Boolean = false,
+    val incomingUndoRequest: Boolean = false,
+    val incomingRematchRequest: Boolean = false,
+    val infoBanner: String? = null,
+    val updateState: UpdateState = UpdateState.Idle
+) {
+    val isMultiplayer: Boolean
+        get() = config.mode == GameMode.HOTSPOT_MULTIPLAYER || config.mode == GameMode.BLUETOOTH_MULTIPLAYER
+
+    val canLocalUserMove: Boolean
+        get() {
+            if (gameState.status.isGameOver || isAiThinking) return false
+            return when (config.mode) {
+                GameMode.PASS_AND_PLAY -> true
+                GameMode.VS_AI -> gameState.turn == config.playerColor
+                GameMode.HOTSPOT_MULTIPLAYER, GameMode.BLUETOOTH_MULTIPLAYER ->
+                    localMultiplayerColor == gameState.turn && connectionState is ConnectionState.Connected
+            }
+        }
+}
+
+class ChessViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefs = application.getSharedPreferences("chess_prefs", Context.MODE_PRIVATE)
+    val multiplayer = MultiplayerManager(application)
+
+    private val _uiState = MutableStateFlow(
+        ChessUiState(
+            boardTheme = runCatching {
+                BoardTheme.valueOf(prefs.getString("board_theme", BoardTheme.EMERALD.name)!!)
+            }.getOrDefault(BoardTheme.EMERALD),
+            showCoordinates = prefs.getBoolean("show_coords", true),
+            showLegalHints = prefs.getBoolean("show_legal_hints", true),
+            localPlayerName = prefs.getString("player_name", multiplayer.defaultPlayerName)
+                ?: multiplayer.defaultPlayerName
+        )
+    )
+    val uiState: StateFlow<ChessUiState> = _uiState.asStateFlow()
+
+    private var aiJob: Job? = null
+    private var hintJob: Job? = null
+    private var clockJob: Job? = null
+    private var bannerJob: Job? = null
+
+    init {
+        observeMultiplayer()
+        checkForUpdates(silentIfUpToDate = true)
+    }
+
+    private fun observeMultiplayer() {
+        viewModelScope.launch {
+            multiplayer.connectionState.collect { conn ->
+                _uiState.update { it.copy(connectionState = conn) }
+                if (conn is ConnectionState.Connected) {
+                    startConnectedMultiplayerGame(conn)
+                } else if (conn is ConnectionState.Error && _uiState.value.screen == AppScreen.GAME && _uiState.value.isMultiplayer) {
+                    showBanner(conn.message)
+                }
+            }
+        }
+        viewModelScope.launch {
+            multiplayer.wifiPeers.collect { peers ->
+                _uiState.update { it.copy(wifiPeers = peers) }
+            }
+        }
+        viewModelScope.launch {
+            multiplayer.bluetoothPeers.collect { peers ->
+                _uiState.update { it.copy(bluetoothPeers = peers) }
+            }
+        }
+        viewModelScope.launch {
+            multiplayer.isScanningBluetooth.collect { scanning ->
+                _uiState.update { it.copy(isScanningBluetooth = scanning) }
+            }
+        }
+        viewModelScope.launch {
+            multiplayer.messages.collect { msg ->
+                handleIncomingMessage(msg)
+            }
+        }
+    }
+
+    // --- Settings & Setup ---
+
+    fun setGameMode(mode: GameMode) {
+        _uiState.update { it.copy(config = it.config.copy(mode = mode)) }
+    }
+
+    fun setPlayerColor(color: PieceColor) {
+        _uiState.update { it.copy(config = it.config.copy(playerColor = color)) }
+    }
+
+    fun setAiDifficulty(difficulty: AiDifficulty) {
+        _uiState.update { it.copy(config = it.config.copy(aiDifficulty = difficulty)) }
+    }
+
+    fun setTimeControl(tc: TimeControl) {
+        _uiState.update { it.copy(config = it.config.copy(timeControl = tc)) }
+    }
+
+    fun setBoardTheme(theme: BoardTheme) {
+        prefs.edit().putString("board_theme", theme.name).apply()
+        _uiState.update { it.copy(boardTheme = theme) }
+    }
+
+    fun setShowCoordinates(show: Boolean) {
+        prefs.edit().putBoolean("show_coords", show).apply()
+        _uiState.update { it.copy(showCoordinates = show) }
+    }
+
+    fun setShowLegalHints(show: Boolean) {
+        prefs.edit().putBoolean("show_legal_hints", show).apply()
+        _uiState.update { it.copy(showLegalHints = show) }
+    }
+
+    fun setLocalPlayerName(name: String) {
+        val trimmed = name.take(24)
+        prefs.edit().putString("player_name", trimmed).apply()
+        _uiState.update { it.copy(localPlayerName = trimmed) }
+    }
+
+    // --- Navigation & Lobby ---
+
+    fun openMultiplayerLobby(transport: MultiplayerTransportType) {
+        val mode = if (transport == MultiplayerTransportType.HOTSPOT_WIFI) {
+            GameMode.HOTSPOT_MULTIPLAYER
+        } else {
+            GameMode.BLUETOOTH_MULTIPLAYER
+        }
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.MULTIPLAYER_LOBBY,
+                lobbyTransport = transport,
+                config = it.config.copy(mode = mode)
+            )
+        }
+        if (transport == MultiplayerTransportType.HOTSPOT_WIFI) {
+            multiplayer.startWifiDiscovery()
+        } else {
+            multiplayer.refreshBluetoothPaired()
+        }
+    }
+
+    fun navigateHome() {
+        aiJob?.cancel()
+        hintJob?.cancel()
+        clockJob?.cancel()
+        multiplayer.disconnectAll()
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.HOME,
+                selectedSquare = null,
+                legalMovesForSelection = emptyList(),
+                pendingPromotion = null,
+                hintMove = null,
+                isAiThinking = false,
+                isComputingHint = false,
+                incomingDrawOffer = false,
+                incomingUndoRequest = false,
+                incomingRematchRequest = false,
+                localMultiplayerColor = null,
+                activeMultiplayerTransport = null
+            )
+        }
+    }
+
+    fun hostWifiMatch() {
+        val st = _uiState.value
+        val name = st.localPlayerName.ifBlank { multiplayer.defaultPlayerName }
+        multiplayer.startWifiHost(name, st.config.playerColor, st.config.timeControl.id)
+    }
+
+    fun joinWifiMatch(hostIp: String) {
+        val name = _uiState.value.localPlayerName.ifBlank { multiplayer.defaultPlayerName }
+        multiplayer.connectWifi(hostIp, name)
+    }
+
+    fun hostBluetoothMatch() {
+        val st = _uiState.value
+        val name = st.localPlayerName.ifBlank { multiplayer.defaultPlayerName }
+        multiplayer.startBluetoothHost(name, st.config.playerColor, st.config.timeControl.id)
+    }
+
+    fun joinBluetoothMatch(peer: DiscoveredPeer) {
+        val name = _uiState.value.localPlayerName.ifBlank { multiplayer.defaultPlayerName }
+        multiplayer.connectBluetooth(peer.address, peer.name, name)
+    }
+
+    fun cancelMultiplayerConnection() {
+        multiplayer.disconnectAll()
+        if (_uiState.value.screen == AppScreen.MULTIPLAYER_LOBBY &&
+            _uiState.value.lobbyTransport == MultiplayerTransportType.HOTSPOT_WIFI
+        ) {
+            multiplayer.startWifiDiscovery()
+        }
+    }
+
+    // --- Starting Games ---
+
+    fun startLocalGame() {
+        aiJob?.cancel()
+        hintJob?.cancel()
+        clockJob?.cancel()
+        multiplayer.disconnectAll()
+
+        val cfg = _uiState.value.config
+        val initial = ChessEngine.initialState()
+        val whiteName = when (cfg.mode) {
+            GameMode.VS_AI -> if (cfg.playerColor == PieceColor.WHITE) "You" else "AI (${cfg.aiDifficulty.displayName})"
+            else -> "White"
+        }
+        val blackName = when (cfg.mode) {
+            GameMode.VS_AI -> if (cfg.playerColor == PieceColor.BLACK) "You" else "AI (${cfg.aiDifficulty.displayName})"
+            else -> "Black"
+        }
+
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.GAME,
+                gameState = initial,
+                selectedSquare = null,
+                legalMovesForSelection = emptyList(),
+                pendingPromotion = null,
+                hintMove = null,
+                isAiThinking = false,
+                isComputingHint = false,
+                flipped = cfg.mode == GameMode.VS_AI && cfg.playerColor == PieceColor.BLACK,
+                whiteTimeMs = cfg.timeControl.initialMillis,
+                blackTimeMs = cfg.timeControl.initialMillis,
+                whitePlayerName = whiteName,
+                blackPlayerName = blackName,
+                localMultiplayerColor = null,
+                activeMultiplayerTransport = null,
+                incomingDrawOffer = false,
+                incomingUndoRequest = false,
+                incomingRematchRequest = false
+            )
+        }
+        startClockLoopIfNeeded()
+        maybeTriggerAiMove()
+    }
+
+    private fun startConnectedMultiplayerGame(conn: ConnectionState.Connected) {
+        aiJob?.cancel()
+        hintJob?.cancel()
+        clockJob?.cancel()
+
+        val tc = TimeControl.byId(conn.timeControlId)
+        val localName = _uiState.value.localPlayerName.ifBlank { "You" }
+        val mode = if (conn.transport == MultiplayerTransportType.HOTSPOT_WIFI) {
+            GameMode.HOTSPOT_MULTIPLAYER
+        } else {
+            GameMode.BLUETOOTH_MULTIPLAYER
+        }
+        val whiteName = if (conn.localColor == PieceColor.WHITE) localName else conn.peerName
+        val blackName = if (conn.localColor == PieceColor.BLACK) localName else conn.peerName
+
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.GAME,
+                config = it.config.copy(
+                    mode = mode,
+                    playerColor = conn.localColor,
+                    timeControl = tc
+                ),
+                gameState = ChessEngine.initialState(),
+                selectedSquare = null,
+                legalMovesForSelection = emptyList(),
+                pendingPromotion = null,
+                hintMove = null,
+                isAiThinking = false,
+                isComputingHint = false,
+                flipped = conn.localColor == PieceColor.BLACK,
+                whiteTimeMs = tc.initialMillis,
+                blackTimeMs = tc.initialMillis,
+                whitePlayerName = whiteName,
+                blackPlayerName = blackName,
+                localMultiplayerColor = conn.localColor,
+                activeMultiplayerTransport = conn.transport,
+                incomingDrawOffer = false,
+                incomingUndoRequest = false,
+                incomingRematchRequest = false
+            )
+        }
+        startClockLoopIfNeeded()
+        showBanner("Connected to ${conn.peerName} (${conn.transport.label})")
+    }
+
+    // --- Board Interaction ---
+
+    fun onSquareTap(square: Square) {
+        val st = _uiState.value
+        if (!st.canLocalUserMove) return
+
+        val selected = st.selectedSquare
+        if (selected != null) {
+            if (selected == square) {
+                _uiState.update { it.copy(selectedSquare = null, legalMovesForSelection = emptyList()) }
+                return
+            }
+            // If tapping a legal destination square, make move
+            if (st.legalMovesForSelection.any { it.to == square }) {
+                attemptLocalMove(selected, square)
+                return
+            }
+        }
+
+        // Otherwise select own piece on tapped square
+        val tappedPiece = st.gameState.pieceAt(square)
+        if (tappedPiece != null && tappedPiece.color == st.gameState.turn) {
+            val moves = ChessEngine.legalMovesFrom(st.gameState, square)
+            _uiState.update {
+                it.copy(
+                    selectedSquare = square,
+                    legalMovesForSelection = moves
+                )
+            }
+        } else {
+            _uiState.update { it.copy(selectedSquare = null, legalMovesForSelection = emptyList()) }
+        }
+    }
+
+    fun onDragMove(from: Square, to: Square) {
+        val st = _uiState.value
+        if (!st.canLocalUserMove) return
+        val moves = ChessEngine.legalMovesFrom(st.gameState, from)
+        if (moves.any { it.to == to }) {
+            attemptLocalMove(from, to)
+        }
+    }
+
+    private fun attemptLocalMove(from: Square, to: Square) {
+        val st = _uiState.value
+        if (ChessEngine.isPromotionMove(st.gameState, from, to)) {
+            _uiState.update {
+                it.copy(
+                    pendingPromotion = from to to,
+                    selectedSquare = null,
+                    legalMovesForSelection = emptyList()
+                )
+            }
+            return
+        }
+        commitMove(from, to, promotion = null, isRemote = false)
+    }
+
+    fun confirmPromotion(pieceType: PieceType) {
+        val pending = _uiState.value.pendingPromotion ?: return
+        _uiState.update { it.copy(pendingPromotion = null) }
+        commitMove(pending.first, pending.second, promotion = pieceType, isRemote = false)
+    }
+
+    fun cancelPromotion() {
+        _uiState.update { it.copy(pendingPromotion = null) }
+    }
+
+    private fun commitMove(
+        from: Square,
+        to: Square,
+        promotion: PieceType?,
+        isRemote: Boolean,
+        syncedWhiteMs: Long? = null,
+        syncedBlackMs: Long? = null
+    ) {
+        val st = _uiState.value
+        val moverColor = st.gameState.turn
+        val nextState = ChessEngine.tryMakeMove(st.gameState, from, to, promotion) ?: return
+
+        val tc = st.config.timeControl
+        var newWhiteMs = syncedWhiteMs ?: st.whiteTimeMs
+        var newBlackMs = syncedBlackMs ?: st.blackTimeMs
+
+        if (!isRemote && !tc.isUnlimited && st.gameState.history.isNotEmpty()) {
+            if (moverColor == PieceColor.WHITE) {
+                newWhiteMs += tc.incrementMillis
+            } else {
+                newBlackMs += tc.incrementMillis
+            }
+        }
+
+        hintJob?.cancel()
+        _uiState.update {
+            it.copy(
+                gameState = nextState,
+                selectedSquare = null,
+                legalMovesForSelection = emptyList(),
+                pendingPromotion = null,
+                hintMove = null,
+                isComputingHint = false,
+                whiteTimeMs = newWhiteMs,
+                blackTimeMs = newBlackMs
+            )
+        }
+
+        if (!isRemote && st.isMultiplayer) {
+            multiplayer.send(
+                WireMessage.MoveMsg(
+                    fromRank = from.rank,
+                    fromFile = from.file,
+                    toRank = to.rank,
+                    toFile = to.file,
+                    promotion = promotion,
+                    whiteTimeMs = newWhiteMs,
+                    blackTimeMs = newBlackMs
+                )
+            )
+        }
+
+        if (nextState.status.isGameOver) {
+            clockJob?.cancel()
+        } else {
+            maybeTriggerAiMove()
+        }
+    }
+
+    private fun maybeTriggerAiMove() {
+        val st = _uiState.value
+        if (st.config.mode != GameMode.VS_AI) return
+        if (st.gameState.status.isGameOver) return
+        if (st.gameState.turn == st.config.playerColor) return
+
+        aiJob?.cancel()
+        aiJob = viewModelScope.launch {
+            _uiState.update { it.copy(isAiThinking = true) }
+            val start = SystemClock.elapsedRealtime()
+            val bestMove = withContext(Dispatchers.Default) {
+                ChessAI.findBestMove(st.gameState, st.config.aiDifficulty)
+            }
+            val elapsed = SystemClock.elapsedRealtime() - start
+            if (elapsed < 280L) delay(280L - elapsed)
+
+            _uiState.update { it.copy(isAiThinking = false) }
+            if (bestMove != null && isActive) {
+                commitMove(bestMove.from, bestMove.to, bestMove.promotion, isRemote = false)
+            }
+        }
+    }
+
+    // --- Hints, Undo, Draw, Resign, Flip ---
+
+    fun requestHint() {
+        val st = _uiState.value
+        if (!st.canLocalUserMove || st.isComputingHint) return
+        hintJob?.cancel()
+        hintJob = viewModelScope.launch {
+            _uiState.update { it.copy(isComputingHint = true, hintMove = null) }
+            val move = withContext(Dispatchers.Default) {
+                ChessAI.findBestMove(st.gameState, AiDifficulty.INTERMEDIATE)
+            }
+            _uiState.update { it.copy(isComputingHint = false, hintMove = move) }
+        }
+    }
+
+    fun requestUndo() {
+        val st = _uiState.value
+        if (st.gameState.history.isEmpty()) return
+
+        if (st.isMultiplayer) {
+            multiplayer.send(WireMessage.UndoRequestMsg)
+            showBanner("Undo request sent to opponent")
+            return
+        }
+
+        aiJob?.cancel()
+        hintJob?.cancel()
+        val plies = when (st.config.mode) {
+            GameMode.VS_AI -> if (st.gameState.turn == st.config.playerColor && st.gameState.history.size >= 2) 2 else 1
+            else -> 1
+        }
+        val undone = ChessEngine.undoMoves(st.gameState, plies)
+        _uiState.update {
+            it.copy(
+                gameState = undone,
+                selectedSquare = null,
+                legalMovesForSelection = emptyList(),
+                pendingPromotion = null,
+                hintMove = null,
+                isAiThinking = false,
+                isComputingHint = false
+            )
+        }
+        startClockLoopIfNeeded()
+    }
+
+    fun respondUndoRequest(accept: Boolean) {
+        _uiState.update { it.copy(incomingUndoRequest = false) }
+        if (accept) {
+            multiplayer.send(WireMessage.UndoAcceptMsg)
+            applyRemoteUndo()
+        } else {
+            multiplayer.send(WireMessage.UndoDeclineMsg)
+        }
+    }
+
+    private fun applyRemoteUndo() {
+        val undone = ChessEngine.undoMoves(_uiState.value.gameState, 1)
+        _uiState.update {
+            it.copy(
+                gameState = undone,
+                selectedSquare = null,
+                legalMovesForSelection = emptyList(),
+                hintMove = null
+            )
+        }
+        startClockLoopIfNeeded()
+        showBanner("Last move undone")
+    }
+
+    fun offerOrAgreeDraw() {
+        val st = _uiState.value
+        if (st.gameState.status.isGameOver) return
+        if (st.isMultiplayer) {
+            multiplayer.send(WireMessage.DrawOfferMsg)
+            showBanner("Draw offer sent to opponent")
+        } else {
+            clockJob?.cancel()
+            aiJob?.cancel()
+            _uiState.update { it.copy(gameState = ChessEngine.agreeDraw(it.gameState)) }
+        }
+    }
+
+    fun respondDrawOffer(accept: Boolean) {
+        _uiState.update { it.copy(incomingDrawOffer = false) }
+        if (accept) {
+            multiplayer.send(WireMessage.DrawAcceptMsg)
+            clockJob?.cancel()
+            _uiState.update { it.copy(gameState = ChessEngine.agreeDraw(it.gameState)) }
+        } else {
+            multiplayer.send(WireMessage.DrawDeclineMsg)
+        }
+    }
+
+    fun resignGame() {
+        val st = _uiState.value
+        if (st.gameState.status.isGameOver) return
+        clockJob?.cancel()
+        aiJob?.cancel()
+        val resigningColor = when {
+            st.isMultiplayer -> st.localMultiplayerColor ?: st.gameState.turn
+            st.config.mode == GameMode.VS_AI -> st.config.playerColor
+            else -> st.gameState.turn
+        }
+        if (st.isMultiplayer) {
+            multiplayer.send(WireMessage.ResignMsg)
+        }
+        _uiState.update {
+            it.copy(gameState = ChessEngine.resign(it.gameState, resigningColor))
+        }
+    }
+
+    fun requestRematch() {
+        val st = _uiState.value
+        if (!st.isMultiplayer) {
+            startLocalGame()
+            return
+        }
+        multiplayer.send(WireMessage.RematchRequestMsg)
+        showBanner("Rematch request sent...")
+    }
+
+    fun respondRematchRequest(accept: Boolean) {
+        _uiState.update { it.copy(incomingRematchRequest = false) }
+        if (accept) {
+            multiplayer.send(WireMessage.RematchAcceptMsg)
+            resetMultiplayerRematch()
+        }
+    }
+
+    private fun resetMultiplayerRematch() {
+        val st = _uiState.value
+        val swappedLocal = (st.localMultiplayerColor ?: PieceColor.WHITE).opposite()
+        val tc = st.config.timeControl
+        val oldWhite = st.whitePlayerName
+        val oldBlack = st.blackPlayerName
+
+        _uiState.update {
+            it.copy(
+                gameState = ChessEngine.initialState(),
+                selectedSquare = null,
+                legalMovesForSelection = emptyList(),
+                pendingPromotion = null,
+                hintMove = null,
+                localMultiplayerColor = swappedLocal,
+                config = it.config.copy(playerColor = swappedLocal),
+                flipped = swappedLocal == PieceColor.BLACK,
+                whiteTimeMs = tc.initialMillis,
+                blackTimeMs = tc.initialMillis,
+                whitePlayerName = oldBlack,
+                blackPlayerName = oldWhite,
+                incomingDrawOffer = false,
+                incomingUndoRequest = false,
+                incomingRematchRequest = false
+            )
+        }
+        startClockLoopIfNeeded()
+        showBanner("Rematch started — colors swapped!")
+    }
+
+    fun flipBoard() {
+        _uiState.update { it.copy(flipped = !it.flipped) }
+    }
+
+    fun currentPgn(): String {
+        val st = _uiState.value
+        return ChessEngine.exportPgn(
+            state = st.gameState,
+            whiteName = st.whitePlayerName,
+            blackName = st.blackPlayerName,
+            timeControl = st.config.timeControl.pgnLabel()
+        )
+    }
+
+    // --- Chess Clocks ---
+
+    private fun startClockLoopIfNeeded() {
+        clockJob?.cancel()
+        val tc = _uiState.value.config.timeControl
+        if (tc.isUnlimited) return
+
+        clockJob = viewModelScope.launch {
+            var lastTick = SystemClock.elapsedRealtime()
+            while (isActive) {
+                delay(100L)
+                val now = SystemClock.elapsedRealtime()
+                val delta = now - lastTick
+                lastTick = now
+
+                val st = _uiState.value
+                if (st.screen != AppScreen.GAME || st.gameState.status.isGameOver) {
+                    break
+                }
+                // Start clock ticking once the first move has been played
+                if (st.gameState.history.isEmpty()) continue
+
+                if (st.gameState.turn == PieceColor.WHITE) {
+                    val remaining = (st.whiteTimeMs - delta).coerceAtLeast(0L)
+                    if (remaining == 0L) {
+                        handleTimeout(PieceColor.WHITE)
+                        break
+                    } else {
+                        _uiState.update { it.copy(whiteTimeMs = remaining) }
+                    }
+                } else {
+                    val remaining = (st.blackTimeMs - delta).coerceAtLeast(0L)
+                    if (remaining == 0L) {
+                        handleTimeout(PieceColor.BLACK)
+                        break
+                    } else {
+                        _uiState.update { it.copy(blackTimeMs = remaining) }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleTimeout(timedOutColor: PieceColor, fromRemote: Boolean = false) {
+        val st = _uiState.value
+        if (st.gameState.status.isGameOver) return
+        aiJob?.cancel()
+        clockJob?.cancel()
+        if (!fromRemote && st.isMultiplayer) {
+            multiplayer.send(WireMessage.TimeoutMsg(timedOutColor))
+        }
+        _uiState.update {
+            it.copy(
+                whiteTimeMs = if (timedOutColor == PieceColor.WHITE) 0L else it.whiteTimeMs,
+                blackTimeMs = if (timedOutColor == PieceColor.BLACK) 0L else it.blackTimeMs,
+                gameState = ChessEngine.timeout(it.gameState, timedOutColor)
+            )
+        }
+    }
+
+    // --- Incoming Multiplayer Messages ---
+
+    private fun handleIncomingMessage(msg: WireMessage) {
+        val st = _uiState.value
+        when (msg) {
+            is WireMessage.MoveMsg -> {
+                commitMove(
+                    from = Square(msg.fromRank, msg.fromFile),
+                    to = Square(msg.toRank, msg.toFile),
+                    promotion = msg.promotion,
+                    isRemote = true,
+                    syncedWhiteMs = if (st.config.timeControl.isUnlimited) st.whiteTimeMs else msg.whiteTimeMs,
+                    syncedBlackMs = if (st.config.timeControl.isUnlimited) st.blackTimeMs else msg.blackTimeMs
+                )
+            }
+            WireMessage.ResignMsg -> {
+                val remoteColor = st.localMultiplayerColor?.opposite() ?: return
+                clockJob?.cancel()
+                _uiState.update {
+                    it.copy(gameState = ChessEngine.resign(it.gameState, remoteColor))
+                }
+                showBanner("Opponent resigned")
+            }
+            WireMessage.DrawOfferMsg -> _uiState.update { it.copy(incomingDrawOffer = true) }
+            WireMessage.DrawAcceptMsg -> {
+                clockJob?.cancel()
+                _uiState.update { it.copy(gameState = ChessEngine.agreeDraw(it.gameState)) }
+                showBanner("Opponent accepted draw")
+            }
+            WireMessage.DrawDeclineMsg -> showBanner("Opponent declined draw offer")
+            WireMessage.UndoRequestMsg -> _uiState.update { it.copy(incomingUndoRequest = true) }
+            WireMessage.UndoAcceptMsg -> applyRemoteUndo()
+            WireMessage.UndoDeclineMsg -> showBanner("Opponent declined undo request")
+            WireMessage.RematchRequestMsg -> _uiState.update { it.copy(incomingRematchRequest = true) }
+            WireMessage.RematchAcceptMsg -> resetMultiplayerRematch()
+            is WireMessage.TimeoutMsg -> handleTimeout(msg.timedOutColor, fromRemote = true)
+            is WireMessage.Hello, is WireMessage.HelloAck -> Unit
+        }
+    }
+
+    // --- GitHub Releases Updater ---
+
+    fun checkForUpdates(silentIfUpToDate: Boolean = false) {
+        viewModelScope.launch {
+            if (!silentIfUpToDate) {
+                _uiState.update { it.copy(updateState = UpdateState.Checking) }
+            }
+            val result = GitHubUpdater.checkForUpdates()
+            if (silentIfUpToDate && result !is UpdateState.UpdateAvailable) {
+                return@launch
+            }
+            _uiState.update { it.copy(updateState = result) }
+        }
+    }
+
+    fun downloadUpdate(release: ReleaseInfo) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(updateState = UpdateState.Downloading(release, 0)) }
+            val result = GitHubUpdater.downloadApk(
+                context = getApplication(),
+                release = release,
+                onProgress = { pct ->
+                    _uiState.update { it.copy(updateState = UpdateState.Downloading(release, pct)) }
+                }
+            )
+            result.onSuccess { file ->
+                _uiState.update { it.copy(updateState = UpdateState.ReadyToInstall(release, file)) }
+                runCatching { GitHubUpdater.launchApkInstaller(getApplication(), file) }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(updateState = UpdateState.Error(err.message ?: "APK download failed"))
+                }
+            }
+        }
+    }
+
+    fun dismissUpdateState() {
+        _uiState.update { it.copy(updateState = UpdateState.Idle) }
+    }
+
+    private fun showBanner(message: String) {
+        bannerJob?.cancel()
+        _uiState.update { it.copy(infoBanner = message) }
+        bannerJob = viewModelScope.launch {
+            delay(3500L)
+            _uiState.update { it.copy(infoBanner = null) }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        multiplayer.disconnectAll()
+    }
+}

@@ -1,0 +1,359 @@
+package com.jeysi.chess.engine
+
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.random.Random
+
+enum class AiDifficulty(
+    val displayName: String,
+    val subtitle: String,
+    val searchDepth: Int,
+    val quiescenceDepth: Int,
+    val randomnessCentipawns: Int
+) {
+    BEGINNER("Beginner", "Friendly warm-up", 1, 0, 140),
+    CASUAL("Casual", "Balanced club play", 2, 2, 45),
+    INTERMEDIATE("Intermediate", "Sharp tactical play", 3, 3, 12),
+    MASTER("Master", "Deep calculation", 4, 4, 0)
+}
+
+object ChessAI {
+
+    private const val MATE_SCORE = 100_000
+
+    private val PIECE_VALUES = mapOf(
+        PieceType.PAWN to 100,
+        PieceType.KNIGHT to 320,
+        PieceType.BISHOP to 330,
+        PieceType.ROOK to 500,
+        PieceType.QUEEN to 900,
+        PieceType.KING to 20_000
+    )
+
+    // Piece-Square Tables oriented from White's perspective (index 0 = a8 ... index 63 = h1)
+    private val PAWN_PST = intArrayOf(
+        0, 0, 0, 0, 0, 0, 0, 0,
+        50, 50, 50, 50, 50, 50, 50, 50,
+        10, 10, 20, 30, 30, 20, 10, 10,
+        5, 5, 10, 27, 27, 10, 5, 5,
+        0, 0, 0, 24, 24, 0, 0, 0,
+        5, -5, -10, 0, 0, -10, -5, 5,
+        5, 10, 10, -20, -20, 10, 10, 5,
+        0, 0, 0, 0, 0, 0, 0, 0
+    )
+
+    private val KNIGHT_PST = intArrayOf(
+        -50, -40, -30, -30, -30, -30, -40, -50,
+        -40, -20, 0, 0, 0, 0, -20, -40,
+        -30, 0, 10, 15, 15, 10, 0, -30,
+        -30, 5, 15, 20, 20, 15, 5, -30,
+        -30, 0, 15, 20, 20, 15, 0, -30,
+        -30, 5, 10, 15, 15, 10, 5, -30,
+        -40, -20, 0, 5, 5, 0, -20, -40,
+        -50, -40, -30, -30, -30, -30, -40, -50
+    )
+
+    private val BISHOP_PST = intArrayOf(
+        -20, -10, -10, -10, -10, -10, -10, -20,
+        -10, 0, 0, 0, 0, 0, 0, -10,
+        -10, 0, 5, 10, 10, 5, 0, -10,
+        -10, 5, 5, 10, 10, 5, 5, -10,
+        -10, 0, 10, 10, 10, 10, 0, -10,
+        -10, 10, 10, 10, 10, 10, 10, -10,
+        -10, 5, 0, 0, 0, 0, 5, -10,
+        -20, -10, -10, -10, -10, -10, -10, -20
+    )
+
+    private val ROOK_PST = intArrayOf(
+        0, 0, 0, 0, 0, 0, 0, 0,
+        5, 10, 10, 10, 10, 10, 10, 5,
+        -5, 0, 0, 0, 0, 0, 0, -5,
+        -5, 0, 0, 0, 0, 0, 0, -5,
+        -5, 0, 0, 0, 0, 0, 0, -5,
+        -5, 0, 0, 0, 0, 0, 0, -5,
+        -5, 0, 0, 0, 0, 0, 0, -5,
+        0, 0, 0, 5, 5, 0, 0, 0
+    )
+
+    private val QUEEN_PST = intArrayOf(
+        -20, -10, -10, -5, -5, -10, -10, -20,
+        -10, 0, 0, 0, 0, 0, 0, -10,
+        -10, 0, 5, 5, 5, 5, 0, -10,
+        -5, 0, 5, 5, 5, 5, 0, -5,
+        0, 0, 5, 5, 5, 5, 0, -5,
+        -10, 5, 5, 5, 5, 5, 0, -10,
+        -10, 0, 5, 0, 0, 0, 0, -10,
+        -20, -10, -10, -5, -5, -10, -10, -20
+    )
+
+    private val KING_MID_PST = intArrayOf(
+        -30, -40, -40, -50, -50, -40, -40, -30,
+        -30, -40, -40, -50, -50, -40, -40, -30,
+        -30, -40, -40, -50, -50, -40, -40, -30,
+        -30, -40, -40, -50, -50, -40, -40, -30,
+        -20, -30, -30, -40, -40, -30, -30, -20,
+        -10, -20, -20, -20, -20, -20, -20, -10,
+        20, 20, 0, 0, 0, 0, 20, 20,
+        20, 30, 10, 0, 0, 10, 30, 20
+    )
+
+    private val KING_END_PST = intArrayOf(
+        -50, -40, -30, -20, -20, -30, -40, -50,
+        -30, -20, -10, 0, 0, -10, -20, -30,
+        -30, -10, 20, 30, 30, 20, -10, -30,
+        -30, -10, 30, 40, 40, 30, -10, -30,
+        -30, -10, 30, 40, 40, 30, -10, -30,
+        -30, -10, 20, 30, 30, 20, -10, -30,
+        -30, -30, 0, 0, 0, 0, -30, -30,
+        -50, -30, -30, -30, -30, -30, -30, -50
+    )
+
+    fun findBestMove(
+        state: GameState,
+        difficulty: AiDifficulty = AiDifficulty.INTERMEDIATE
+    ): Move? {
+        val legal = ChessEngine.legalMoves(state)
+        if (legal.isEmpty()) return null
+        if (legal.size == 1) return legal.first()
+
+        val ordered = orderMoves(state, legal)
+        val isWhite = state.turn == PieceColor.WHITE
+        val scoredMoves = mutableListOf<Pair<Move, Int>>()
+
+        var bestRawScore = Int.MIN_VALUE + 1
+        val beta = Int.MAX_VALUE - 1
+
+        for (move in ordered) {
+            val next = ChessEngine.applyMove(state, move)
+            val searchAlpha = if (bestRawScore == Int.MIN_VALUE + 1) {
+                Int.MIN_VALUE + 1
+            } else {
+                (bestRawScore - difficulty.randomnessCentipawns - 1).coerceAtLeast(Int.MIN_VALUE + 1)
+            }
+            val score = if (isWhite) {
+                minimax(
+                    state = next,
+                    depth = difficulty.searchDepth - 1,
+                    qDepth = difficulty.quiescenceDepth,
+                    alpha = searchAlpha,
+                    beta = beta,
+                    maximizingWhite = false,
+                    ply = 1
+                )
+            } else {
+                -minimax(
+                    state = next,
+                    depth = difficulty.searchDepth - 1,
+                    qDepth = difficulty.quiescenceDepth,
+                    alpha = -beta,
+                    beta = -searchAlpha,
+                    maximizingWhite = true,
+                    ply = 1
+                )
+            }
+            val isMateScore = kotlin.math.abs(score) >= MATE_SCORE - 1000
+            val jitter = if (!isMateScore && difficulty.randomnessCentipawns > 0) {
+                Random.nextInt(-difficulty.randomnessCentipawns, difficulty.randomnessCentipawns + 1)
+            } else {
+                0
+            }
+            if (score > bestRawScore) {
+                bestRawScore = score
+            }
+            scoredMoves.add(move to (score + jitter))
+        }
+
+        return scoredMoves.maxByOrNull { it.second }?.first
+    }
+
+    private fun minimax(
+        state: GameState,
+        depth: Int,
+        qDepth: Int,
+        alpha: Int,
+        beta: Int,
+        maximizingWhite: Boolean,
+        ply: Int
+    ): Int {
+        when (val st = state.status) {
+            is GameStatus.Checkmate -> {
+                return if (st.winner == PieceColor.WHITE) MATE_SCORE - ply else -(MATE_SCORE - ply)
+            }
+            GameStatus.Stalemate,
+            GameStatus.DrawInsufficientMaterial,
+            GameStatus.DrawThreefoldRepetition,
+            GameStatus.DrawFiftyMoveRule,
+            GameStatus.DrawAgreement,
+            GameStatus.DrawTimeoutInsufficientMaterial -> return 0
+            else -> Unit
+        }
+
+        if (depth <= 0) {
+            return if (qDepth > 0) {
+                quiescence(state, qDepth, alpha, beta, maximizingWhite)
+            } else {
+                evaluate(state)
+            }
+        }
+
+        val moves = orderMoves(state, ChessEngine.legalMoves(state))
+        if (moves.isEmpty()) return evaluate(state)
+
+        var a = alpha
+        var b = beta
+
+        if (maximizingWhite) {
+            var maxEval = Int.MIN_VALUE + 1
+            for (move in moves) {
+                val eval = minimax(
+                    ChessEngine.applyMove(state, move),
+                    depth - 1,
+                    qDepth,
+                    a,
+                    b,
+                    false,
+                    ply + 1
+                )
+                maxEval = max(maxEval, eval)
+                a = max(a, eval)
+                if (b <= a) break
+            }
+            return maxEval
+        } else {
+            var minEval = Int.MAX_VALUE - 1
+            for (move in moves) {
+                val eval = minimax(
+                    ChessEngine.applyMove(state, move),
+                    depth - 1,
+                    qDepth,
+                    a,
+                    b,
+                    true,
+                    ply + 1
+                )
+                minEval = min(minEval, eval)
+                b = min(b, eval)
+                if (b <= a) break
+            }
+            return minEval
+        }
+    }
+
+    private fun quiescence(
+        state: GameState,
+        qDepth: Int,
+        alpha: Int,
+        beta: Int,
+        maximizingWhite: Boolean
+    ): Int {
+        val standPat = evaluate(state)
+        if (qDepth <= 0 || state.status.isGameOver) return standPat
+
+        var a = alpha
+        var b = beta
+
+        if (maximizingWhite) {
+            if (standPat >= b) return standPat
+            if (standPat > a) a = standPat
+        } else {
+            if (standPat <= a) return standPat
+            if (standPat < b) b = standPat
+        }
+
+        val tacticalMoves = orderMoves(
+            state,
+            ChessEngine.legalMoves(state).filter { move ->
+                state.pieceAt(move.to) != null || move.isEnPassant || move.promotion != null
+            }
+        )
+
+        if (maximizingWhite) {
+            var best = standPat
+            for (move in tacticalMoves) {
+                val score = quiescence(
+                    ChessEngine.applyMove(state, move),
+                    qDepth - 1,
+                    a,
+                    b,
+                    false
+                )
+                if (score > best) best = score
+                if (score > a) a = score
+                if (a >= b) break
+            }
+            return best
+        } else {
+            var best = standPat
+            for (move in tacticalMoves) {
+                val score = quiescence(
+                    ChessEngine.applyMove(state, move),
+                    qDepth - 1,
+                    a,
+                    b,
+                    true
+                )
+                if (score < best) best = score
+                if (score < b) b = score
+                if (a >= b) break
+            }
+            return best
+        }
+    }
+
+    private fun orderMoves(state: GameState, moves: List<Move>): List<Move> {
+        return moves.sortedByDescending { move ->
+            var score = 0
+            val attacker = state.pieceAt(move.from)
+            val victim = state.pieceAt(move.to)
+            if (victim != null) {
+                score += 10 * (PIECE_VALUES[victim.type] ?: 0) - (PIECE_VALUES[attacker?.type] ?: 0)
+            } else if (move.isEnPassant) {
+                score += 900
+            }
+            if (move.promotion != null) {
+                score += PIECE_VALUES[move.promotion] ?: 0
+            }
+            if (move.isCastleKingside || move.isCastleQueenside) {
+                score += 60
+            }
+            score
+        }
+    }
+
+    /**
+     * Static board evaluation in centipawns from White's perspective.
+     */
+    fun evaluate(state: GameState): Int {
+        var nonPawnMaterial = 0
+        for (p in state.board) {
+            if (p != null && p.type != PieceType.PAWN && p.type != PieceType.KING) {
+                nonPawnMaterial += PIECE_VALUES[p.type] ?: 0
+            }
+        }
+        val isEndgame = nonPawnMaterial <= 2600
+
+        var score = 0
+        for (idx in 0 until 64) {
+            val p = state.board[idx] ?: continue
+            val rank = idx / 8
+            val file = idx % 8
+            val pstIndex = if (p.color == PieceColor.WHITE) {
+                (7 - rank) * 8 + file
+            } else {
+                rank * 8 + file
+            }
+            val base = PIECE_VALUES[p.type] ?: 0
+            val positional = when (p.type) {
+                PieceType.PAWN -> PAWN_PST[pstIndex]
+                PieceType.KNIGHT -> KNIGHT_PST[pstIndex]
+                PieceType.BISHOP -> BISHOP_PST[pstIndex]
+                PieceType.ROOK -> ROOK_PST[pstIndex]
+                PieceType.QUEEN -> QUEEN_PST[pstIndex]
+                PieceType.KING -> if (isEndgame) KING_END_PST[pstIndex] else KING_MID_PST[pstIndex]
+            }
+            val total = base + positional
+            if (p.color == PieceColor.WHITE) score += total else score -= total
+        }
+        return score
+    }
+}
