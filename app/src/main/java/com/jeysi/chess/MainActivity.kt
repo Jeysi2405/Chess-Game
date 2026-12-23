@@ -6,24 +6,28 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jeysi.chess.model.BoardTheme
@@ -60,7 +65,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
     val uiState by vm.uiState.collectAsStateWithLifecycle()
-    var showSettingsDialog by remember { mutableStateOf(false) }
+    var showSettingsSheet by remember { mutableStateOf(false) }
 
     when (uiState.screen) {
         AppScreen.HOME -> HomeScreen(
@@ -69,11 +74,9 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
             onSelectColor = vm::setPlayerColor,
             onSelectDifficulty = vm::setAiDifficulty,
             onSelectTimeControl = vm::setTimeControl,
-            onSelectTheme = vm::setBoardTheme,
             onStartLocalGame = vm::startLocalGame,
             onOpenMultiplayerLobby = vm::openMultiplayerLobby,
-            onOpenSettings = { showSettingsDialog = true },
-            onCheckUpdates = { vm.checkForUpdates(silentIfUpToDate = false) }
+            onOpenSettings = { showSettingsSheet = true }
         )
 
         AppScreen.MULTIPLAYER_LOBBY -> MultiplayerLobbyScreen(
@@ -105,23 +108,23 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
             onRematch = vm::requestRematch,
             onRespondRematch = vm::respondRematchRequest,
             onFlipBoard = vm::flipBoard,
-            onOpenSettings = { showSettingsDialog = true },
+            onOpenSettings = { showSettingsSheet = true },
             onGetPgn = vm::currentPgn,
             onBackHome = vm::navigateHome
         )
     }
 
-    if (showSettingsDialog) {
-        SettingsDialog(
+    if (showSettingsSheet) {
+        SettingsBottomSheet(
             uiState = uiState,
             onSelectTheme = vm::setBoardTheme,
             onToggleCoordinates = vm::setShowCoordinates,
             onToggleLegalHints = vm::setShowLegalHints,
             onCheckUpdates = {
-                showSettingsDialog = false
+                showSettingsSheet = false
                 vm.checkForUpdates(silentIfUpToDate = false)
             },
-            onDismiss = { showSettingsDialog = false }
+            onDismiss = { showSettingsSheet = false }
         )
     }
 
@@ -132,8 +135,9 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsDialog(
+private fun SettingsBottomSheet(
     uiState: ChessUiState,
     onSelectTheme: (BoardTheme) -> Unit,
     onToggleCoordinates: (Boolean) -> Unit,
@@ -141,65 +145,106 @@ private fun SettingsDialog(
     onCheckUpdates: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Settings") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(
-                    text = "Board Theme",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BoardTheme.entries.forEach { theme ->
-                        ThemeSwatchCard(
-                            theme = theme,
-                            selected = uiState.boardTheme == theme,
-                            onClick = { onSelectTheme(theme) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp)
+        ) {
+            Text(
+                text = "Settings",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold
+            )
 
-                HorizontalDivider()
+            Spacer(Modifier.height(18.dp))
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Show Board Coordinates", modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = uiState.showCoordinates,
-                        onCheckedChange = onToggleCoordinates
+            Text(
+                text = "BOARD THEME",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                letterSpacing = 1.sp,
+                fontWeight = FontWeight.Medium
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                BoardTheme.entries.forEach { theme ->
+                    ThemeSwatchCard(
+                        theme = theme,
+                        selected = uiState.boardTheme == theme,
+                        onClick = { onSelectTheme(theme) },
+                        modifier = Modifier.weight(1f)
                     )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Highlight Legal Moves", modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = uiState.showLegalHints,
-                        onCheckedChange = onToggleLegalHints
-                    )
-                }
-
-                HorizontalDivider()
-
-                OutlinedButton(
-                    onClick = onCheckUpdates,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Check for Updates (v${BuildConfig.VERSION_NAME})")
                 }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
+
+            Spacer(Modifier.height(18.dp))
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Coordinates",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = uiState.showCoordinates,
+                    onCheckedChange = onToggleCoordinates
+                )
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Legal Move Dots",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                Switch(
+                    checked = uiState.showLegalHints,
+                    onCheckedChange = onToggleLegalHints
+                )
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onCheckUpdates)
+                    .padding(vertical = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Check for Updates",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "v${BuildConfig.VERSION_NAME}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
-    )
+    }
 }
 
 @Composable
@@ -218,10 +263,7 @@ private fun UpdateDialogHost(
                 onDismissRequest = onDismiss,
                 title = { Text("Checking for Updates") },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Text("Checking GitHub Releases for a newer version...")
-                        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                    }
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 },
                 confirmButton = {
                     TextButton(onClick = onDismiss) { Text("Hide") }
@@ -232,7 +274,7 @@ private fun UpdateDialogHost(
         is UpdateState.UpToDate -> {
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text("You're Up to Date") },
+                title = { Text("Up to Date") },
                 text = { Text("Chess v${updateState.currentVersion} is the latest version.") },
                 confirmButton = {
                     TextButton(onClick = onDismiss) { Text("OK") }
@@ -244,22 +286,18 @@ private fun UpdateDialogHost(
             val rel = updateState.release
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text("Update Available: ${rel.tagName}") },
+                title = { Text("Update ${rel.tagName}") },
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = "What's new:",
-                            fontWeight = FontWeight.SemiBold
-                        )
                         Text(rel.releaseNotes)
                     }
                 },
                 confirmButton = {
                     if (rel.apkDownloadUrl != null) {
-                        Button(onClick = { onDownload(rel) }) { Text("Download & Install") }
+                        Button(onClick = { onDownload(rel) }) { Text("Update") }
                     } else {
                         Button(
                             onClick = {
@@ -282,7 +320,7 @@ private fun UpdateDialogHost(
                 title = { Text("Downloading ${updateState.release.tagName}") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("${updateState.progressPercent}% downloaded")
+                        Text("${updateState.progressPercent}%")
                         LinearProgressIndicator(
                             progress = { updateState.progressPercent / 100f },
                             modifier = Modifier.fillMaxWidth()
@@ -296,16 +334,16 @@ private fun UpdateDialogHost(
         is UpdateState.ReadyToInstall -> {
             AlertDialog(
                 onDismissRequest = onDismiss,
-                title = { Text("Update Ready") },
+                title = { Text("Ready to Install") },
                 text = {
-                    Text("Version ${updateState.release.versionName} has been downloaded. Tap Install to upgrade.")
+                    Text("Version ${updateState.release.versionName} is downloaded.")
                 },
                 confirmButton = {
                     Button(
                         onClick = {
                             GitHubUpdater.launchApkInstaller(context, updateState.apkFile)
                         }
-                    ) { Text("Install APK") }
+                    ) { Text("Install") }
                 },
                 dismissButton = {
                     TextButton(onClick = onDismiss) { Text("Close") }

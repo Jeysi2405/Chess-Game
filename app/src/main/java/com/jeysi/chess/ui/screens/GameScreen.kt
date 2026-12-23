@@ -40,20 +40,21 @@ import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,8 +63,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +80,7 @@ import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.engine.PieceType
 import com.jeysi.chess.engine.Square
+import com.jeysi.chess.model.GameMode
 import com.jeysi.chess.ui.components.ChessBoardView
 import com.jeysi.chess.ui.components.ChessPieceGraphic
 import java.util.Locale
@@ -103,7 +107,7 @@ fun GameScreen(
     onBackHome: () -> Unit
 ) {
     val context = LocalContext.current
-    var showHistoryDialog by remember { mutableStateOf(false) }
+    var showHistorySheet by remember { mutableStateOf(false) }
     var showResignConfirm by remember { mutableStateOf(false) }
     var dismissedGameOverKey by remember { mutableStateOf<Int?>(null) }
 
@@ -121,49 +125,65 @@ fun GameScreen(
         }
     }
 
+    val topTitle = when {
+        uiState.gameState.status is GameStatus.Check -> "Check"
+        uiState.gameState.status.isGameOver -> uiState.gameState.status.pgnResult()
+        uiState.isAiThinking -> "Thinking…"
+        uiState.config.mode == GameMode.VS_AI -> "AI · ${uiState.config.aiDifficulty.displayName}"
+        else -> uiState.config.mode.title
+    }
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                ),
                 title = {
-                    Column {
-                        Text(
-                            text = uiState.config.mode.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val subtitle = when {
-                            uiState.isAiThinking -> "AI is thinking..."
-                            uiState.gameState.status is GameStatus.Check -> uiState.gameState.status.headline()
-                            uiState.gameState.status.isGameOver -> uiState.gameState.status.headline()
-                            else -> "${if (uiState.gameState.turn == PieceColor.WHITE) "White" else "Black"} to move"
-                        }
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (uiState.gameState.status is GameStatus.Check) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    }
+                    Text(
+                        text = topTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = if (uiState.gameState.status is GameStatus.Check) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onBackground
+                        },
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBackHome) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Home")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Home",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 },
                 actions = {
                     IconButton(onClick = onFlipBoard) {
-                        Icon(Icons.Rounded.ScreenRotation, contentDescription = "Flip board")
+                        Icon(
+                            Icons.Rounded.ScreenRotation,
+                            contentDescription = "Flip board",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                    IconButton(onClick = { showHistoryDialog = true }) {
-                        Icon(Icons.Rounded.History, contentDescription = "Move history & PGN")
+                    IconButton(onClick = { showHistorySheet = true }) {
+                        Icon(
+                            Icons.Rounded.History,
+                            contentDescription = "Move history",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     IconButton(onClick = onOpenSettings) {
-                        Icon(Icons.Rounded.Settings, contentDescription = "Settings")
+                        Icon(
+                            Icons.Rounded.Settings,
+                            contentDescription = "Settings",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             )
@@ -174,51 +194,39 @@ fun GameScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Optional status toast banner (multiplayer notices)
+            // Optional transient banner (multiplayer notices)
             if (uiState.infoBanner != null) {
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(10.dp),
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 6.dp)
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
                 ) {
                     Text(
                         text = uiState.infoBanner,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
 
-            // Compact algebraic move history bar
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                shape = RoundedCornerShape(10.dp),
+            // Quiet algebraic move ticker (blank until first move)
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(36.dp)
-                    .clickable { showHistoryDialog = true }
+                    .height(28.dp)
+                    .clickable(enabled = uiState.gameState.history.isNotEmpty()) {
+                        showHistorySheet = true
+                    },
+                contentAlignment = Alignment.CenterStart
             ) {
-                if (uiState.gameState.history.isEmpty()) {
-                    Box(contentAlignment = Alignment.CenterStart, modifier = Modifier.padding(horizontal = 12.dp)) {
-                        Text(
-                            text = "Moves will appear here in algebraic notation...",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else {
+                if (uiState.gameState.history.isNotEmpty()) {
                     LazyRow(
                         state = moveListState,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 10.dp),
+                            .padding(horizontal = 16.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -229,11 +237,11 @@ fun GameScreen(
                                 text = "$prefix${rec.san}",
                                 style = MaterialTheme.typography.bodySmall,
                                 fontFamily = FontFamily.Monospace,
-                                fontWeight = if (isLatest) FontWeight.Bold else FontWeight.Normal,
+                                fontWeight = if (isLatest) FontWeight.SemiBold else FontWeight.Normal,
                                 color = if (isLatest) {
-                                    MaterialTheme.colorScheme.primary
+                                    MaterialTheme.colorScheme.onBackground
                                 } else {
-                                    MaterialTheme.colorScheme.onSurface
+                                    MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                             )
                         }
@@ -241,9 +249,9 @@ fun GameScreen(
                 }
             }
 
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.weight(1f))
 
-            // Top player bar
+            // Top player row (flat, borderless)
             PlayerStrip(
                 name = if (topColor == PieceColor.WHITE) uiState.whitePlayerName else uiState.blackPlayerName,
                 color = topColor,
@@ -254,9 +262,7 @@ fun GameScreen(
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
 
-            Spacer(Modifier.height(6.dp))
-
-            // Chessboard
+            // Full-width edge-to-edge Chessboard
             ChessBoardView(
                 gameState = uiState.gameState,
                 selectedSquare = uiState.selectedSquare,
@@ -272,9 +278,7 @@ fun GameScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Spacer(Modifier.height(6.dp))
-
-            // Bottom player bar
+            // Bottom player row (flat, borderless)
             PlayerStrip(
                 name = if (bottomColor == PieceColor.WHITE) uiState.whitePlayerName else uiState.blackPlayerName,
                 color = bottomColor,
@@ -285,20 +289,28 @@ fun GameScreen(
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.weight(1f))
 
-            // Bottom Controls
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant
+            )
+
+            // Bottom Action Bar
             if (uiState.gameState.status.isGameOver) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     OutlinedButton(
-                        onClick = { showHistoryDialog = true },
-                        modifier = Modifier.weight(1f)
+                        onClick = { showHistorySheet = true },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(46.dp)
                     ) {
-                        Icon(Icons.Rounded.History, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
                         Text("PGN")
                     }
                     Button(
@@ -306,7 +318,10 @@ fun GameScreen(
                             dismissedGameOverKey = null
                             onRematch()
                         },
-                        modifier = Modifier.weight(1.4f)
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .weight(1.5f)
+                            .height(46.dp)
                     ) {
                         Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -315,50 +330,40 @@ fun GameScreen(
                 }
             } else {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    FilledTonalButton(
-                        onClick = onRequestHint,
-                        enabled = uiState.canLocalUserMove && !uiState.isComputingHint,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        if (uiState.isComputingHint) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(Icons.Rounded.Lightbulb, contentDescription = "Hint", modifier = Modifier.size(18.dp))
-                        }
-                        Spacer(Modifier.width(4.dp))
-                        Text("Hint", maxLines = 1)
-                    }
-
-                    FilledTonalButton(
-                        onClick = onRequestUndo,
+                    FlatToolbarAction(
+                        icon = Icons.AutoMirrored.Rounded.Undo,
+                        label = "Undo",
                         enabled = uiState.gameState.history.isNotEmpty() && !uiState.isAiThinking,
+                        onClick = onRequestUndo,
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = "Undo", modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Undo", maxLines = 1)
-                    }
-
-                    FilledTonalButton(
+                    )
+                    FlatToolbarAction(
+                        icon = Icons.Rounded.Lightbulb,
+                        label = "Hint",
+                        enabled = uiState.canLocalUserMove && !uiState.isComputingHint,
+                        loading = uiState.isComputingHint,
+                        onClick = onRequestHint,
+                        modifier = Modifier.weight(1f)
+                    )
+                    FlatToolbarAction(
+                        icon = Icons.Rounded.Handshake,
+                        label = "Draw",
+                        enabled = true,
                         onClick = onOfferDraw,
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.Handshake, contentDescription = "Draw", modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Draw", maxLines = 1)
-                    }
-
-                    FilledTonalButton(
+                    )
+                    FlatToolbarAction(
+                        icon = Icons.Rounded.Flag,
+                        label = "Resign",
+                        enabled = true,
                         onClick = { showResignConfirm = true },
                         modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Rounded.Flag, contentDescription = "Resign", modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Resign", maxLines = 1)
-                    }
+                    )
                 }
             }
         }
@@ -376,16 +381,16 @@ fun GameScreen(
                 ) {
                     PieceType.promotionChoices.forEach { choice ->
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(10.dp),
                             color = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
-                                .size(62.dp)
+                                .size(60.dp)
                                 .clickable { onConfirmPromotion(choice) }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 ChessPieceGraphic(
                                     piece = Piece(choice, uiState.gameState.turn),
-                                    modifier = Modifier.size(48.dp)
+                                    modifier = Modifier.size(46.dp)
                                 )
                             }
                         }
@@ -398,12 +403,12 @@ fun GameScreen(
         )
     }
 
-    // Resign Confirmation Dialog
+    // Resign Confirmation
     if (showResignConfirm) {
         AlertDialog(
             onDismissRequest = { showResignConfirm = false },
-            title = { Text("Resign Match?") },
-            text = { Text("Are you sure you want to resign the current game?") },
+            title = { Text("Resign?") },
+            text = { Text("End the current game and concede to your opponent?") },
             confirmButton = {
                 Button(
                     onClick = {
@@ -418,14 +423,13 @@ fun GameScreen(
         )
     }
 
-    // Incoming Multiplayer Draw Offer
     if (uiState.incomingDrawOffer) {
         AlertDialog(
             onDismissRequest = { onRespondDraw(false) },
             title = { Text("Draw Offered") },
-            text = { Text("Your opponent is offering a draw. Do you accept?") },
+            text = { Text("Your opponent offered a draw.") },
             confirmButton = {
-                Button(onClick = { onRespondDraw(true) }) { Text("Accept Draw") }
+                Button(onClick = { onRespondDraw(true) }) { Text("Accept") }
             },
             dismissButton = {
                 TextButton(onClick = { onRespondDraw(false) }) { Text("Decline") }
@@ -433,12 +437,11 @@ fun GameScreen(
         )
     }
 
-    // Incoming Multiplayer Undo Request
     if (uiState.incomingUndoRequest) {
         AlertDialog(
             onDismissRequest = { onRespondUndo(false) },
             title = { Text("Undo Requested") },
-            text = { Text("Your opponent wants to take back the last move. Allow undo?") },
+            text = { Text("Allow your opponent to take back the last move?") },
             confirmButton = {
                 Button(onClick = { onRespondUndo(true) }) { Text("Allow") }
             },
@@ -448,14 +451,13 @@ fun GameScreen(
         )
     }
 
-    // Incoming Multiplayer Rematch Request
     if (uiState.incomingRematchRequest) {
         AlertDialog(
             onDismissRequest = { onRespondRematch(false) },
             title = { Text("Rematch?") },
-            text = { Text("Your opponent wants to play again with colors swapped.") },
+            text = { Text("Play again with colors swapped?") },
             confirmButton = {
-                Button(onClick = { onRespondRematch(true) }) { Text("Accept Rematch") }
+                Button(onClick = { onRespondRematch(true) }) { Text("Accept") }
             },
             dismissButton = {
                 TextButton(onClick = { onRespondRematch(false) }) { Text("Decline") }
@@ -463,55 +465,79 @@ fun GameScreen(
         )
     }
 
-    // Game Over Summary Dialog
+    // Game Over Summary
     val gameOverHash = uiState.gameState.history.size * 31 + uiState.gameState.status.hashCode()
     if (uiState.gameState.status.isGameOver && dismissedGameOverKey != gameOverHash) {
         AlertDialog(
             onDismissRequest = { dismissedGameOverKey = gameOverHash },
-            title = { Text("Game Over") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = uiState.gameState.status.headline(),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "Result: ${uiState.gameState.status.pgnResult()} • ${uiState.gameState.history.size} plies played",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            },
+            title = { Text(uiState.gameState.status.pgnResult()) },
+            text = { Text(uiState.gameState.status.headline()) },
             confirmButton = {
                 Button(
                     onClick = {
                         dismissedGameOverKey = gameOverHash
                         onRematch()
                     }
-                ) { Text(if (uiState.isMultiplayer) "Request Rematch" else "Play Again") }
+                ) { Text(if (uiState.isMultiplayer) "Rematch" else "Play Again") }
             },
             dismissButton = {
-                TextButton(onClick = { dismissedGameOverKey = gameOverHash }) { Text("Review Board") }
+                TextButton(onClick = { dismissedGameOverKey = gameOverHash }) { Text("Review") }
             }
         )
     }
 
-    // Move History & PGN Export Dialog
-    if (showHistoryDialog) {
+    // Move History & PGN Bottom Sheet
+    if (showHistorySheet) {
         val pgn = remember(uiState.gameState) { onGetPgn() }
-        AlertDialog(
-            onDismissRequest = { showHistoryDialog = false },
-            title = { Text("Move History & PGN") },
-            text = {
+        ModalBottomSheet(
+            onDismissRequest = { showHistorySheet = false },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Moves",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Chess PGN", pgn))
+                            Toast.makeText(context, "PGN copied", Toast.LENGTH_SHORT).show()
+                        }
+                    ) {
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Copy PGN")
+                    }
+                }
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(240.dp)
                         .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (uiState.gameState.history.isEmpty()) {
-                        Text("No moves played yet.")
+                        Text(
+                            text = "No moves yet.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     } else {
                         val rows = uiState.gameState.history.chunked(2)
                         rows.forEachIndexed { idx, pair ->
@@ -528,50 +554,57 @@ fun GameScreen(
                                 Text(
                                     text = pair[0].san,
                                     fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Text(
                                     text = pair.getOrNull(1)?.san.orEmpty(),
                                     fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Medium,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
                         }
                     }
-
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
-                        ),
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            text = pgn,
-                            fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        cm.setPrimaryClip(ClipData.newPlainText("Chess PGN", pgn))
-                        Toast.makeText(context, "PGN copied to clipboard", Toast.LENGTH_SHORT).show()
-                    }
-                ) {
-                    Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Copy PGN")
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showHistoryDialog = false }) { Text("Close") }
             }
+        }
+    }
+}
+
+@Composable
+private fun FlatToolbarAction(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    loading: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .alpha(if (enabled) 1f else 0.35f)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        if (loading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(20.dp),
+                strokeWidth = 2.dp
+            )
+        } else {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+        Text(
+            text = label,
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1
         )
     }
 }
@@ -591,33 +624,15 @@ private fun PlayerStrip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (isActiveTurn) {
-                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
-                } else {
-                    MaterialTheme.colorScheme.surface
-                }
-            )
-            .border(
-                width = if (isActiveTurn) 1.5.dp else 1.dp,
-                color = if (isActiveTurn) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-                },
-                shape = RoundedCornerShape(12.dp)
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Color indicator dot
         Box(
             modifier = Modifier
-                .size(18.dp)
+                .size(12.dp)
                 .clip(CircleShape)
-                .background(if (color == PieceColor.WHITE) Color(0xFFFFFCF5) else Color(0xFF1F2429))
-                .border(1.5.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                .background(if (color == PieceColor.WHITE) Color(0xFFFAF8F2) else Color(0xFF1B1D20))
+                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
         )
         Spacer(Modifier.width(10.dp))
 
@@ -625,8 +640,13 @@ private fun PlayerStrip(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (isActiveTurn) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isActiveTurn) {
+                        MaterialTheme.colorScheme.onBackground
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -635,46 +655,49 @@ private fun PlayerStrip(
                     Text(
                         text = "+$advantage",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
             if (captured.isNotEmpty()) {
                 Row(
-                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    modifier = Modifier
+                        .padding(top = 2.dp)
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy((-4).dp)
                 ) {
                     captured.forEach { pieceType ->
                         ChessPieceGraphic(
                             piece = Piece(pieceType, color.opposite()),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
             }
         }
 
-        // Chess Clock Pill
         if (!isUnlimited) {
+            val clockBg = when {
+                isLowTime && isActiveTurn -> MaterialTheme.colorScheme.error
+                isActiveTurn -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.surfaceVariant
+            }
+            val clockFg = when {
+                isLowTime && isActiveTurn -> MaterialTheme.colorScheme.onError
+                isActiveTurn -> MaterialTheme.colorScheme.onPrimary
+                else -> MaterialTheme.colorScheme.onSurfaceVariant
+            }
             Surface(
-                color = when {
-                    isLowTime && isActiveTurn -> Color(0xFFDC2626)
-                    isActiveTurn -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.surfaceVariant
-                },
-                shape = RoundedCornerShape(10.dp)
+                color = clockBg,
+                shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
                     text = formatClock(timeMs),
                     fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp,
-                    color = when {
-                        isLowTime && isActiveTurn -> Color.White
-                        isActiveTurn -> MaterialTheme.colorScheme.onPrimary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 17.sp,
+                    color = clockFg,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                 )
             }

@@ -1,8 +1,6 @@
 package com.jeysi.chess.ui.components
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -12,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -21,12 +18,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.input.pointer.pointerInput
@@ -42,6 +41,7 @@ import com.jeysi.chess.engine.Move
 import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.Square
 import com.jeysi.chess.model.BoardTheme
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 @Composable
@@ -73,11 +73,7 @@ fun ChessBoardView(
     var dragPointer by remember { mutableStateOf(Offset.Zero) }
 
     BoxWithConstraints(
-        modifier = modifier
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(12.dp))
-            .border(3.dp, boardTheme.boardBorder, RoundedCornerShape(12.dp))
-            .background(boardTheme.boardBorder)
+        modifier = modifier.aspectRatio(1f)
     ) {
         val boardPx = with(LocalDensity.current) { maxWidth.toPx() }
         val squarePx = boardPx / 8f
@@ -142,7 +138,6 @@ fun ChessBoardView(
                     )
                 }
         ) {
-            // Board squares, highlights, legal dots, hint arrow, and stationary pieces
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val sqSize = size.width / 8f
                 val lastMove = gameState.lastMove
@@ -165,59 +160,48 @@ fun ChessBoardView(
                         val topLeft = Offset(col * sqSize, row * sqSize)
                         drawRect(color = color, topLeft = topLeft, size = Size(sqSize, sqSize))
 
-                        // Hint square tint
                         if (hintMove != null && (sq == hintMove.from || sq == hintMove.to)) {
                             drawRect(
-                                color = boardTheme.hintHighlight.copy(alpha = 0.38f),
+                                color = boardTheme.hintHighlight.copy(alpha = 0.24f),
                                 topLeft = topLeft,
                                 size = Size(sqSize, sqSize)
                             )
                         }
 
-                        // Check radial danger glow
                         if (sq == checkedKingSquare) {
                             val center = Offset(topLeft.x + sqSize / 2f, topLeft.y + sqSize / 2f)
                             drawRect(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(Color(0xEEEF4444), Color(0x88DC2626), Color.Transparent),
+                                    colors = listOf(Color(0xE0C93B3B), Color(0x70B91C1C), Color.Transparent),
                                     center = center,
-                                    radius = sqSize * 0.65f
+                                    radius = sqSize * 0.62f
                                 ),
                                 topLeft = topLeft,
                                 size = Size(sqSize, sqSize)
                             )
                         }
 
-                        // Piece rendering (skip currently dragged piece so it floats cleanly)
                         val piece = gameState.pieceAt(sq)
                         if (piece != null && sq != draggingFrom) {
                             val pad = sqSize * 0.06f
                             translate(left = topLeft.x + pad, top = topLeft.y + pad) {
-                                val pieceSize = Size(sqSize - pad * 2f, sqSize - pad * 2f)
-                                with(
-                                    object {
-                                        fun draw() {
-                                            drawScaledPiece(piece, pieceSize)
-                                        }
-                                    }
-                                ) { draw() }
+                                drawScaledPiece(piece, Size(sqSize - pad * 2f, sqSize - pad * 2f))
                             }
                         }
 
-                        // Legal move indicators
                         if (showLegalHints && sq in legalTargets) {
                             val center = Offset(topLeft.x + sqSize / 2f, topLeft.y + sqSize / 2f)
                             if (piece != null) {
                                 drawCircle(
-                                    color = Color(0x55111827),
-                                    radius = sqSize * 0.44f,
+                                    color = Color(0x45141414),
+                                    radius = sqSize * 0.43f,
                                     center = center,
-                                    style = Stroke(width = sqSize * 0.09f)
+                                    style = Stroke(width = sqSize * 0.075f)
                                 )
                             } else {
                                 drawCircle(
-                                    color = Color(0x4D111827),
-                                    radius = sqSize * 0.16f,
+                                    color = Color(0x3D141414),
+                                    radius = sqSize * 0.145f,
                                     center = center
                                 )
                             }
@@ -225,28 +209,15 @@ fun ChessBoardView(
                     }
                 }
 
-                // Draw hint arrow from -> to
                 if (hintMove != null) {
                     val (fc, fr) = squareToColRow(hintMove.from)
                     val (tc, tr) = squareToColRow(hintMove.to)
                     val start = Offset((fc + 0.5f) * sqSize, (fr + 0.5f) * sqSize)
                     val end = Offset((tc + 0.5f) * sqSize, (tr + 0.5f) * sqSize)
-                    drawLine(
-                        color = boardTheme.hintHighlight.copy(alpha = 0.85f),
-                        start = start,
-                        end = end,
-                        strokeWidth = sqSize * 0.12f,
-                        cap = StrokeCap.Round
-                    )
-                    drawCircle(
-                        color = boardTheme.hintHighlight,
-                        radius = sqSize * 0.16f,
-                        center = end
-                    )
+                    drawHintArrow(start, end, sqSize, boardTheme.hintHighlight.copy(alpha = 0.85f))
                 }
             }
 
-            // Rank & file coordinate labels
             if (showCoordinates) {
                 for (i in 0..7) {
                     val rankNum = if (flipped) i + 1 else 8 - i
@@ -255,11 +226,10 @@ fun ChessBoardView(
 
                     Text(
                         text = rankNum.toString(),
-                        color = rankColor,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .offset(x = 3.dp, y = squareDp * i + 1.dp)
+                        color = rankColor.copy(alpha = 0.88f),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.offset(x = 2.dp, y = squareDp * i + 1.dp)
                     )
 
                     val fileChar = ('a' + (if (flipped) 7 - i else i))
@@ -270,20 +240,19 @@ fun ChessBoardView(
                         modifier = Modifier
                             .offset(x = squareDp * i, y = squareDp * 7)
                             .size(squareDp)
-                            .padding(end = 3.dp, bottom = 1.dp),
+                            .padding(end = 2.dp, bottom = 1.dp),
                         contentAlignment = Alignment.BottomEnd
                     ) {
                         Text(
                             text = fileChar.toString(),
-                            color = fileColor,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            color = fileColor.copy(alpha = 0.88f),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
             }
 
-            // Floating dragged piece under finger
             val activePiece = draggingPiece
             if (activePiece != null) {
                 val dragSize = squareDp * 1.25f
@@ -304,11 +273,48 @@ fun ChessBoardView(
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawScaledPiece(
+private fun DrawScope.drawHintArrow(
+    start: Offset,
+    end: Offset,
+    sqSize: Float,
+    color: Color
+) {
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+    if (dist < 1f) return
+
+    val ux = dx / dist
+    val uy = dy / dist
+    val px = -uy
+    val py = ux
+
+    val headLen = sqSize * 0.34f
+    val headHalfW = sqSize * 0.21f
+    val shaftEnd = Offset(end.x - ux * (headLen * 0.72f), end.y - uy * (headLen * 0.72f))
+
+    drawLine(
+        color = color,
+        start = start,
+        end = shaftEnd,
+        strokeWidth = sqSize * 0.13f,
+        cap = StrokeCap.Round
+    )
+
+    val headBase = Offset(end.x - ux * headLen, end.y - uy * headLen)
+    val headPath = Path().apply {
+        moveTo(end.x, end.y)
+        lineTo(headBase.x + px * headHalfW, headBase.y + py * headHalfW)
+        lineTo(headBase.x - px * headHalfW, headBase.y - py * headHalfW)
+        close()
+    }
+    drawPath(headPath, color = color, style = Fill)
+}
+
+private fun DrawScope.drawScaledPiece(
     piece: Piece,
     targetSize: Size
 ) {
-    // Temporarily draw within targetSize using drawContext scale
     val sx = targetSize.width / size.width
     val sy = targetSize.height / size.height
     drawContext.canvas.save()

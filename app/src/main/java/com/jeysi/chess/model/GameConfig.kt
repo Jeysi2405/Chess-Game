@@ -4,11 +4,11 @@ import androidx.compose.ui.graphics.Color
 import com.jeysi.chess.engine.AiDifficulty
 import com.jeysi.chess.engine.PieceColor
 
-enum class GameMode(val title: String, val subtitle: String) {
-    VS_AI("Play vs AI", "Challenge the built-in engine"),
-    PASS_AND_PLAY("Pass & Play", "Two players on one phone"),
-    HOTSPOT_MULTIPLAYER("Hotspot / Wi-Fi", "Play over local Wi-Fi or phone hotspot"),
-    BLUETOOTH_MULTIPLAYER("Bluetooth", "Direct phone-to-phone Bluetooth match")
+enum class GameMode(val title: String) {
+    VS_AI("Play vs AI"),
+    PASS_AND_PLAY("Pass & Play"),
+    HOTSPOT_MULTIPLAYER("Hotspot / Wi-Fi"),
+    BLUETOOTH_MULTIPLAYER("Bluetooth")
 }
 
 enum class TimeControlCategory(val label: String) {
@@ -28,6 +28,9 @@ data class TimeControl(
     val isUnlimited: Boolean get() = initialMinutes <= 0
     val initialMillis: Long get() = initialMinutes * 60_000L
     val incrementMillis: Long get() = incrementSeconds * 1_000L
+
+    fun shortSummary(): String =
+        if (isUnlimited) "Unlimited" else "$label · ${category.label}"
 
     fun pgnLabel(): String = if (isUnlimited) "-" else "${initialMinutes * 60}+$incrementSeconds"
 
@@ -64,31 +67,31 @@ enum class BoardTheme(
         displayName = "Classic Wood",
         lightSquare = Color(0xFFF0D9B5),
         darkSquare = Color(0xFFB58863),
-        lastMoveLight = Color(0xFFF6EA8C),
-        lastMoveDark = Color(0xFFD5B552),
-        selectedSquare = Color(0xFF829769),
-        hintHighlight = Color(0xFF38BDF8),
-        boardBorder = Color(0xFF5D4037)
+        lastMoveLight = Color(0xFFEAD78A),
+        lastMoveDark = Color(0xFFC5A452),
+        selectedSquare = Color(0xFF839669),
+        hintHighlight = Color(0xFFC47F2A),
+        boardBorder = Color(0xFF5A3E2B)
     ),
     EMERALD(
         displayName = "Emerald",
         lightSquare = Color(0xFFEEEED2),
         darkSquare = Color(0xFF769656),
-        lastMoveLight = Color(0xFFF6F669),
-        lastMoveDark = Color(0xFFBACA2B),
-        selectedSquare = Color(0xFF4F7942),
-        hintHighlight = Color(0xFF38BDF8),
-        boardBorder = Color(0xFF2E4A36)
+        lastMoveLight = Color(0xFFE7EA8E),
+        lastMoveDark = Color(0xFFB2C448),
+        selectedSquare = Color(0xFF5C7C42),
+        hintHighlight = Color(0xFFC47F2A),
+        boardBorder = Color(0xFF3A4F2E)
     ),
     SLATE(
         displayName = "Slate",
-        lightSquare = Color(0xFFDEE3E6),
-        darkSquare = Color(0xFF788B9A),
-        lastMoveLight = Color(0xFFB6D7F2),
-        lastMoveDark = Color(0xFF6B9AC4),
-        selectedSquare = Color(0xFF4E6E8E),
-        hintHighlight = Color(0xFFF59E0B),
-        boardBorder = Color(0xFF2B3640)
+        lightSquare = Color(0xFFE1E5E8),
+        darkSquare = Color(0xFF7D8E9B),
+        lastMoveLight = Color(0xFFC2D6E6),
+        lastMoveDark = Color(0xFF7096B5),
+        selectedSquare = Color(0xFF557693),
+        hintHighlight = Color(0xFFC47F2A),
+        boardBorder = Color(0xFF37434D)
     )
 }
 

@@ -4,13 +4,17 @@ import android.bluetooth.BluetoothAdapter
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,17 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.Bluetooth
-import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.WifiTethering
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,11 +33,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -50,9 +46,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.jeysi.chess.ChessUiState
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.model.TimeControl
@@ -102,12 +101,26 @@ fun MultiplayerLobbyScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text("Local Multiplayer") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background
+                ),
+                title = {
+                    Text(
+                        text = "Multiplayer",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             )
@@ -117,162 +130,185 @@ fun MultiplayerLobbyScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 24.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
-            // Transport switcher
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                MultiplayerTransportType.entries.forEachIndexed { idx, type ->
-                    SegmentedButton(
-                        selected = uiState.lobbyTransport == type,
-                        onClick = { onSwitchTransport(type) },
-                        shape = SegmentedButtonDefaults.itemShape(idx, MultiplayerTransportType.entries.size),
-                        icon = {
-                            Icon(
-                                imageVector = if (type == MultiplayerTransportType.HOTSPOT_WIFI) {
-                                    Icons.Rounded.WifiTethering
-                                } else {
-                                    Icons.Rounded.Bluetooth
-                                },
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    ) {
-                        Text(type.label)
-                    }
-                }
-            }
-
-            // Player Name & Host Color
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp)
+            // Flat transport switch
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedTextField(
-                        value = uiState.localPlayerName,
-                        onValueChange = onPlayerNameChange,
-                        label = { Text("Your Display Name") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                MultiplayerTransportType.entries.forEach { type ->
+                    val selected = uiState.lobbyTransport == type
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceVariant
+                            )
+                            .clickable { onSwitchTransport(type) }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "Host plays:",
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                        FilterChip(
-                            selected = uiState.config.playerColor == PieceColor.WHITE,
-                            onClick = { onSelectHostColor(PieceColor.WHITE) },
-                            label = { Text("White") }
-                        )
-                        FilterChip(
-                            selected = uiState.config.playerColor == PieceColor.BLACK,
-                            onClick = { onSelectHostColor(PieceColor.BLACK) },
-                            label = { Text("Black") }
+                            text = type.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.onPrimary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
                     }
-
-                    Text(
-                        text = "Time Control: ${uiState.config.timeControl.category.label} (${uiState.config.timeControl.label})",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
 
-            // Active connection status banner
+            // Connection status strip
             when (val conn = uiState.connectionState) {
                 is ConnectionState.Hosting -> {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        ),
-                        shape = RoundedCornerShape(16.dp)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Column(
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    strokeWidth = 2.5.dp
-                                )
-                                Spacer(Modifier.width(12.dp))
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Waiting for opponent to join...",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Bold
+                                    text = "Waiting for opponent…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = conn.localInfo,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
-                            Text(
-                                text = conn.localInfo,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            OutlinedButton(onClick = onCancelConnection) {
-                                Text("Stop Hosting")
+                            TextButton(onClick = onCancelConnection) {
+                                Text("Stop")
                             }
                         }
                     }
                 }
                 is ConnectionState.Connecting -> {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.secondaryContainer
-                        ),
-                        shape = RoundedCornerShape(16.dp)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(12.dp)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp)
+                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
                             Spacer(Modifier.width(12.dp))
                             Text(
-                                text = "Connecting to ${conn.targetName}...",
+                                text = "Connecting to ${conn.targetName}…",
+                                style = MaterialTheme.typography.bodyMedium,
                                 modifier = Modifier.weight(1f)
                             )
-                            OutlinedButton(onClick = onCancelConnection) {
+                            TextButton(onClick = onCancelConnection) {
                                 Text("Cancel")
                             }
                         }
                     }
                 }
                 is ConnectionState.Error -> {
-                    Card(
-                        colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer
-                        ),
-                        shape = RoundedCornerShape(16.dp)
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = RoundedCornerShape(10.dp)
                     ) {
                         Text(
                             text = conn.message,
                             color = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.padding(14.dp),
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(12.dp)
                         )
                     }
                 }
                 else -> Unit
             }
 
+            // Player Name & Host Side (flat, no nested card)
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = uiState.localPlayerName,
+                    onValueChange = onPlayerNameChange,
+                    label = { Text("Display Name") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Host plays", style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            text = "Time · ${uiState.config.timeControl.shortSummary()}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        PieceColor.entries.forEach { color ->
+                            val selected = uiState.config.playerColor == color
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                    .clickable { onSelectHostColor(color) }
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = if (color == PieceColor.WHITE) "White" else "Black",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.onPrimary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
             if (uiState.lobbyTransport == MultiplayerTransportType.HOTSPOT_WIFI) {
-                HotspotWifiSection(
+                HotspotWifiFlatSection(
                     localIps = localIps,
                     directIp = directIp,
                     onDirectIpChange = { directIp = it },
@@ -281,7 +317,7 @@ fun MultiplayerLobbyScreen(
                     onJoinWifi = onJoinWifi
                 )
             } else {
-                BluetoothSection(
+                BluetoothFlatSection(
                     hasPermissions = hasBtPerm,
                     isBluetoothAvailable = multiplayer.isBluetoothAvailable(),
                     isBluetoothEnabled = multiplayer.isBluetoothEnabled(),
@@ -301,12 +337,25 @@ fun MultiplayerLobbyScreen(
                     onJoinBluetooth = onJoinBluetooth
                 )
             }
+
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
 
 @Composable
-private fun HotspotWifiSection(
+private fun LobbySectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        letterSpacing = 1.sp,
+        fontWeight = FontWeight.Medium
+    )
+}
+
+@Composable
+private fun HotspotWifiFlatSection(
     localIps: List<String>,
     directIp: String,
     onDirectIpChange: (String) -> Unit,
@@ -314,116 +363,91 @@ private fun HotspotWifiSection(
     onHostWifi: () -> Unit,
     onJoinWifi: (String) -> Unit
 ) {
-    // Host Card
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LobbySectionLabel("HOST")
+        if (localIps.isNotEmpty()) {
             Text(
-                text = "Host over Hotspot or Wi-Fi",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "Turn on Mobile Hotspot on this phone (or connect both phones to the same Wi-Fi), then tap Host Match.",
+                text = "Your IP · ${localIps.joinToString(", ")}",
                 style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (localIps.isNotEmpty()) {
-                Text(
-                    text = "This device IP: ${localIps.joinToString(", ")}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
-            Button(
-                onClick = onHostWifi,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Rounded.WifiTethering, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Host Match")
-            }
+        }
+        Button(
+            onClick = onHostWifi,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+        ) {
+            Text("Host Match")
         }
     }
 
-    // Join Card
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = "Join Nearby Match",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
+    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
 
-            if (discoveredPeers.isEmpty()) {
-                Text(
-                    text = "Listening for nearby hosted games on this Wi-Fi/Hotspot...",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                discoveredPeers.forEach { peer ->
-                    val tc = TimeControl.byId(peer.timeControlId ?: "rapid_10_0")
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(peer.name, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                text = "${peer.address} • ${tc.label}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Button(onClick = { onJoinWifi(peer.address) }) {
-                            Text("Join")
-                        }
-                    }
-                    HorizontalDivider()
-                }
-            }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LobbySectionLabel("JOIN")
 
+        if (discoveredPeers.isEmpty()) {
             Text(
-                text = "Or connect directly by Host IP (hotspot gateway pre-filled):",
-                style = MaterialTheme.typography.labelMedium,
+                text = "Listening on local Wi-Fi / hotspot…",
+                style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = directIp,
-                    onValueChange = onDirectIpChange,
-                    label = { Text("Host IP") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                Button(
-                    onClick = { onJoinWifi(directIp) },
-                    modifier = Modifier.height(54.dp)
+        } else {
+            discoveredPeers.forEachIndexed { idx, peer ->
+                val tc = TimeControl.byId(peer.timeControlId ?: "rapid_10_0")
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Connect")
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(peer.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = "${peer.address} · ${tc.label}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    TextButton(onClick = { onJoinWifi(peer.address) }) {
+                        Text("Join")
+                    }
                 }
+                if (idx < discoveredPeers.lastIndex) {
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                value = directIp,
+                onValueChange = onDirectIpChange,
+                label = { Text("Host IP") },
+                singleLine = true,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedButton(
+                onClick = { onJoinWifi(directIp) },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.height(54.dp)
+            ) {
+                Text("Connect")
             }
         }
     }
 }
 
 @Composable
-private fun BluetoothSection(
+private fun BluetoothFlatSection(
     hasPermissions: Boolean,
     isBluetoothAvailable: Boolean,
     isBluetoothEnabled: Boolean,
@@ -436,150 +460,114 @@ private fun BluetoothSection(
     onJoinBluetooth: (DiscoveredPeer) -> Unit
 ) {
     if (!isBluetoothAvailable) {
-        Card(shape = RoundedCornerShape(16.dp)) {
-            Text(
-                text = "Bluetooth hardware is not available on this device.",
-                modifier = Modifier.padding(16.dp)
-            )
-        }
+        Text(
+            text = "Bluetooth is unavailable on this device.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         return
     }
 
     if (!hasPermissions) {
-        Card(shape = RoundedCornerShape(16.dp)) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text(
+                text = "Allow Bluetooth access to host or find nearby phones.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(
+                onClick = onRequestPermissions,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
             ) {
-                Text(
-                    text = "Bluetooth Permissions Needed",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Grant Bluetooth permission to find nearby phones and play directly without internet or Wi-Fi.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Button(onClick = onRequestPermissions, modifier = Modifier.fillMaxWidth()) {
-                    Text("Allow Bluetooth Access")
-                }
+                Text("Allow Bluetooth")
             }
         }
         return
     }
 
     if (!isBluetoothEnabled) {
-        Card(
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
-            shape = RoundedCornerShape(16.dp)
-        ) {
-            Text(
-                text = "Bluetooth is turned off. Please enable Bluetooth in your phone's quick settings.",
-                color = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.padding(16.dp)
-            )
+        Text(
+            text = "Turn on Bluetooth in system settings to continue.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LobbySectionLabel("HOST")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onHostBluetooth,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .height(48.dp)
+            ) {
+                Text("Host Match")
+            }
+            OutlinedButton(
+                onClick = onMakeDiscoverable,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.height(48.dp)
+            ) {
+                Text("Discoverable")
+            }
         }
     }
 
-    // Host Bluetooth Card
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
+            Box(Modifier.weight(1f)) {
+                LobbySectionLabel("DEVICES")
+            }
+            TextButton(onClick = onScanBluetooth, enabled = !isScanning) {
+                if (isScanning) {
+                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Scanning")
+                } else {
+                    Text("Scan")
+                }
+            }
+        }
+
+        if (peers.isEmpty()) {
             Text(
-                text = "Host over Bluetooth",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = "Tap Host Match, and if the phones aren't paired yet, tap Make Discoverable so your friend can spot you.",
+                text = "No paired or nearby devices yet.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(
-                    onClick = onHostBluetooth,
-                    modifier = Modifier.weight(1f)
+        } else {
+            peers.forEachIndexed { idx, peer ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Rounded.Bluetooth, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Host Match")
-                }
-                OutlinedButton(onClick = onMakeDiscoverable) {
-                    Text("Discoverable")
-                }
-            }
-        }
-    }
-
-    // Join Bluetooth Card
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = RoundedCornerShape(16.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Paired & Nearby Devices",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedButton(onClick = onScanBluetooth, enabled = !isScanning) {
-                    if (isScanning) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(6.dp))
-                        Text("Scanning")
-                    } else {
-                        Icon(Icons.AutoMirrored.Rounded.BluetoothSearching, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("Scan")
-                    }
-                }
-            }
-
-            if (peers.isEmpty()) {
-                Text(
-                    text = "No Bluetooth devices listed yet. Pair the phones in Settings or tap Scan.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else {
-                peers.forEach { peer ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Devices,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(peer.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = if (peer.isPaired) "Paired · ${peer.address}" else peer.address,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(Modifier.width(10.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(peer.name, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                text = if (peer.isPaired) "Paired • ${peer.address}" else "Nearby • ${peer.address}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Button(onClick = { onJoinBluetooth(peer) }) {
-                            Text("Join")
-                        }
                     }
-                    HorizontalDivider()
+                    TextButton(onClick = { onJoinBluetooth(peer) }) {
+                        Text("Join")
+                    }
+                }
+                if (idx < peers.lastIndex) {
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
         }

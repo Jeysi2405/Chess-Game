@@ -33,24 +33,16 @@ fun ChessPieceGraphic(
 
 fun DrawScope.drawChessPiece(piece: Piece) {
     val isWhite = piece.color == PieceColor.WHITE
-    val fill = if (isWhite) Color(0xFFFFFCF5) else Color(0xFF1E2228)
-    val stroke = if (isWhite) Color(0xFF1A1D21) else Color(0xFFF3F4F6)
-    val detail = if (isWhite) Color(0xFF2B3036) else Color(0xFFD1D5DB)
-    val shadow = Color(0x33000000)
+    val fill = if (isWhite) Color(0xFFFAF8F2) else Color(0xFF1B1D20)
+    val stroke = if (isWhite) Color(0xFF1A1916) else Color(0xFFECEAE4)
+    val detail = if (isWhite) Color(0xFF2B2A26) else Color(0xFFCBC8BF)
 
     val w = size.width
     val h = size.height
-    val strokeW = (w * 0.045f).coerceAtLeast(1.4f)
-    val detailStroke = (w * 0.032f).coerceAtLeast(1.1f)
+    val strokeW = (w * 0.042f).coerceAtLeast(1.3f)
+    val detailStroke = (w * 0.028f).coerceAtLeast(1.0f)
     val outlineStyle = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
     val detailStyle = Stroke(width = detailStroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-    // Subtle ground shadow under base
-    drawOval(
-        color = shadow,
-        topLeft = Offset(w * 0.16f, h * 0.84f),
-        size = Size(w * 0.68f, h * 0.10f)
-    )
 
     when (piece.type) {
         PieceType.PAWN -> drawPawn(w, h, fill, stroke, detail, outlineStyle, detailStyle)
