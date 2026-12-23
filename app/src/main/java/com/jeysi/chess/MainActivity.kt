@@ -86,6 +86,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.4.0" to listOf(
+        "Updated app logo to the Bento Grid King monochrome icon.",
+        "Redesigned all chess pieces in the clean Phosphor Line monoline style."
+    ),
     "v1.3.1" to listOf(
         "Cleaned up update notes to show only the new changes without markdown symbols."
     ),

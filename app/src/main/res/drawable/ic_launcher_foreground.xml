@@ -4,17 +4,17 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Stylized Chess Knight -->
+    <!-- Concept 2: Bento Grid King — minimalist white crown with cross -->
+    <!-- Top Cross -->
     <path
-        android:fillColor="#F5EFE0"
-        android:strokeColor="#111815"
-        android:strokeWidth="2.5"
-        android:strokeLineJoin="round"
-        android:pathData="M36,78 L72,78 L72,71 C69,71 67,69 67,66 L67,56 C67,44 61,35 52,32 L51,26 L44,31 C40,32 36,36 33,43 L31,48 C30,51 32,54 35,54 L41,54 C42,54 44,53 46,51 L48,49 C47,55 43,60 40,66 C39,69 38,71 36,71 Z" />
+        android:fillColor="#FAFAFA"
+        android:pathData="M52,29h4v14h-4zM47.5,33.5h13v3.8h-13z" />
+    <!-- Flared King Crown Body -->
     <path
-        android:fillColor="#111815"
-        android:pathData="M43,41 m-2.2,0 a2.2,2.2 0 1,0 4.4,0 a2.2,2.2 0 1,0 -4.4,0" />
+        android:fillColor="#FAFAFA"
+        android:pathData="M36,68 L72,68 L79,44.5 L66,51.5 C64.2,58.5 58.2,58.5 58.2,51.2 C58.2,48.5 59.8,46.4 61.5,45.2 L54,39.5 L46.5,45.2 C48.2,46.4 49.8,48.5 49.8,51.2 C49.8,58.5 43.8,58.5 42,51.5 L29,44.5 Z" />
+    <!-- Crown Base Bar -->
     <path
-        android:fillColor="#D9A84E"
-        android:pathData="M34,78 L74,78 L74,83 L34,83 Z" />
+        android:fillColor="#FAFAFA"
+        android:pathData="M36,71.2 L72,71.2 L72,76.2 L36,76.2 Z" />
 </vector>

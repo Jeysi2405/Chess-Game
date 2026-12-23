@@ -18,8 +18,8 @@ import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.engine.PieceType
 
 /**
- * Crisp custom-drawn Staunton-inspired vector chess pieces.
- * Avoids platform font/emoji inconsistencies and guarantees high contrast on every board theme.
+ * Concept 3 — Phosphor Line monoline chess pieces.
+ * Uniform rounded-stroke line art with crisp monochrome contrast on all board themes.
  */
 @Composable
 fun ChessPieceGraphic(
@@ -33,236 +33,253 @@ fun ChessPieceGraphic(
 
 fun DrawScope.drawChessPiece(piece: Piece) {
     val isWhite = piece.color == PieceColor.WHITE
-    val fill = if (isWhite) Color(0xFFFAF8F2) else Color(0xFF1B1D20)
-    val stroke = if (isWhite) Color(0xFF1A1916) else Color(0xFFECEAE4)
-    val detail = if (isWhite) Color(0xFF2B2A26) else Color(0xFFCBC8BF)
+    // High-contrast Phosphor Line palette: crisp white fill + dark monoline for White,
+    // deep obsidian fill + crisp silver-white Phosphor monoline for Black.
+    val fill = if (isWhite) Color(0xFFFAFAFA) else Color(0xFF141416)
+    val stroke = if (isWhite) Color(0xFF141416) else Color(0xFFD4D4D8)
 
     val w = size.width
     val h = size.height
-    val strokeW = (w * 0.042f).coerceAtLeast(1.3f)
-    val detailStroke = (w * 0.028f).coerceAtLeast(1.0f)
-    val outlineStyle = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    val detailStyle = Stroke(width = detailStroke, cap = StrokeCap.Round, join = StrokeJoin.Round)
+    val lineW = (w * 0.052f).coerceAtLeast(1.5f)
+    val lineStyle = Stroke(width = lineW, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
     when (piece.type) {
-        PieceType.PAWN -> drawPawn(w, h, fill, stroke, detail, outlineStyle, detailStyle)
-        PieceType.ROOK -> drawRook(w, h, fill, stroke, detail, outlineStyle, detailStyle)
-        PieceType.KNIGHT -> drawKnight(w, h, fill, stroke, detail, outlineStyle, detailStyle)
-        PieceType.BISHOP -> drawBishop(w, h, fill, stroke, detail, outlineStyle, detailStyle)
-        PieceType.QUEEN -> drawQueen(w, h, fill, stroke, detail, outlineStyle, detailStyle)
-        PieceType.KING -> drawKing(w, h, fill, stroke, detail, outlineStyle, detailStyle)
+        PieceType.KING -> drawPhosphorKing(w, h, fill, stroke, lineStyle)
+        PieceType.QUEEN -> drawPhosphorQueen(w, h, fill, stroke, lineStyle)
+        PieceType.ROOK -> drawPhosphorRook(w, h, fill, stroke, lineStyle)
+        PieceType.BISHOP -> drawPhosphorBishop(w, h, fill, stroke, lineStyle)
+        PieceType.KNIGHT -> drawPhosphorKnight(w, h, fill, stroke, lineStyle)
+        PieceType.PAWN -> drawPhosphorPawn(w, h, fill, stroke, lineStyle)
     }
 }
 
-private fun DrawScope.drawPawn(
-    w: Float, h: Float, fill: Color, stroke: Color, detail: Color,
-    outlineStyle: Stroke, detailStyle: Stroke
+private fun DrawScope.drawPhosphorKing(
+    w: Float, h: Float, fill: Color, stroke: Color, lineStyle: Stroke
 ) {
-    val body = Path().apply {
-        moveTo(w * 0.24f, h * 0.86f)
-        lineTo(w * 0.76f, h * 0.86f)
-        lineTo(w * 0.74f, h * 0.77f)
-        cubicTo(w * 0.64f, h * 0.73f, w * 0.60f, h * 0.60f, w * 0.57f, h * 0.46f)
-        lineTo(w * 0.63f, h * 0.44f)
-        lineTo(w * 0.63f, h * 0.40f)
-        lineTo(w * 0.37f, h * 0.40f)
-        lineTo(w * 0.37f, h * 0.44f)
-        lineTo(w * 0.43f, h * 0.46f)
-        cubicTo(w * 0.40f, h * 0.60f, w * 0.36f, h * 0.73f, w * 0.26f, h * 0.77f)
-        close()
-    }
-    drawPath(body, color = fill, style = Fill)
-    drawPath(body, color = stroke, style = outlineStyle)
+    // Delicate top cross
+    drawLine(stroke, Offset(w * 0.50f, h * 0.14f), Offset(w * 0.50f, h * 0.34f), lineStyle.width, StrokeCap.Round)
+    drawLine(stroke, Offset(w * 0.42f, h * 0.22f), Offset(w * 0.58f, h * 0.22f), lineStyle.width, StrokeCap.Round)
 
-    drawCircle(color = fill, radius = w * 0.145f, center = Offset(w * 0.50f, h * 0.28f))
-    drawCircle(color = stroke, radius = w * 0.145f, center = Offset(w * 0.50f, h * 0.28f), style = outlineStyle)
-
-    drawLine(detail, Offset(w * 0.30f, h * 0.77f), Offset(w * 0.70f, h * 0.77f), strokeWidth = detailStyle.width)
-}
-
-private fun DrawScope.drawRook(
-    w: Float, h: Float, fill: Color, stroke: Color, detail: Color,
-    outlineStyle: Stroke, detailStyle: Stroke
-) {
-    val path = Path().apply {
-        moveTo(w * 0.20f, h * 0.86f)
-        lineTo(w * 0.80f, h * 0.86f)
-        lineTo(w * 0.78f, h * 0.77f)
-        lineTo(w * 0.70f, h * 0.72f)
-        lineTo(w * 0.67f, h * 0.38f)
-        lineTo(w * 0.75f, h * 0.33f)
-        lineTo(w * 0.75f, h * 0.18f)
-        lineTo(w * 0.63f, h * 0.18f)
-        lineTo(w * 0.63f, h * 0.26f)
-        lineTo(w * 0.56f, h * 0.26f)
-        lineTo(w * 0.56f, h * 0.18f)
-        lineTo(w * 0.44f, h * 0.18f)
-        lineTo(w * 0.44f, h * 0.26f)
-        lineTo(w * 0.37f, h * 0.26f)
-        lineTo(w * 0.37f, h * 0.18f)
-        lineTo(w * 0.25f, h * 0.18f)
-        lineTo(w * 0.25f, h * 0.33f)
-        lineTo(w * 0.33f, h * 0.38f)
-        lineTo(w * 0.30f, h * 0.72f)
-        lineTo(w * 0.22f, h * 0.77f)
-        close()
-    }
-    drawPath(path, color = fill, style = Fill)
-    drawPath(path, color = stroke, style = outlineStyle)
-
-    drawLine(detail, Offset(w * 0.33f, h * 0.38f), Offset(w * 0.67f, h * 0.38f), strokeWidth = detailStyle.width)
-    drawLine(detail, Offset(w * 0.30f, h * 0.72f), Offset(w * 0.70f, h * 0.72f), strokeWidth = detailStyle.width)
-}
-
-private fun DrawScope.drawKnight(
-    w: Float, h: Float, fill: Color, stroke: Color, detail: Color,
-    outlineStyle: Stroke, detailStyle: Stroke
-) {
-    val horse = Path().apply {
-        moveTo(w * 0.21f, h * 0.86f)
-        lineTo(w * 0.79f, h * 0.86f)
-        lineTo(w * 0.77f, h * 0.77f)
-        lineTo(w * 0.71f, h * 0.72f)
-        cubicTo(w * 0.74f, h * 0.50f, w * 0.71f, h * 0.26f, w * 0.52f, h * 0.19f)
-        lineTo(w * 0.48f, h * 0.12f)
-        lineTo(w * 0.41f, h * 0.21f)
-        cubicTo(w * 0.31f, h * 0.26f, w * 0.23f, h * 0.37f, w * 0.19f, h * 0.47f)
-        cubicTo(w * 0.17f, h * 0.53f, w * 0.21f, h * 0.57f, w * 0.27f, h * 0.56f)
-        lineTo(w * 0.39f, h * 0.52f)
-        cubicTo(w * 0.44f, h * 0.50f, w * 0.47f, h * 0.47f, w * 0.49f, h * 0.44f)
-        cubicTo(w * 0.46f, h * 0.54f, w * 0.34f, h * 0.61f, w * 0.27f, h * 0.72f)
-        lineTo(w * 0.23f, h * 0.77f)
-        close()
-    }
-    drawPath(horse, color = fill, style = Fill)
-    drawPath(horse, color = stroke, style = outlineStyle)
-
-    // Eye & mane accent
-    drawCircle(color = detail, radius = w * 0.032f, center = Offset(w * 0.37f, h * 0.33f))
-    val mane = Path().apply {
-        moveTo(w * 0.55f, h * 0.26f)
-        cubicTo(w * 0.65f, h * 0.36f, w * 0.66f, h * 0.54f, w * 0.63f, h * 0.71f)
-    }
-    drawPath(mane, color = detail, style = detailStyle)
-    drawLine(detail, Offset(w * 0.27f, h * 0.77f), Offset(w * 0.73f, h * 0.77f), strokeWidth = detailStyle.width)
-}
-
-private fun DrawScope.drawBishop(
-    w: Float, h: Float, fill: Color, stroke: Color, detail: Color,
-    outlineStyle: Stroke, detailStyle: Stroke
-) {
-    val body = Path().apply {
-        moveTo(w * 0.20f, h * 0.86f)
-        lineTo(w * 0.80f, h * 0.86f)
-        lineTo(w * 0.76f, h * 0.77f)
-        cubicTo(w * 0.66f, h * 0.72f, w * 0.63f, h * 0.65f, w * 0.61f, h * 0.58f)
-        cubicTo(w * 0.70f, h * 0.49f, w * 0.68f, h * 0.31f, w * 0.50f, h * 0.20f)
-        cubicTo(w * 0.32f, h * 0.31f, w * 0.30f, h * 0.49f, w * 0.39f, h * 0.58f)
-        cubicTo(w * 0.37f, h * 0.65f, w * 0.34f, h * 0.72f, w * 0.24f, h * 0.77f)
-        close()
-    }
-    drawPath(body, color = fill, style = Fill)
-    drawPath(body, color = stroke, style = outlineStyle)
-
-    // Top finial dot
-    drawCircle(color = fill, radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.15f))
-    drawCircle(color = stroke, radius = w * 0.055f, center = Offset(w * 0.50f, h * 0.15f), style = outlineStyle)
-
-    // Mitre cross & collar
-    drawLine(detail, Offset(w * 0.50f, h * 0.33f), Offset(w * 0.50f, h * 0.47f), strokeWidth = detailStyle.width)
-    drawLine(detail, Offset(w * 0.43f, h * 0.40f), Offset(w * 0.57f, h * 0.40f), strokeWidth = detailStyle.width)
-    drawLine(detail, Offset(w * 0.38f, h * 0.60f), Offset(w * 0.62f, h * 0.60f), strokeWidth = detailStyle.width)
-    drawLine(detail, Offset(w * 0.28f, h * 0.77f), Offset(w * 0.72f, h * 0.77f), strokeWidth = detailStyle.width)
-}
-
-private fun DrawScope.drawQueen(
-    w: Float, h: Float, fill: Color, stroke: Color, detail: Color,
-    outlineStyle: Stroke, detailStyle: Stroke
-) {
+    // Wide rounded double-lobe crown
     val crown = Path().apply {
-        moveTo(w * 0.20f, h * 0.86f)
-        lineTo(w * 0.80f, h * 0.86f)
-        lineTo(w * 0.76f, h * 0.76f)
-        lineTo(w * 0.72f, h * 0.68f)
-        lineTo(w * 0.84f, h * 0.30f)
-        lineTo(w * 0.66f, h * 0.50f)
-        lineTo(w * 0.64f, h * 0.22f)
-        lineTo(w * 0.50f, h * 0.46f)
-        lineTo(w * 0.36f, h * 0.22f)
-        lineTo(w * 0.34f, h * 0.50f)
-        lineTo(w * 0.16f, h * 0.30f)
-        lineTo(w * 0.28f, h * 0.68f)
-        lineTo(w * 0.24f, h * 0.76f)
+        moveTo(w * 0.27f, h * 0.72f)
+        cubicTo(w * 0.13f, h * 0.54f, w * 0.15f, h * 0.34f, w * 0.34f, h * 0.34f)
+        cubicTo(w * 0.43f, h * 0.34f, w * 0.48f, h * 0.40f, w * 0.50f, h * 0.46f)
+        cubicTo(w * 0.52f, h * 0.40f, w * 0.57f, h * 0.34f, w * 0.66f, h * 0.34f)
+        cubicTo(w * 0.85f, h * 0.34f, w * 0.87f, h * 0.54f, w * 0.73f, h * 0.72f)
         close()
     }
     drawPath(crown, color = fill, style = Fill)
-    drawPath(crown, color = stroke, style = outlineStyle)
+    drawPath(crown, color = stroke, style = lineStyle)
 
-    // Crown pearls
-    val pearls = listOf(
-        Offset(w * 0.15f, h * 0.27f),
-        Offset(w * 0.36f, h * 0.19f),
-        Offset(w * 0.50f, h * 0.16f),
-        Offset(w * 0.64f, h * 0.19f),
-        Offset(w * 0.85f, h * 0.27f)
-    )
-    // Center spike behind center pearl
-    val centerSpike = Path().apply {
-        moveTo(w * 0.44f, h * 0.46f)
-        lineTo(w * 0.50f, h * 0.19f)
-        lineTo(w * 0.56f, h * 0.46f)
-    }
-    drawPath(centerSpike, color = fill, style = Fill)
-    drawPath(centerSpike, color = stroke, style = outlineStyle)
+    // Inner vertical arch rib
+    drawLine(stroke, Offset(w * 0.50f, h * 0.46f), Offset(w * 0.50f, h * 0.72f), lineStyle.width * 0.9f, StrokeCap.Round)
 
-    for (pt in pearls) {
-        drawCircle(color = fill, radius = w * 0.042f, center = pt)
-        drawCircle(color = stroke, radius = w * 0.042f, center = pt, style = outlineStyle)
-    }
-
-    drawLine(detail, Offset(w * 0.28f, h * 0.68f), Offset(w * 0.72f, h * 0.68f), strokeWidth = detailStyle.width)
-    drawLine(detail, Offset(w * 0.26f, h * 0.77f), Offset(w * 0.74f, h * 0.77f), strokeWidth = detailStyle.width)
-}
-
-private fun DrawScope.drawKing(
-    w: Float, h: Float, fill: Color, stroke: Color, detail: Color,
-    outlineStyle: Stroke, detailStyle: Stroke
-) {
-    // Top cross
-    drawLine(stroke, Offset(w * 0.50f, h * 0.10f), Offset(w * 0.50f, h * 0.29f), strokeWidth = outlineStyle.width * 1.4f, cap = StrokeCap.Round)
-    drawLine(stroke, Offset(w * 0.41f, h * 0.17f), Offset(w * 0.59f, h * 0.17f), strokeWidth = outlineStyle.width * 1.4f, cap = StrokeCap.Round)
-
-    val body = Path().apply {
-        moveTo(w * 0.21f, h * 0.86f)
-        lineTo(w * 0.79f, h * 0.86f)
-        lineTo(w * 0.75f, h * 0.76f)
-        lineTo(w * 0.72f, h * 0.66f)
-        cubicTo(w * 0.86f, h * 0.50f, w * 0.82f, h * 0.30f, w * 0.64f, h * 0.32f)
-        cubicTo(w * 0.57f, h * 0.33f, w * 0.53f, h * 0.38f, w * 0.50f, h * 0.43f)
-        cubicTo(w * 0.47f, h * 0.38f, w * 0.43f, h * 0.33f, w * 0.36f, h * 0.32f)
-        cubicTo(w * 0.18f, h * 0.30f, w * 0.14f, h * 0.50f, w * 0.28f, h * 0.66f)
-        lineTo(w * 0.25f, h * 0.76f)
+    // Curved oval base pill
+    val base = Path().apply {
+        moveTo(w * 0.25f, h * 0.78f)
+        cubicTo(w * 0.25f, h * 0.72f, w * 0.75f, h * 0.72f, w * 0.75f, h * 0.78f)
+        cubicTo(w * 0.75f, h * 0.86f, w * 0.25f, h * 0.86f, w * 0.25f, h * 0.78f)
         close()
     }
-    drawPath(body, color = fill, style = Fill)
-    drawPath(body, color = stroke, style = outlineStyle)
+    drawPath(base, color = fill, style = Fill)
+    drawPath(base, color = stroke, style = lineStyle)
+}
 
-    // Center crown dome & base bands
+private fun DrawScope.drawPhosphorQueen(
+    w: Float, h: Float, fill: Color, stroke: Color, lineStyle: Stroke
+) {
+    // 5-point open flared Phosphor crown
+    val crown = Path().apply {
+        moveTo(w * 0.27f, h * 0.73f)
+        lineTo(w * 0.16f, h * 0.35f)
+        lineTo(w * 0.31f, h * 0.53f)
+        lineTo(w * 0.35f, h * 0.27f)
+        lineTo(w * 0.44f, h * 0.50f)
+        lineTo(w * 0.50f, h * 0.23f)
+        lineTo(w * 0.56f, h * 0.50f)
+        lineTo(w * 0.65f, h * 0.27f)
+        lineTo(w * 0.69f, h * 0.53f)
+        lineTo(w * 0.84f, h * 0.35f)
+        lineTo(w * 0.73f, h * 0.73f)
+        close()
+    }
+    drawPath(crown, color = fill, style = Fill)
+    drawPath(crown, color = stroke, style = lineStyle)
+
+    // Crown tip pearls
+    val pearls = listOf(
+        Offset(w * 0.16f, h * 0.32f),
+        Offset(w * 0.35f, h * 0.24f),
+        Offset(w * 0.50f, h * 0.20f),
+        Offset(w * 0.65f, h * 0.24f),
+        Offset(w * 0.84f, h * 0.32f)
+    )
+    for (pt in pearls) {
+        drawCircle(color = fill, radius = w * 0.044f, center = pt)
+        drawCircle(color = stroke, radius = w * 0.044f, center = pt, style = lineStyle)
+    }
+
+    // Curved oval base pill
+    val base = Path().apply {
+        moveTo(w * 0.25f, h * 0.78f)
+        cubicTo(w * 0.25f, h * 0.72f, w * 0.75f, h * 0.72f, w * 0.75f, h * 0.78f)
+        cubicTo(w * 0.75f, h * 0.86f, w * 0.25f, h * 0.86f, w * 0.25f, h * 0.78f)
+        close()
+    }
+    drawPath(base, color = fill, style = Fill)
+    drawPath(base, color = stroke, style = lineStyle)
+}
+
+private fun DrawScope.drawPhosphorRook(
+    w: Float, h: Float, fill: Color, stroke: Color, lineStyle: Stroke
+) {
+    // 3-merlon Phosphor battlement & straight tower
+    val tower = Path().apply {
+        moveTo(w * 0.31f, h * 0.74f)
+        lineTo(w * 0.33f, h * 0.37f)
+        lineTo(w * 0.26f, h * 0.33f)
+        lineTo(w * 0.26f, h * 0.19f)
+        lineTo(w * 0.37f, h * 0.19f)
+        lineTo(w * 0.37f, h * 0.27f)
+        lineTo(w * 0.44f, h * 0.27f)
+        lineTo(w * 0.44f, h * 0.19f)
+        lineTo(w * 0.56f, h * 0.19f)
+        lineTo(w * 0.56f, h * 0.27f)
+        lineTo(w * 0.63f, h * 0.27f)
+        lineTo(w * 0.63f, h * 0.19f)
+        lineTo(w * 0.74f, h * 0.19f)
+        lineTo(w * 0.74f, h * 0.33f)
+        lineTo(w * 0.67f, h * 0.37f)
+        lineTo(w * 0.69f, h * 0.74f)
+        close()
+    }
+    drawPath(tower, color = fill, style = Fill)
+    drawPath(tower, color = stroke, style = lineStyle)
+
+    drawLine(stroke, Offset(w * 0.33f, h * 0.37f), Offset(w * 0.67f, h * 0.37f), lineStyle.width * 0.9f, StrokeCap.Round)
+
+    // Rounded pill base
     drawRoundRect(
         color = fill,
-        topLeft = Offset(w * 0.44f, h * 0.26f),
-        size = Size(w * 0.12f, h * 0.14f),
-        cornerRadius = CornerRadius(w * 0.06f, w * 0.06f)
+        topLeft = Offset(w * 0.23f, h * 0.74f),
+        size = Size(w * 0.54f, h * 0.11f),
+        cornerRadius = CornerRadius(w * 0.055f, w * 0.055f)
     )
     drawRoundRect(
         color = stroke,
-        topLeft = Offset(w * 0.44f, h * 0.26f),
-        size = Size(w * 0.12f, h * 0.14f),
-        cornerRadius = CornerRadius(w * 0.06f, w * 0.06f),
-        style = outlineStyle
+        topLeft = Offset(w * 0.23f, h * 0.74f),
+        size = Size(w * 0.54f, h * 0.11f),
+        cornerRadius = CornerRadius(w * 0.055f, w * 0.055f),
+        style = lineStyle
     )
+}
 
-    drawLine(detail, Offset(w * 0.50f, h * 0.43f), Offset(w * 0.50f, h * 0.65f), strokeWidth = detailStyle.width)
-    drawLine(detail, Offset(w * 0.28f, h * 0.67f), Offset(w * 0.72f, h * 0.67f), strokeWidth = detailStyle.width)
-    drawLine(detail, Offset(w * 0.26f, h * 0.77f), Offset(w * 0.74f, h * 0.77f), strokeWidth = detailStyle.width)
+private fun DrawScope.drawPhosphorBishop(
+    w: Float, h: Float, fill: Color, stroke: Color, lineStyle: Stroke
+) {
+    // Flowing double-wave ribbon base (Concept 3 signature)
+    val ribbon = Path().apply {
+        moveTo(w * 0.20f, h * 0.85f)
+        cubicTo(w * 0.32f, h * 0.85f, w * 0.42f, h * 0.79f, w * 0.50f, h * 0.79f)
+        cubicTo(w * 0.58f, h * 0.79f, w * 0.68f, h * 0.85f, w * 0.80f, h * 0.85f)
+        lineTo(w * 0.82f, h * 0.77f)
+        cubicTo(w * 0.72f, h * 0.77f, w * 0.65f, h * 0.72f, w * 0.62f, h * 0.66f)
+        lineTo(w * 0.38f, h * 0.66f)
+        cubicTo(w * 0.35f, h * 0.72f, w * 0.28f, h * 0.77f, w * 0.18f, h * 0.77f)
+        close()
+    }
+    drawPath(ribbon, color = fill, style = Fill)
+    drawPath(ribbon, color = stroke, style = lineStyle)
+
+    // Teardrop mitre body
+    val mitre = Path().apply {
+        moveTo(w * 0.36f, h * 0.66f)
+        cubicTo(w * 0.28f, h * 0.52f, w * 0.32f, h * 0.32f, w * 0.50f, h * 0.22f)
+        cubicTo(w * 0.68f, h * 0.32f, w * 0.72f, h * 0.52f, w * 0.64f, h * 0.66f)
+        close()
+    }
+    drawPath(mitre, color = fill, style = Fill)
+    drawPath(mitre, color = stroke, style = lineStyle)
+
+    // Top finial pearl
+    drawCircle(color = fill, radius = w * 0.052f, center = Offset(w * 0.50f, h * 0.17f))
+    drawCircle(color = stroke, radius = w * 0.052f, center = Offset(w * 0.50f, h * 0.17f), style = lineStyle)
+
+    // Diagonal mitre notch slash
+    drawLine(stroke, Offset(w * 0.59f, h * 0.34f), Offset(w * 0.47f, h * 0.47f), lineStyle.width, StrokeCap.Round)
+}
+
+private fun DrawScope.drawPhosphorKnight(
+    w: Float, h: Float, fill: Color, stroke: Color, lineStyle: Stroke
+) {
+    // Sleek Phosphor monoline left-facing horse head
+    val horse = Path().apply {
+        moveTo(w * 0.29f, h * 0.74f)
+        cubicTo(w * 0.32f, h * 0.62f, w * 0.42f, h * 0.55f, w * 0.45f, h * 0.46f)
+        lineTo(w * 0.30f, h * 0.53f)
+        cubicTo(w * 0.23f, h * 0.55f, w * 0.19f, h * 0.49f, w * 0.22f, h * 0.42f)
+        cubicTo(w * 0.26f, h * 0.33f, w * 0.34f, h * 0.25f, w * 0.42f, h * 0.22f)
+        lineTo(w * 0.44f, h * 0.15f)
+        lineTo(w * 0.52f, h * 0.22f)
+        cubicTo(w * 0.71f, h * 0.27f, w * 0.76f, h * 0.50f, w * 0.72f, h * 0.74f)
+        close()
+    }
+    drawPath(horse, color = fill, style = Fill)
+    drawPath(horse, color = stroke, style = lineStyle)
+
+    // Eye dot
+    drawCircle(color = stroke, radius = w * 0.032f, center = Offset(w * 0.37f, h * 0.35f))
+
+    // Rounded base pill
+    drawRoundRect(
+        color = fill,
+        topLeft = Offset(w * 0.24f, h * 0.74f),
+        size = Size(w * 0.52f, h * 0.11f),
+        cornerRadius = CornerRadius(w * 0.055f, w * 0.055f)
+    )
+    drawRoundRect(
+        color = stroke,
+        topLeft = Offset(w * 0.24f, h * 0.74f),
+        size = Size(w * 0.52f, h * 0.11f),
+        cornerRadius = CornerRadius(w * 0.055f, w * 0.055f),
+        style = lineStyle
+    )
+}
+
+private fun DrawScope.drawPhosphorPawn(
+    w: Float, h: Float, fill: Color, stroke: Color, lineStyle: Stroke
+) {
+    // Concave flared bell body
+    val body = Path().apply {
+        moveTo(w * 0.28f, h * 0.74f)
+        cubicTo(w * 0.36f, h * 0.65f, w * 0.41f, h * 0.56f, w * 0.42f, h * 0.46f)
+        lineTo(w * 0.58f, h * 0.46f)
+        cubicTo(w * 0.59f, h * 0.56f, w * 0.64f, h * 0.65f, w * 0.72f, h * 0.74f)
+        close()
+    }
+    drawPath(body, color = fill, style = Fill)
+    drawPath(body, color = stroke, style = lineStyle)
+
+    // Collar line
+    drawLine(stroke, Offset(w * 0.37f, h * 0.46f), Offset(w * 0.63f, h * 0.46f), lineStyle.width, StrokeCap.Round)
+
+    // Round head
+    drawCircle(color = fill, radius = w * 0.135f, center = Offset(w * 0.50f, h * 0.31f))
+    drawCircle(color = stroke, radius = w * 0.135f, center = Offset(w * 0.50f, h * 0.31f), style = lineStyle)
+
+    // Rounded base pill
+    drawRoundRect(
+        color = fill,
+        topLeft = Offset(w * 0.23f, h * 0.74f),
+        size = Size(w * 0.54f, h * 0.11f),
+        cornerRadius = CornerRadius(w * 0.055f, w * 0.055f)
+    )
+    drawRoundRect(
+        color = stroke,
+        topLeft = Offset(w * 0.23f, h * 0.74f),
+        size = Size(w * 0.54f, h * 0.11f),
+        cornerRadius = CornerRadius(w * 0.055f, w * 0.055f),
+        style = lineStyle
+    )
 }
