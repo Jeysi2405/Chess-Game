@@ -108,6 +108,12 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.12.0" to listOf(
+        "Replaced top-down 3D pieces with 6 front-facing 3D sculpted sets (Staunty, Maestro, Governor, Dubrovny, Fresca, Caliente) and 6 crisp 2D sets (Classic 2D, Merida, Cardinal, Kosal, Celtic, Pixel).",
+        "Expanded board themes to 12 curated designs (Wood, Emerald, Slate, Obsidian, Midnight, Walnut, Marble, Crimson, Sandstone, Forest, Ocean, Carbon).",
+        "Fixed the last-move indicator with clear tinted squares and crisp accent borders on every board theme.",
+        "Added a live pulsing TURN indicator and turn status in gameplay so it is always clear whose move it is."
+    ),
     "v1.11.0" to listOf(
         "Added real studio-rendered 3D chess piece sets fetched from Lichess (3D Ceramic, 3D Metallic, and 3D Wood).",
         "Upgraded gameplay move history into an interactive pill timeline with step arrows and move-by-move board review."
@@ -414,10 +420,10 @@ private fun SettingsFullScreen(
                     }
                 }
 
-                // Piece Style (3 3D Sets + Bauhaus in unified single outline)
+                // 3D Sculpted Front-Facing Piece Sets (unified single outline)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "CHESS PIECES",
+                        text = "3D CHESS PIECES",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         letterSpacing = 1.sp
@@ -431,7 +437,39 @@ private fun SettingsFullScreen(
                             .padding(6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        PieceStyle.entries.chunked(2).forEach { rowStyles ->
+                        PieceStyle.entries.filter { it.is3D }.chunked(3).forEach { rowStyles ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                rowStyles.forEach { style ->
+                                    PieceStyleSwatch(
+                                        style = style,
+                                        selected = uiState.pieceStyle == style,
+                                        onClick = { onSelectPieceStyle(style) },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2D Classic & Modern Piece Sets (unified single outline)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "2D CHESS PIECES",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        letterSpacing = 1.sp
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                            .padding(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        PieceStyle.entries.filter { !it.is3D }.chunked(3).forEach { rowStyles ->
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 rowStyles.forEach { style ->
                                     PieceStyleSwatch(
@@ -725,32 +763,33 @@ private fun PieceStyleSwatch(
         label = "pieceStyleLabel"
     )
 
-    Row(
+    Column(
         modifier = modifier
             .clip(shape)
             .background(bg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 6.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy((-4).dp)) {
             ChessPieceGraphic(
                 piece = Piece(PieceType.KING, PieceColor.WHITE),
                 style = style,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(30.dp)
             )
             ChessPieceGraphic(
                 piece = Piece(PieceType.KNIGHT, PieceColor.BLACK),
                 style = style,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(30.dp)
             )
         }
         Text(
             text = style.displayName,
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = labelColor,
+            letterSpacing = 0.sp,
             maxLines = 1
         )
     }

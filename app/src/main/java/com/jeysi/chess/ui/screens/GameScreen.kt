@@ -5,8 +5,12 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -155,18 +159,49 @@ fun GameScreen(
                     containerColor = MaterialTheme.colorScheme.background
                 ),
                 title = {
-                    Text(
-                        text = topTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = if (uiState.gameState.status is GameStatus.Check) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onBackground
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (!uiState.gameState.status.isGameOver) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (uiState.gameState.turn == PieceColor.WHITE) Color(0xFFFAFAFA)
+                                        else Color(0xFF18181B)
+                                    )
+                                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = topTitle,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (uiState.gameState.status is GameStatus.Check) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (!uiState.gameState.status.isGameOver) {
+                                Text(
+                                    text = if (uiState.isAiThinking) {
+                                        "AI is thinking…"
+                                    } else {
+                                        "${if (uiState.gameState.turn == PieceColor.WHITE) "White" else "Black"} to move"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    letterSpacing = 0.2.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
                 },
                 navigationIcon = {
                     AnimatedIconButton(
@@ -745,11 +780,35 @@ private fun PlayerStrip(
     isUnlimited: Boolean
 ) {
     val isLowTime = !isUnlimited && timeMs in 1..30_000L
+    val pulseTransition = rememberInfiniteTransition(label = "turnPulse")
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 850),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pulseAlpha"
+    )
+    val stripBg by animateColorAsState(
+        targetValue = if (isActiveTurn) MaterialTheme.colorScheme.surface else Color.Transparent,
+        animationSpec = tween(220),
+        label = "stripBg"
+    )
+    val stripBorder by animateColorAsState(
+        targetValue = if (isActiveTurn) MaterialTheme.colorScheme.outline else Color.Transparent,
+        animationSpec = tween(220),
+        label = "stripBorder"
+    )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(stripBg)
+            .border(1.dp, stripBorder, RoundedCornerShape(16.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
@@ -758,7 +817,7 @@ private fun PlayerStrip(
                 .clip(CircleShape)
                 .background(if (color == PieceColor.WHITE) Color(0xFFFAFAFA) else Color(0xFF18181B))
                 .border(
-                    1.dp,
+                    1.5.dp,
                     if (isActiveTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                     CircleShape
                 ),
@@ -787,6 +846,32 @@ private fun PlayerStrip(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (isActiveTurn) {
+                    Spacer(Modifier.width(8.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 7.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .alpha(pulseAlpha)
+                                .clip(CircleShape)
+                                .background(Color(0xFF22C55E))
+                        )
+                        Text(
+                            text = "TURN",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.6.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
                 if (advantage > 0) {
                     Spacer(Modifier.width(6.dp))
                     Text(

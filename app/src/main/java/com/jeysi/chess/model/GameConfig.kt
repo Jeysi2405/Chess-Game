@@ -59,15 +59,17 @@ enum class BoardTheme(
     val darkSquare: Color,
     val lastMoveLight: Color,
     val lastMoveDark: Color,
+    val lastMoveAccent: Color,
     val selectedSquare: Color,
     val hintHighlight: Color
 ) {
     CLASSIC_WOOD(
-        displayName = "Classic Wood",
+        displayName = "Wood",
         lightSquare = Color(0xFFF0D9B5),
         darkSquare = Color(0xFFB58863),
-        lastMoveLight = Color(0xFFEAD78A),
-        lastMoveDark = Color(0xFFC5A452),
+        lastMoveLight = Color(0xFFF5E68A),
+        lastMoveDark = Color(0xFFD5B54D),
+        lastMoveAccent = Color(0xFFEAB308),
         selectedSquare = Color(0xFF839669),
         hintHighlight = Color(0xFFC47F2A)
     ),
@@ -75,8 +77,9 @@ enum class BoardTheme(
         displayName = "Emerald",
         lightSquare = Color(0xFFEEEED2),
         darkSquare = Color(0xFF769656),
-        lastMoveLight = Color(0xFFE7EA8E),
-        lastMoveDark = Color(0xFFB2C448),
+        lastMoveLight = Color(0xFFF6F680),
+        lastMoveDark = Color(0xFFBACA34),
+        lastMoveAccent = Color(0xFFEAB308),
         selectedSquare = Color(0xFF5C7C42),
         hintHighlight = Color(0xFFC47F2A)
     ),
@@ -84,18 +87,20 @@ enum class BoardTheme(
         displayName = "Slate",
         lightSquare = Color(0xFFE1E5E8),
         darkSquare = Color(0xFF7D8E9B),
-        lastMoveLight = Color(0xFFC2D6E6),
-        lastMoveDark = Color(0xFF7096B5),
-        selectedSquare = Color(0xFF557693),
-        hintHighlight = Color(0xFFC47F2A)
+        lastMoveLight = Color(0xFFAAD4F5),
+        lastMoveDark = Color(0xFF5D92C4),
+        lastMoveAccent = Color(0xFF38BDF8),
+        selectedSquare = Color(0xFF4B6D8E),
+        hintHighlight = Color(0xFFF59E0B)
     ),
     OBSIDIAN_MONO(
         displayName = "Obsidian",
         lightSquare = Color(0xFF52525B),
         darkSquare = Color(0xFF1C1C20),
-        lastMoveLight = Color(0xFF71717A),
-        lastMoveDark = Color(0xFF3F3F46),
-        selectedSquare = Color(0xFF8A8A94),
+        lastMoveLight = Color(0xFF8E8255),
+        lastMoveDark = Color(0xFF5C522E),
+        lastMoveAccent = Color(0xFFFACC15),
+        selectedSquare = Color(0xFF71717A),
         hintHighlight = Color(0xFFE4E4E7)
     ),
     MIDNIGHT_INDIGO(
@@ -103,7 +108,8 @@ enum class BoardTheme(
         lightSquare = Color(0xFFCBD5E1),
         darkSquare = Color(0xFF334155),
         lastMoveLight = Color(0xFF93C5FD),
-        lastMoveDark = Color(0xFF3B6790),
+        lastMoveDark = Color(0xFF2E639B),
+        lastMoveAccent = Color(0xFF60A5FA),
         selectedSquare = Color(0xFF475569),
         hintHighlight = Color(0xFF60A5FA)
     ),
@@ -111,18 +117,94 @@ enum class BoardTheme(
         displayName = "Walnut",
         lightSquare = Color(0xFFC8B8A2),
         darkSquare = Color(0xFF4A3A2E),
-        lastMoveLight = Color(0xFFD6B87A),
-        lastMoveDark = Color(0xFF7A5C35),
+        lastMoveLight = Color(0xFFE2C374),
+        lastMoveDark = Color(0xFF8A6732),
+        lastMoveAccent = Color(0xFFF59E0B),
         selectedSquare = Color(0xFF6B5340),
         hintHighlight = Color(0xFFD99B38)
+    ),
+    MARBLE(
+        displayName = "Marble",
+        lightSquare = Color(0xFFF4F4F5),
+        darkSquare = Color(0xFFA1A1AA),
+        lastMoveLight = Color(0xFFFEF08A),
+        lastMoveDark = Color(0xFFD4B752),
+        lastMoveAccent = Color(0xFFEAB308),
+        selectedSquare = Color(0xFF71717A),
+        hintHighlight = Color(0xFFF59E0B)
+    ),
+    CRIMSON(
+        displayName = "Crimson",
+        lightSquare = Color(0xFFF5ECE6),
+        darkSquare = Color(0xFF8C3B3B),
+        lastMoveLight = Color(0xFFF8D68D),
+        lastMoveDark = Color(0xFFB5663C),
+        lastMoveAccent = Color(0xFFF59E0B),
+        selectedSquare = Color(0xFF6B2A2A),
+        hintHighlight = Color(0xFFFACC15)
+    ),
+    SANDSTONE(
+        displayName = "Sandstone",
+        lightSquare = Color(0xFFF5E6D3),
+        darkSquare = Color(0xFFC07A53),
+        lastMoveLight = Color(0xFFFDE08D),
+        lastMoveDark = Color(0xFFD99A4E),
+        lastMoveAccent = Color(0xFFF59E0B),
+        selectedSquare = Color(0xFF9C5E3C),
+        hintHighlight = Color(0xFFEAB308)
+    ),
+    FOREST(
+        displayName = "Forest",
+        lightSquare = Color(0xFFDCE5D5),
+        darkSquare = Color(0xFF3E5C45),
+        lastMoveLight = Color(0xFFE3EE8C),
+        lastMoveDark = Color(0xFF6C8F44),
+        lastMoveAccent = Color(0xFFA3E635),
+        selectedSquare = Color(0xFF2D4734),
+        hintHighlight = Color(0xFFFACC15)
+    ),
+    OCEAN(
+        displayName = "Ocean",
+        lightSquare = Color(0xFFDCEEEF),
+        darkSquare = Color(0xFF2E6F79),
+        lastMoveLight = Color(0xFFA5E3EC),
+        lastMoveDark = Color(0xFF2B8FA0),
+        lastMoveAccent = Color(0xFF38BDF8),
+        selectedSquare = Color(0xFF21525A),
+        hintHighlight = Color(0xFFF59E0B)
+    ),
+    CARBON(
+        displayName = "Carbon",
+        lightSquare = Color(0xFF3B3B42),
+        darkSquare = Color(0xFF141417),
+        lastMoveLight = Color(0xFF6B6342),
+        lastMoveDark = Color(0xFF443E24),
+        lastMoveAccent = Color(0xFFFACC15),
+        selectedSquare = Color(0xFF52525B),
+        hintHighlight = Color(0xFFFAFAFA)
     )
 }
 
-enum class PieceStyle(val displayName: String) {
-    CERAMIC_3D("3D Ceramic"),
-    METALLIC_3D("3D Metallic"),
-    CLASSIC_3D("3D Wood"),
-    BAUHAUS("Bauhaus")
+enum class PieceStyle(
+    val displayName: String,
+    val assetFolder: String,
+    val is3D: Boolean
+) {
+    // Front-facing 3D sculpted sets (not top-down)
+    STAUNTY("Staunty", "staunty", true),
+    MAESTRO("Maestro", "maestro", true),
+    GOVERNOR("Governor", "governor", true),
+    DUBROVNY("Dubrovny", "dubrovny", true),
+    FRESCA("Fresca", "fresca", true),
+    CALIENTE("Caliente", "caliente", true),
+
+    // Crisp 2D classic & modern sets
+    CBURNETT("Classic 2D", "cburnett", false),
+    MERIDA("Merida", "merida", false),
+    CARDINAL("Cardinal", "cardinal", false),
+    KOSAL("Kosal", "kosal", false),
+    CELTIC("Celtic", "celtic", false),
+    PIXEL("Pixel", "pixel", false)
 }
 
 data class NewGameConfig(

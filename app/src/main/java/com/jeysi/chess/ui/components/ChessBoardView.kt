@@ -37,7 +37,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -82,7 +81,7 @@ fun ChessBoardView(
     val activeLastMove = if (overrideBoard != null) overrideLastMove else gameState.lastMove
     val isReviewingHistory = overrideBoard != null
 
-    val bitmaps3D = remember3DPieceBitmaps(pieceStyle)
+    val pieceBitmaps = rememberPieceBitmaps(pieceStyle)
     val legalTargets = remember(legalMoves, isReviewingHistory) {
         if (isReviewingHistory) emptySet() else legalMoves.map { it.to }.toSet()
     }
@@ -244,16 +243,18 @@ fun ChessBoardView(
                     else -> null
                 }
 
-                // Pass 1: Draw all 64 squares, highlights, and legal move dots
+                // Pass 1: Board squares, crisp last-move indicators, check glow, legal move dots
                 for (row in 0..7) {
                     for (col in 0..7) {
                         val file = if (flipped) 7 - col else col
                         val rank = if (flipped) row else 7 - row
                         val sq = Square(rank, file)
                         val isLight = (rank + file) % 2 != 0
+                        val isLastMoveFrom = activeLastMove != null && sq == activeLastMove.from
+                        val isLastMoveTo = activeLastMove != null && sq == activeLastMove.to
 
                         var squareColor = if (isLight) boardTheme.lightSquare else boardTheme.darkSquare
-                        if (activeLastMove != null && (sq == activeLastMove.from || sq == activeLastMove.to)) {
+                        if (isLastMoveFrom || isLastMoveTo) {
                             squareColor = if (isLight) boardTheme.lastMoveLight else boardTheme.lastMoveDark
                         }
                         if (!isReviewingHistory && sq == selectedSquare) {
@@ -263,10 +264,10 @@ fun ChessBoardView(
                         val topLeft = Offset(col * sqSize, row * sqSize)
                         drawRect(color = squareColor, topLeft = topLeft, size = Size(sqSize, sqSize))
 
-                        if (pieceStyle != PieceStyle.BAUHAUS) {
+                        if (pieceStyle.is3D) {
                             drawRect(
                                 brush = Brush.verticalGradient(
-                                    colors = listOf(Color(0x0DFFFFFF), Color.Transparent, Color(0x16000000)),
+                                    colors = listOf(Color(0x0BFFFFFF), Color.Transparent, Color(0x14000000)),
                                     startY = topLeft.y,
                                     endY = topLeft.y + sqSize
                                 ),
@@ -275,9 +276,26 @@ fun ChessBoardView(
                             )
                         }
 
+                        // Crisp unmistakable last-move highlight overlay + subtle inset frame
+                        if (isLastMoveFrom || isLastMoveTo) {
+                            val strokeW = (sqSize * 0.055f).coerceAtLeast(1.8f)
+                            val inset = strokeW / 2f
+                            drawRect(
+                                color = boardTheme.lastMoveAccent.copy(alpha = if (isLastMoveTo) 0.24f else 0.14f),
+                                topLeft = topLeft,
+                                size = Size(sqSize, sqSize)
+                            )
+                            drawRect(
+                                color = boardTheme.lastMoveAccent.copy(alpha = if (isLastMoveTo) 0.78f else 0.45f),
+                                topLeft = Offset(topLeft.x + inset, topLeft.y + inset),
+                                size = Size(sqSize - strokeW, sqSize - strokeW),
+                                style = Stroke(width = strokeW)
+                            )
+                        }
+
                         if (!isReviewingHistory && hintMove != null && (sq == hintMove.from || sq == hintMove.to)) {
                             drawRect(
-                                color = boardTheme.hintHighlight.copy(alpha = 0.26f),
+                                color = boardTheme.hintHighlight.copy(alpha = 0.28f),
                                 topLeft = topLeft,
                                 size = Size(sqSize, sqSize)
                             )
@@ -304,14 +322,14 @@ fun ChessBoardView(
                                 val dotColor = adaptiveLegalDotColor(boardTheme, squareColor)
                                 if (piece != null) {
                                     drawCircle(
-                                        color = dotColor.copy(alpha = 0.58f * dotScale),
+                                        color = dotColor.copy(alpha = 0.60f * dotScale),
                                         radius = sqSize * 0.43f * (0.85f + 0.15f * dotScale),
                                         center = center,
                                         style = Stroke(width = sqSize * 0.08f)
                                     )
                                 } else {
                                     drawCircle(
-                                        color = dotColor.copy(alpha = 0.52f * dotScale),
+                                        color = dotColor.copy(alpha = 0.55f * dotScale),
                                         radius = sqSize * 0.155f * dotScale,
                                         center = center
                                     )
@@ -321,7 +339,7 @@ fun ChessBoardView(
                     }
                 }
 
-                // Pass 2: Draw stationary pieces in top-to-bottom 3D painter's order so taller 3D pieces overlap naturally
+                // Pass 2: Stationary pieces
                 for (row in 0..7) {
                     for (col in 0..7) {
                         val file = if (flipped) 7 - col else col
@@ -336,12 +354,13 @@ fun ChessBoardView(
                         drawBoardPiece(
                             piece = piece,
                             pieceStyle = pieceStyle,
-                            bitmaps3D = bitmaps3D,
+                            bitmaps = pieceBitmaps,
                             squareLeft = col * sqSize,
                             squareTop = row * sqSize,
                             sqSize = sqSize,
                             scale = scale,
-                            alpha = 1f
+                            alpha = 1f,
+                            drawShadow = pieceStyle.is3D
                         )
                     }
                 }
@@ -354,16 +373,17 @@ fun ChessBoardView(
                     drawBoardPiece(
                         piece = capInfo.second,
                         pieceStyle = pieceStyle,
-                        bitmaps3D = bitmaps3D,
+                        bitmaps = pieceBitmaps,
                         squareLeft = cc * sqSize,
                         squareTop = cr * sqSize,
                         sqSize = sqSize,
                         scale = 0.68f + 0.32f * shrinkT,
-                        alpha = shrinkT
+                        alpha = shrinkT,
+                        drawShadow = false
                     )
                 }
 
-                // Pass 3: Draw smoothly arcing & lifting piece(s) above the board
+                // Pass 3: Smoothly arcing piece(s)
                 if (activeAnim != null && animT < 1f) {
                     val arc = sin(animT * PI).toFloat()
                     val liftScale = 1f + 0.11f * arc
@@ -377,12 +397,13 @@ fun ChessBoardView(
                             drawBoardPiece(
                                 piece = rookPiece,
                                 pieceStyle = pieceStyle,
-                                bitmaps3D = bitmaps3D,
+                                bitmaps = pieceBitmaps,
                                 squareLeft = (rfc + (rtc - rfc) * animT) * sqSize,
                                 squareTop = (rfr + (rtr - rfr) * animT) * sqSize - arcLiftY * 0.45f,
                                 sqSize = sqSize,
                                 scale = 1f,
-                                alpha = 1f
+                                alpha = 1f,
+                                drawShadow = pieceStyle.is3D
                             )
                         }
                     }
@@ -397,22 +418,23 @@ fun ChessBoardView(
                         drawOval(
                             brush = Brush.radialGradient(
                                 colors = listOf(Color(0x46000000), Color.Transparent),
-                                center = Offset(x + sqSize * 0.54f, y + sqSize * 0.86f),
+                                center = Offset(x + sqSize * 0.54f, y + sqSize * 0.87f),
                                 radius = sqSize * (0.36f + 0.08f * arc)
                             ),
-                            topLeft = Offset(x + sqSize * 0.14f, y + sqSize * 0.74f),
+                            topLeft = Offset(x + sqSize * 0.14f, y + sqSize * 0.75f),
                             size = Size(sqSize * 0.78f, sqSize * 0.22f)
                         )
 
                         drawBoardPiece(
                             piece = movedPiece,
                             pieceStyle = pieceStyle,
-                            bitmaps3D = bitmaps3D,
+                            bitmaps = pieceBitmaps,
                             squareLeft = x,
                             squareTop = y - arcLiftY,
                             sqSize = sqSize,
                             scale = liftScale,
-                            alpha = 1f
+                            alpha = 1f,
+                            drawShadow = false
                         )
                     }
                 }
@@ -467,8 +489,8 @@ fun ChessBoardView(
 
             val activePiece = draggingPiece
             if (activePiece != null) {
-                val dragSize = squareDp * 1.28f
-                val halfPx = (squarePx * 1.28f) / 2f
+                val dragSize = squareDp * 1.24f
+                val halfPx = (squarePx * 1.24f) / 2f
                 ChessPieceGraphic(
                     piece = activePiece,
                     style = pieceStyle,
@@ -476,7 +498,7 @@ fun ChessBoardView(
                         .offset {
                             IntOffset(
                                 x = (dragPointer.x - halfPx).roundToInt(),
-                                y = (dragPointer.y - halfPx * 1.18f).roundToInt()
+                                y = (dragPointer.y - halfPx * 1.15f).roundToInt()
                             )
                         }
                         .size(dragSize)
@@ -489,41 +511,35 @@ fun ChessBoardView(
 private fun DrawScope.drawBoardPiece(
     piece: Piece,
     pieceStyle: PieceStyle,
-    bitmaps3D: Map<Piece, ImageBitmap>,
+    bitmaps: Map<Piece, ImageBitmap>,
     squareLeft: Float,
     squareTop: Float,
     sqSize: Float,
     scale: Float,
-    alpha: Float
+    alpha: Float,
+    drawShadow: Boolean
 ) {
-    val bmp = bitmaps3D[piece]
-    if (bmp != null) {
-        // Real 3D WebP: preserve natural upright aspect ratio and anchor base cleanly near bottom of square
-        val aspect = bmp.width.toFloat() / bmp.height.toFloat()
-        val drawH = sqSize * 1.08f * scale
-        val drawW = drawH * aspect
-        val dstLeft = squareLeft + (sqSize - drawW) / 2f
-        val dstTop = squareTop + sqSize * 0.96f - drawH
-        drawImage(
-            image = bmp,
-            dstOffset = IntOffset(dstLeft.roundToInt(), dstTop.roundToInt()),
-            dstSize = IntSize(drawW.roundToInt().coerceAtLeast(1), drawH.roundToInt().coerceAtLeast(1)),
-            alpha = alpha,
-            filterQuality = FilterQuality.High
+    val bmp = bitmaps[piece] ?: return
+    if (drawShadow) {
+        drawOval(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0x3D000000), Color.Transparent),
+                center = Offset(squareLeft + sqSize * 0.52f, squareTop + sqSize * 0.87f),
+                radius = sqSize * 0.36f
+            ),
+            topLeft = Offset(squareLeft + sqSize * 0.16f, squareTop + sqSize * 0.77f),
+            size = Size(sqSize * 0.72f, sqSize * 0.18f)
         )
-    } else {
-        val basePad = sqSize * 0.06f
-        val drawW = (sqSize - basePad * 2f) * scale
-        val adj = (sqSize - drawW) / 2f
-        translate(left = squareLeft + adj, top = squareTop + adj) {
-            val sx = drawW / size.width
-            val sy = drawW / size.height
-            drawContext.canvas.save()
-            drawContext.canvas.scale(sx, sy)
-            drawBauhausPiece(piece)
-            drawContext.canvas.restore()
-        }
     }
+    val drawSize = sqSize * 0.90f * scale
+    val adj = (sqSize - drawSize) / 2f
+    drawImage(
+        image = bmp,
+        dstOffset = IntOffset((squareLeft + adj).roundToInt(), (squareTop + adj).roundToInt()),
+        dstSize = IntSize(drawSize.roundToInt().coerceAtLeast(1), drawSize.roundToInt().coerceAtLeast(1)),
+        alpha = alpha,
+        filterQuality = FilterQuality.High
+    )
 }
 
 private fun adaptiveLegalDotColor(theme: BoardTheme, squareColor: Color): Color {

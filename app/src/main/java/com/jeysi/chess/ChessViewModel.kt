@@ -50,7 +50,7 @@ data class ChessUiState(
     val backStack: List<AppScreen> = listOf(AppScreen.HOME),
     val config: NewGameConfig = NewGameConfig(),
     val boardTheme: BoardTheme = BoardTheme.EMERALD,
-    val pieceStyle: PieceStyle = PieceStyle.CERAMIC_3D,
+    val pieceStyle: PieceStyle = PieceStyle.STAUNTY,
     val showCoordinates: Boolean = true,
     val showLegalHints: Boolean = true,
     val gameState: GameState = ChessEngine.initialState(),
@@ -105,8 +105,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 BoardTheme.valueOf(prefs.getString("board_theme", BoardTheme.EMERALD.name)!!)
             }.getOrDefault(BoardTheme.EMERALD),
             pieceStyle = runCatching {
-                PieceStyle.valueOf(prefs.getString("piece_style", PieceStyle.CERAMIC_3D.name)!!)
-            }.getOrDefault(PieceStyle.CERAMIC_3D),
+                PieceStyle.valueOf(prefs.getString("piece_style", PieceStyle.STAUNTY.name)!!)
+            }.getOrDefault(PieceStyle.STAUNTY),
             showCoordinates = prefs.getBoolean("show_coords", true),
             showLegalHints = prefs.getBoolean("show_legal_hints", true),
             localPlayerName = prefs.getString("player_name", multiplayer.defaultPlayerName)
