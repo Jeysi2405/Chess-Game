@@ -86,6 +86,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.3.1" to listOf(
+        "Cleaned up update notes to show only the new changes without markdown symbols."
+    ),
     "v1.3.0" to listOf(
         "Added Android notifications whenever a new update is ready.",
         "Added a Changelog viewer inside Settings.",
@@ -445,6 +448,7 @@ private fun UpdateDialogHost(
 
         is UpdateState.UpdateAvailable -> {
             val rel = updateState.release
+            val cleanLines = remember(rel.releaseNotes) { formatUpdateNotes(rel.releaseNotes) }
             AlertDialog(
                 onDismissRequest = onDismiss,
                 containerColor = MaterialTheme.colorScheme.surface,
@@ -452,9 +456,15 @@ private fun UpdateDialogHost(
                 text = {
                     Column(
                         modifier = Modifier.verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(rel.releaseNotes)
+                        cleanLines.forEach { line ->
+                            Text(
+                                text = "• $line",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 },
                 confirmButton = {
@@ -529,4 +539,22 @@ private fun UpdateDialogHost(
             )
         }
     }
+}
+
+private fun formatUpdateNotes(raw: String): List<String> {
+    val lines = raw.lineSequence()
+        .map { it.trim() }
+        .filter { it.isNotBlank() }
+        .map { it.trimStart('#').trim() }
+        .filterNot { it.startsWith("what's new", ignoreCase = true) }
+        .map { line ->
+            line.removePrefix("- ")
+                .removePrefix("* ")
+                .removePrefix("• ")
+                .replace("**", "")
+                .trim()
+        }
+        .filter { it.isNotBlank() }
+        .toList()
+    return lines.ifEmpty { listOf("New improvements and fixes.") }
 }
