@@ -82,6 +82,7 @@ fun HomeScreen(
     onDismissSavedGame: () -> Unit,
     onOpenPuzzles: () -> Unit,
     onOpenMultiplayerLobby: (MultiplayerTransportType) -> Unit,
+    onOpenMatchHistory: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenUpdate: () -> Unit
 ) {
@@ -160,6 +161,16 @@ fun HomeScreen(
                         )
                     }
                 }
+
+                AnimatedIconButton(
+                    resId = R.drawable.ic_ph_clock_counter_clockwise_regular,
+                    contentDescription = "Match History",
+                    onClick = onOpenMatchHistory,
+                    tint = c.iconDefault,
+                    iconSize = 21.dp,
+                    touchSize = 42.dp,
+                    clickRotationDelta = -30f
+                )
 
                 AnimatedIconButton(
                     resId = R.drawable.ic_ph_gear_six_regular,

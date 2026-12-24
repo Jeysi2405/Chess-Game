@@ -151,6 +151,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.30.0" to listOf(
+        "+ Added Match History icon right beside the Settings icon on the home screen.",
+        "- Removed the left and right step arrows from the gameplay move history bar."
+    ),
     "v1.29.0" to listOf(
         "~ Added distinct accent colors for Hint (amber), Draw (blue), and Resign (red) buttons in the gameplay toolbar.",
         "- Removed the move rating pill from the top bar (ratings remain on the board and move history)."
@@ -375,6 +379,7 @@ private fun ChessAppRoot(
                     onDismissSavedGame = vm::dismissSavedGame,
                     onOpenPuzzles = vm::openPuzzles,
                     onOpenMultiplayerLobby = vm::openMultiplayerLobby,
+                    onOpenMatchHistory = vm::openMatchHistory,
                     onOpenSettings = { showSettingsScreen = true },
                     onOpenUpdate = { updateDialogDismissed = false }
                 )

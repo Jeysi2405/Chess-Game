@@ -358,18 +358,6 @@ fun GameScreen(
                     onSelectPly = { idx ->
                         reviewPlyIndex = if (idx == uiState.gameState.history.lastIndex) null else idx
                     },
-                    onStepPrev = {
-                        val hist = uiState.gameState.history
-                        if (hist.isNotEmpty()) {
-                            val cur = reviewPlyIndex ?: hist.lastIndex
-                            reviewPlyIndex = (cur - 1).coerceAtLeast(0)
-                        }
-                    },
-                    onStepNext = {
-                        val hist = uiState.gameState.history
-                        val cur = reviewPlyIndex ?: return@MoveHistoryBar
-                        reviewPlyIndex = if (cur + 1 >= hist.lastIndex) null else cur + 1
-                    },
                     onJumpLive = { reviewPlyIndex = null }
                 )
             }
@@ -1267,8 +1255,6 @@ private fun MoveHistoryBar(
     turnColor: PieceColor,
     listState: androidx.compose.foundation.lazy.LazyListState,
     onSelectPly: (Int) -> Unit,
-    onStepPrev: () -> Unit,
-    onStepNext: () -> Unit,
     onJumpLive: () -> Unit
 ) {
     val c = ChessTheme.colors
@@ -1314,30 +1300,11 @@ private fun MoveHistoryBar(
                 return@Column
             }
 
-            val canStepPrev = activePlyIndex > 0
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .alpha(if (canStepPrev) 1f else 0.28f)
-                    .clip(CircleShape)
-                    .clickable(enabled = canStepPrev, onClick = onStepPrev),
-                contentAlignment = Alignment.Center
-            ) {
-                PhosphorIcon(
-                    resId = R.drawable.ic_ph_caret_right_regular,
-                    contentDescription = "Previous move",
-                    tint = c.textPrimary,
-                    modifier = Modifier
-                        .size(15.dp)
-                        .graphicsLayer { rotationZ = 180f }
-                )
-            }
-
             LazyRow(
                 state = listState,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -1418,23 +1385,6 @@ private fun MoveHistoryBar(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = c.accentFg
-                    )
-                }
-            } else {
-                val canStepNext = activePlyIndex < history.lastIndex
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .alpha(if (canStepNext) 1f else 0.28f)
-                        .clip(CircleShape)
-                        .clickable(enabled = canStepNext, onClick = onStepNext),
-                    contentAlignment = Alignment.Center
-                ) {
-                    PhosphorIcon(
-                        resId = R.drawable.ic_ph_caret_right_regular,
-                        contentDescription = "Next move",
-                        tint = c.textPrimary,
-                        modifier = Modifier.size(15.dp)
                     )
                 }
             }
