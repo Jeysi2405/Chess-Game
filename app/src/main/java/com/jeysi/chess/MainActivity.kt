@@ -151,6 +151,13 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.27.0" to listOf(
+        "~ Enabled R8 optimization and resource shrinking for a smaller, faster app.",
+        "~ Cached the chessboard background layer and added a memory-bounded piece bitmap cache for smoother animations and lower RAM usage.",
+        "~ Added a Zobrist transposition table and killer-move ordering to make the Computer think faster.",
+        "~ Isolated chess clock ticks so ticking timers no longer redraw the board or move list.",
+        "~ Marked core game and UI state models as immutable to reduce unnecessary UI redraws."
+    ),
     "v1.26.0" to listOf(
         "+ Added live rating for every move (Brilliant, Great, Best, Good, Inaccuracy, Mistake, Blunder) in gameplay and move history.",
         "+ Added Match History to save finished games with results, openings, and expandable move lists.",
@@ -407,6 +414,7 @@ private fun ChessAppRoot(
 
                 AppScreen.GAME -> GameScreen(
                     uiState = uiState,
+                    clockStateFlow = vm.clockState,
                     onSquareTap = vm::onSquareTap,
                     onDragMove = vm::onDragMove,
                     onSelectPocketPiece = vm::onSelectPocketPiece,

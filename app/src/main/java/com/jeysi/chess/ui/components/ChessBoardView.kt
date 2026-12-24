@@ -29,17 +29,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -182,9 +186,68 @@ fun ChessBoardView(
     BoxWithConstraints(
         modifier = modifier.aspectRatio(1f)
     ) {
-        val boardPx = with(LocalDensity.current) { maxWidth.toPx() }
+        val density = LocalDensity.current
+        val layoutDirection = LocalLayoutDirection.current
+        val boardPx = with(density) { maxWidth.toPx() }
+        val boardIntPx = boardPx.roundToInt().coerceAtLeast(64)
         val squarePx = boardPx / 8f
         val squareDp = maxWidth / 8f
+        val isKoth = gameState.variant == ChessVariant.KING_OF_THE_HILL
+
+        // Pre-render the static 8x8 board squares (+ 3D square bevel & KOTH zone) once per theme/orientation
+        val staticBoardBitmap = remember(boardIntPx, boardTheme, flipped, pieceStyle.is3D, isKoth) {
+            val bmp = ImageBitmap(boardIntPx, boardIntPx, ImageBitmapConfig.Argb8888)
+            val canvas = ComposeCanvas(bmp)
+            val drawScope = CanvasDrawScope()
+            drawScope.draw(
+                density = density,
+                layoutDirection = layoutDirection,
+                canvas = canvas,
+                size = Size(boardIntPx.toFloat(), boardIntPx.toFloat())
+            ) {
+                val sq = size.width / 8f
+                val bevelColors = listOf(Color(0x0BFFFFFF), Color.Transparent, Color(0x14000000))
+                for (row in 0..7) {
+                    for (col in 0..7) {
+                        val file = if (flipped) 7 - col else col
+                        val rank = if (flipped) row else 7 - row
+                        val isLight = (rank + file) % 2 != 0
+                        val topLeft = Offset(col * sq, row * sq)
+                        drawRect(
+                            color = if (isLight) boardTheme.lightSquare else boardTheme.darkSquare,
+                            topLeft = topLeft,
+                            size = Size(sq, sq)
+                        )
+                        if (isKoth && rank in 3..4 && file in 3..4) {
+                            val hillStroke = (sq * 0.04f).coerceAtLeast(1.4f)
+                            drawRect(
+                                color = Color(0xFFF59E0B).copy(alpha = 0.14f),
+                                topLeft = topLeft,
+                                size = Size(sq, sq)
+                            )
+                            drawRect(
+                                color = Color(0xFFF59E0B).copy(alpha = 0.35f),
+                                topLeft = Offset(topLeft.x + hillStroke / 2f, topLeft.y + hillStroke / 2f),
+                                size = Size(sq - hillStroke, sq - hillStroke),
+                                style = Stroke(width = hillStroke)
+                            )
+                        }
+                        if (pieceStyle.is3D) {
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colors = bevelColors,
+                                    startY = topLeft.y,
+                                    endY = topLeft.y + sq
+                                ),
+                                topLeft = topLeft,
+                                size = Size(sq, sq)
+                            )
+                        }
+                    }
+                }
+            }
+            bmp
+        }
 
         fun offsetToSquare(pos: Offset): Square? {
             val col = (pos.x / squarePx).toInt()
@@ -261,7 +324,14 @@ fun ChessBoardView(
                     else -> null
                 }
 
-                // Pass 1: Board squares, crisp last-move indicators, check glow, legal move dots
+                // Pass 1: Blit cached static 8x8 board in one GPU call, then draw dynamic overlays only
+                drawImage(
+                    image = staticBoardBitmap,
+                    dstOffset = IntOffset.Zero,
+                    dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+                    filterQuality = FilterQuality.Low
+                )
+
                 for (row in 0..7) {
                     for (col in 0..7) {
                         val file = if (flipped) 7 - col else col
@@ -271,47 +341,23 @@ fun ChessBoardView(
                         val isLight = (rank + file) % 2 != 0
                         val isLastMoveFrom = !isFogged && showLastMove && activeLastMove != null && sq == activeLastMove.from
                         val isLastMoveTo = !isFogged && showLastMove && activeLastMove != null && sq == activeLastMove.to
+                        val isSelected = !isReviewingHistory && (sq == selectedSquare || sq == premoveSelectedSquare)
+                        val isPremoveSq = !isReviewingHistory && queuedPremove != null && (sq == queuedPremove.first || sq == queuedPremove.second)
 
                         var squareColor = if (isLight) boardTheme.lightSquare else boardTheme.darkSquare
-                        if (isLastMoveFrom || isLastMoveTo) {
-                            squareColor = if (isLight) boardTheme.lastMoveLight else boardTheme.lastMoveDark
-                        }
-                        if (!isReviewingHistory && (sq == selectedSquare || sq == premoveSelectedSquare)) {
-                            squareColor = boardTheme.selectedSquare
-                        }
-                        if (!isReviewingHistory && queuedPremove != null && (sq == queuedPremove.first || sq == queuedPremove.second)) {
-                            squareColor = Color(0xFF991B1B)
-                        }
-
                         val topLeft = Offset(col * sqSize, row * sqSize)
-                        drawRect(color = squareColor, topLeft = topLeft, size = Size(sqSize, sqSize))
 
-                        // Subtle King of the Hill center zone highlight (d4, e4, d5, e5)
-                        if (gameState.variant == ChessVariant.KING_OF_THE_HILL && rank in 3..4 && file in 3..4) {
-                            val hillStroke = (sqSize * 0.04f).coerceAtLeast(1.4f)
-                            drawRect(
-                                color = Color(0xFFF59E0B).copy(alpha = 0.14f),
-                                topLeft = topLeft,
-                                size = Size(sqSize, sqSize)
-                            )
-                            drawRect(
-                                color = Color(0xFFF59E0B).copy(alpha = 0.35f),
-                                topLeft = Offset(topLeft.x + hillStroke / 2f, topLeft.y + hillStroke / 2f),
-                                size = Size(sqSize - hillStroke, sqSize - hillStroke),
-                                style = Stroke(width = hillStroke)
-                            )
-                        }
-
-                        if (pieceStyle.is3D) {
-                            drawRect(
-                                brush = Brush.verticalGradient(
-                                    colors = listOf(Color(0x0BFFFFFF), Color.Transparent, Color(0x14000000)),
-                                    startY = topLeft.y,
-                                    endY = topLeft.y + sqSize
-                                ),
-                                topLeft = topLeft,
-                                size = Size(sqSize, sqSize)
-                            )
+                        if (isLastMoveFrom || isLastMoveTo || isSelected || isPremoveSq) {
+                            if (isLastMoveFrom || isLastMoveTo) {
+                                squareColor = if (isLight) boardTheme.lastMoveLight else boardTheme.lastMoveDark
+                            }
+                            if (isSelected) {
+                                squareColor = boardTheme.selectedSquare
+                            }
+                            if (isPremoveSq) {
+                                squareColor = Color(0xFF991B1B)
+                            }
+                            drawRect(color = squareColor, topLeft = topLeft, size = Size(sqSize, sqSize))
                         }
 
                         // Crisp unmistakable last-move highlight overlay + subtle inset frame

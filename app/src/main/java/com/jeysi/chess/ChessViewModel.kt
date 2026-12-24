@@ -3,6 +3,7 @@ package com.jeysi.chess
 import android.app.Application
 import android.content.Context
 import android.os.SystemClock
+import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.jeysi.chess.audio.ChessFeedbackManager
@@ -61,6 +62,13 @@ enum class AppScreen {
     GAME
 }
 
+@Immutable
+data class ClockState(
+    val whiteTimeMs: Long = TimeControl.default.initialMillis,
+    val blackTimeMs: Long = TimeControl.default.initialMillis
+)
+
+@Immutable
 data class SavedGameSummary(
     val variant: ChessVariant,
     val mode: GameMode,
@@ -68,6 +76,7 @@ data class SavedGameSummary(
     val moveCount: Int
 )
 
+@Immutable
 data class ChessUiState(
     val screen: AppScreen = AppScreen.HOME,
     val backStack: List<AppScreen> = listOf(AppScreen.HOME),
@@ -222,6 +231,19 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         )
     )
     val uiState: StateFlow<ChessUiState> = _uiState.asStateFlow()
+
+    // Isolated 100ms clock StateFlow so ticking clocks never recompose the chessboard or move history
+    private val _clockState = MutableStateFlow(
+        ClockState(
+            whiteTimeMs = _uiState.value.whiteTimeMs,
+            blackTimeMs = _uiState.value.blackTimeMs
+        )
+    )
+    val clockState: StateFlow<ClockState> = _clockState.asStateFlow()
+
+    private fun setClocks(whiteMs: Long, blackMs: Long) {
+        _clockState.value = ClockState(whiteTimeMs = whiteMs, blackTimeMs = blackMs)
+    }
 
     private var lastLocalMode: GameMode = GameMode.VS_AI
     private var statsRecordedForCurrentGame = false
@@ -580,6 +602,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                     blackPlayerName = blackName
                 )
             }
+            setClocks(whiteMs, blackMs)
             startClockLoopIfNeeded()
             refreshLiveEval(restored)
             maybeTriggerAiMove()
@@ -602,8 +625,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 put("playerColor", st.config.playerColor.name)
                 put("timeControlId", st.config.timeControl.id)
                 put("fen", ChessEngine.toFen(state))
-                put("whiteMs", st.whiteTimeMs)
-                put("blackMs", st.blackTimeMs)
+                put("whiteMs", _clockState.value.whiteTimeMs)
+                put("blackMs", _clockState.value.blackTimeMs)
                 put("whiteChecks", state.whiteChecksGiven)
                 put("blackChecks", state.blackChecksGiven)
                 put("moveCount", (state.history.size + 1) / 2)
@@ -894,6 +917,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 activeMultiplayerTransport = null
             )
         }
+        setClocks(cfg.timeControl.initialMillis, cfg.timeControl.initialMillis)
         startClockLoopIfNeeded()
         refreshLiveEval(evaluated)
         maybeTriggerAiMove()
@@ -1139,6 +1163,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 incomingRematchRequest = false
             )
         }
+        setClocks(cfg.timeControl.initialMillis, cfg.timeControl.initialMillis)
         startClockLoopIfNeeded()
         refreshLiveEval(initial)
         maybeTriggerAiMove()
@@ -1188,6 +1213,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 incomingRematchRequest = false
             )
         }
+        setClocks(tc.initialMillis, tc.initialMillis)
         startClockLoopIfNeeded()
         refreshLiveEval(_uiState.value.gameState)
         showBanner("Connected to ${conn.peerName} (${conn.transport.label})")
@@ -1347,12 +1373,14 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         val nextState = ChessEngine.tryMakeDrop(st.gameState, pieceType, to) ?: return
 
         val tc = st.config.timeControl
-        var newWhiteMs = st.whiteTimeMs
-        var newBlackMs = st.blackTimeMs
+        val currentClocks = _clockState.value
+        var newWhiteMs = currentClocks.whiteTimeMs
+        var newBlackMs = currentClocks.blackTimeMs
         if (!tc.isUnlimited && st.gameState.history.isNotEmpty()) {
             if (moverColor == PieceColor.WHITE) newWhiteMs += tc.incrementMillis
             else newBlackMs += tc.incrementMillis
         }
+        setClocks(newWhiteMs, newBlackMs)
 
         hintJob?.cancel()
         val shouldAutoFlip = st.config.mode == GameMode.PASS_AND_PLAY &&
@@ -1406,8 +1434,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         val nextState = ChessEngine.tryMakeMove(st.gameState, from, to, promotion) ?: return
 
         val tc = st.config.timeControl
-        var newWhiteMs = syncedWhiteMs ?: st.whiteTimeMs
-        var newBlackMs = syncedBlackMs ?: st.blackTimeMs
+        val currentClocks = _clockState.value
+        var newWhiteMs = syncedWhiteMs ?: currentClocks.whiteTimeMs
+        var newBlackMs = syncedBlackMs ?: currentClocks.blackTimeMs
 
         if (!isRemote && !tc.isUnlimited && st.gameState.history.isNotEmpty()) {
             if (moverColor == PieceColor.WHITE) {
@@ -1416,6 +1445,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 newBlackMs += tc.incrementMillis
             }
         }
+        setClocks(newWhiteMs, newBlackMs)
 
         hintJob?.cancel()
         val shouldAutoFlip = st.config.mode == GameMode.PASS_AND_PLAY &&
@@ -1708,6 +1738,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 incomingRematchRequest = false
             )
         }
+        setClocks(tc.initialMillis, tc.initialMillis)
         startClockLoopIfNeeded()
         showBanner("Rematch started — colors swapped!")
     }
@@ -1725,8 +1756,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
         clockJob = viewModelScope.launch {
             var lastTick = SystemClock.elapsedRealtime()
-            var whiteLowAlerted = _uiState.value.whiteTimeMs <= 30_000L
-            var blackLowAlerted = _uiState.value.blackTimeMs <= 30_000L
+            var whiteLowAlerted = _clockState.value.whiteTimeMs <= 30_000L
+            var blackLowAlerted = _clockState.value.blackTimeMs <= 30_000L
             while (isActive) {
                 delay(100L)
                 val now = SystemClock.elapsedRealtime()
@@ -1740,8 +1771,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 // Start clock ticking once the first move has been played
                 if (st.gameState.history.isEmpty()) continue
 
+                val clocks = _clockState.value
                 if (st.gameState.turn == PieceColor.WHITE) {
-                    val remaining = (st.whiteTimeMs - delta).coerceAtLeast(0L)
+                    val remaining = (clocks.whiteTimeMs - delta).coerceAtLeast(0L)
                     if (!whiteLowAlerted && remaining in 1L..30_000L) {
                         whiteLowAlerted = true
                         if (st.lowTimeAlert) {
@@ -1752,10 +1784,10 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                         handleTimeout(PieceColor.WHITE)
                         break
                     } else {
-                        _uiState.update { it.copy(whiteTimeMs = remaining) }
+                        _clockState.value = clocks.copy(whiteTimeMs = remaining)
                     }
                 } else {
-                    val remaining = (st.blackTimeMs - delta).coerceAtLeast(0L)
+                    val remaining = (clocks.blackTimeMs - delta).coerceAtLeast(0L)
                     if (!blackLowAlerted && remaining in 1L..30_000L) {
                         blackLowAlerted = true
                         if (st.lowTimeAlert) {
@@ -1766,7 +1798,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                         handleTimeout(PieceColor.BLACK)
                         break
                     } else {
-                        _uiState.update { it.copy(blackTimeMs = remaining) }
+                        _clockState.value = clocks.copy(blackTimeMs = remaining)
                     }
                 }
             }
@@ -1781,10 +1813,14 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         if (!fromRemote && st.isMultiplayer) {
             multiplayer.send(WireMessage.TimeoutMsg(timedOutColor))
         }
+        val cur = _clockState.value
+        val nextW = if (timedOutColor == PieceColor.WHITE) 0L else cur.whiteTimeMs
+        val nextB = if (timedOutColor == PieceColor.BLACK) 0L else cur.blackTimeMs
+        setClocks(nextW, nextB)
         _uiState.update {
             it.copy(
-                whiteTimeMs = if (timedOutColor == PieceColor.WHITE) 0L else it.whiteTimeMs,
-                blackTimeMs = if (timedOutColor == PieceColor.BLACK) 0L else it.blackTimeMs,
+                whiteTimeMs = nextW,
+                blackTimeMs = nextB,
                 gameState = ChessEngine.timeout(it.gameState, timedOutColor)
             )
         }

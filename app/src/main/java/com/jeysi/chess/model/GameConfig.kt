@@ -1,5 +1,6 @@
 package com.jeysi.chess.model
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.Color
 import com.jeysi.chess.engine.AiDifficulty
 import com.jeysi.chess.engine.ChessVariant
@@ -44,6 +45,7 @@ enum class TimeControlCategory(val label: String) {
     UNLIMITED("Unlimited")
 }
 
+@Immutable
 data class TimeControl(
     val id: String,
     val label: String,
@@ -428,6 +430,7 @@ enum class PieceStyle(
     HORSEY("Horsey", "horsey", false)
 }
 
+@Immutable
 data class NewGameConfig(
     val mode: GameMode = GameMode.VS_AI,
     val variant: ChessVariant = ChessVariant.STANDARD,

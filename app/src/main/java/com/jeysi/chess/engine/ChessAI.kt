@@ -20,6 +20,79 @@ enum class AiDifficulty(
 object ChessAI {
 
     private const val MATE_SCORE = 100_000
+    private const val TT_SIZE = 1 shl 16 // 65,536 entries
+    private const val TT_MASK = TT_SIZE - 1
+    private const val TT_EXACT = 0
+    private const val TT_LOWER = 1
+    private const val TT_UPPER = 2
+    private const val MAX_KILLER_PLY = 32
+
+    // Deterministic Zobrist keys for fast O(64) position hashing
+    private val zPiece: Array<LongArray>
+    private val zSideToMove: Long
+    private val zCastle: LongArray
+    private val zEpFile: LongArray
+    private val zVariant: LongArray
+    private val zChecks: Array<LongArray>
+
+    init {
+        val rng = Random(0x5EED_C4E5_5A1L)
+        zPiece = Array(12) { LongArray(64) { rng.nextLong() } }
+        zSideToMove = rng.nextLong()
+        zCastle = LongArray(4) { rng.nextLong() }
+        zEpFile = LongArray(8) { rng.nextLong() }
+        zVariant = LongArray(ChessVariant.entries.size) { rng.nextLong() }
+        zChecks = Array(2) { LongArray(4) { rng.nextLong() } }
+    }
+
+    private class SearchContext {
+        val ttKey = LongArray(TT_SIZE)
+        val ttDepth = ByteArray(TT_SIZE) { -1 }
+        val ttFlag = ByteArray(TT_SIZE)
+        val ttScore = IntArray(TT_SIZE)
+        val ttMove = arrayOfNulls<Move>(TT_SIZE)
+        val killer1 = arrayOfNulls<Move>(MAX_KILLER_PLY)
+        val killer2 = arrayOfNulls<Move>(MAX_KILLER_PLY)
+
+        fun recordKiller(ply: Int, move: Move) {
+            if (ply !in 0 until MAX_KILLER_PLY) return
+            if (killer1[ply] != move) {
+                killer2[ply] = killer1[ply]
+                killer1[ply] = move
+            }
+        }
+    }
+
+    private fun zobristHash(state: GameState): Long {
+        var h = zVariant[state.variant.ordinal]
+        val board = state.board
+        for (i in 0 until 64) {
+            val p = board[i] ?: continue
+            val colorOffset = if (p.color == PieceColor.WHITE) 0 else 6
+            h = h xor zPiece[colorOffset + p.type.ordinal][i]
+        }
+        if (state.turn == PieceColor.BLACK) h = h xor zSideToMove
+        val cr = state.castleRights
+        if (cr.whiteKingside) h = h xor zCastle[0]
+        if (cr.whiteQueenside) h = h xor zCastle[1]
+        if (cr.blackKingside) h = h xor zCastle[2]
+        if (cr.blackQueenside) h = h xor zCastle[3]
+        state.enPassantTarget?.let { h = h xor zEpFile[it.file] }
+        if (state.variant == ChessVariant.THREE_CHECK) {
+            h = h xor zChecks[0][state.whiteChecksGiven.coerceIn(0, 3)]
+            h = h xor zChecks[1][state.blackChecksGiven.coerceIn(0, 3)]
+        }
+        if (state.variant == ChessVariant.CRAZYHOUSE) {
+            // Mix pocket piece counts cleanly into hash
+            for ((t, cnt) in state.whitePocket) {
+                h = h xor ((t.ordinal.toLong() + 1L) * 0x9E3779B97F4A7C15UL.toLong() * (cnt + 1L))
+            }
+            for ((t, cnt) in state.blackPocket) {
+                h = h xor ((t.ordinal.toLong() + 7L) * 0xBF58476D1CE4E5B9UL.toLong() * (cnt + 1L))
+            }
+        }
+        return h
+    }
 
     private val PIECE_VALUES = mapOf(
         PieceType.PAWN to 100,
@@ -126,7 +199,8 @@ object ChessAI {
             ChessVariant.CHESS960, ChessVariant.KING_OF_THE_HILL, ChessVariant.THREE_CHECK, ChessVariant.STANDARD -> difficulty.quiescenceDepth
         }
 
-        val ordered = orderMoves(state, legal)
+        val ctx = SearchContext()
+        val ordered = orderMoves(state, legal, ttMove = null, killer1 = null, killer2 = null)
         val isWhite = state.turn == PieceColor.WHITE
         val scoredMoves = mutableListOf<Pair<Move, Int>>()
 
@@ -148,7 +222,8 @@ object ChessAI {
                     alpha = searchAlpha,
                     beta = beta,
                     maximizingWhite = false,
-                    ply = 1
+                    ply = 1,
+                    ctx = ctx
                 )
             } else {
                 -minimax(
@@ -158,7 +233,8 @@ object ChessAI {
                     alpha = -beta,
                     beta = -searchAlpha,
                     maximizingWhite = true,
-                    ply = 1
+                    ply = 1,
+                    ctx = ctx
                 )
             }
             val isMateScore = kotlin.math.abs(score) >= MATE_SCORE - 1000
@@ -183,7 +259,8 @@ object ChessAI {
         alpha: Int,
         beta: Int,
         maximizingWhite: Boolean,
-        ply: Int
+        ply: Int,
+        ctx: SearchContext
     ): Int {
         when (val st = state.status) {
             is GameStatus.Checkmate -> {
@@ -209,11 +286,35 @@ object ChessAI {
             }
         }
 
-        val moves = orderMoves(state, ChessEngine.legalMoves(state))
-        if (moves.isEmpty()) return evaluate(state)
-
+        val alphaOrig = alpha
+        val betaOrig = beta
         var a = alpha
         var b = beta
+
+        // Transposition Table probe
+        val hash = zobristHash(state)
+        val slot = (hash.toInt() and TT_MASK)
+        var ttBestMove: Move? = null
+        if (ctx.ttDepth[slot].toInt() >= 0 && ctx.ttKey[slot] == hash) {
+            ttBestMove = ctx.ttMove[slot]
+            if (ctx.ttDepth[slot].toInt() >= depth) {
+                val ttVal = ctx.ttScore[slot]
+                when (ctx.ttFlag[slot].toInt()) {
+                    TT_EXACT -> return ttVal
+                    TT_LOWER -> if (ttVal > a) a = ttVal
+                    TT_UPPER -> if (ttVal < b) b = ttVal
+                }
+                if (a >= b) return ttVal
+            }
+        }
+
+        val k1 = if (ply in 0 until MAX_KILLER_PLY) ctx.killer1[ply] else null
+        val k2 = if (ply in 0 until MAX_KILLER_PLY) ctx.killer2[ply] else null
+        val moves = orderMoves(state, ChessEngine.legalMoves(state), ttBestMove, k1, k2)
+        if (moves.isEmpty()) return evaluate(state)
+
+        var bestMove: Move? = null
+        val result: Int
 
         if (maximizingWhite) {
             var maxEval = Int.MIN_VALUE + 1
@@ -225,13 +326,22 @@ object ChessAI {
                     a,
                     b,
                     false,
-                    ply + 1
+                    ply + 1,
+                    ctx
                 )
-                maxEval = max(maxEval, eval)
-                a = max(a, eval)
-                if (b <= a) break
+                if (eval > maxEval) {
+                    maxEval = eval
+                    bestMove = move
+                }
+                if (eval > a) a = eval
+                if (b <= a) {
+                    if (state.pieceAt(move.to) == null && !move.isEnPassant) {
+                        ctx.recordKiller(ply, move)
+                    }
+                    break
+                }
             }
-            return maxEval
+            result = maxEval
         } else {
             var minEval = Int.MAX_VALUE - 1
             for (move in moves) {
@@ -242,14 +352,37 @@ object ChessAI {
                     a,
                     b,
                     true,
-                    ply + 1
+                    ply + 1,
+                    ctx
                 )
-                minEval = min(minEval, eval)
-                b = min(b, eval)
-                if (b <= a) break
+                if (eval < minEval) {
+                    minEval = eval
+                    bestMove = move
+                }
+                if (eval < b) b = eval
+                if (b <= a) {
+                    if (state.pieceAt(move.to) == null && !move.isEnPassant) {
+                        ctx.recordKiller(ply, move)
+                    }
+                    break
+                }
             }
-            return minEval
+            result = minEval
         }
+
+        // Store in Transposition Table (depth-preferred replacement)
+        if (depth >= ctx.ttDepth[slot].toInt() || ctx.ttKey[slot] != hash) {
+            ctx.ttKey[slot] = hash
+            ctx.ttDepth[slot] = depth.coerceAtMost(127).toByte()
+            ctx.ttScore[slot] = result
+            ctx.ttMove[slot] = bestMove
+            ctx.ttFlag[slot] = when {
+                result <= alphaOrig -> TT_UPPER.toByte()
+                result >= betaOrig -> TT_LOWER.toByte()
+                else -> TT_EXACT.toByte()
+            }
+        }
+        return result
     }
 
     private fun quiescence(
@@ -313,8 +446,15 @@ object ChessAI {
         }
     }
 
-    private fun orderMoves(state: GameState, moves: List<Move>): List<Move> {
+    private fun orderMoves(
+        state: GameState,
+        moves: List<Move>,
+        ttMove: Move? = null,
+        killer1: Move? = null,
+        killer2: Move? = null
+    ): List<Move> {
         return moves.sortedByDescending { move ->
+            if (ttMove != null && move == ttMove) return@sortedByDescending 100_000
             var score = 0
             if (move.dropPiece != null) {
                 val centerBonus = if (move.to.rank in 2..5 && move.to.file in 2..5) 45 else 15
@@ -323,12 +463,15 @@ object ChessAI {
                 val attacker = state.pieceAt(move.from)
                 val victim = state.pieceAt(move.to)
                 if (victim != null) {
-                    score += 10 * (PIECE_VALUES[victim.type] ?: 0) - (PIECE_VALUES[attacker?.type] ?: 0)
+                    score += 10 * (PIECE_VALUES[victim.type] ?: 0) - (PIECE_VALUES[attacker?.type] ?: 0) + 10_000
                 } else if (move.isEnPassant) {
-                    score += 900
+                    score += 10_900
+                } else {
+                    if (killer1 != null && move == killer1) score += 8_000
+                    else if (killer2 != null && move == killer2) score += 7_000
                 }
                 if (move.promotion != null) {
-                    score += PIECE_VALUES[move.promotion] ?: 0
+                    score += (PIECE_VALUES[move.promotion] ?: 0) + 9_000
                 }
                 if (move.isCastleKingside || move.isCastleQueenside) {
                     score += 60
@@ -453,6 +596,7 @@ object ChessAI {
             else -> 1
         }
 
+        val ratingCtx = SearchContext()
         fun scoreAfterState(next: GameState): Int {
             val rawWhite = minimax(
                 state = next,
@@ -461,7 +605,8 @@ object ChessAI {
                 alpha = -MATE_SCORE,
                 beta = MATE_SCORE,
                 maximizingWhite = next.turn == PieceColor.WHITE,
-                ply = 1
+                ply = 1,
+                ctx = ratingCtx
             )
             return rawWhite * moverSign
         }

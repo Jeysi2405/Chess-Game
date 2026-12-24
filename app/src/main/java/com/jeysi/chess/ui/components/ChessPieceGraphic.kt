@@ -22,7 +22,18 @@ import com.jeysi.chess.engine.PieceType
 import com.jeysi.chess.model.PieceStyle
 
 private object SvgPieceBitmapCache {
-    private val cache = object : LruCache<String, ImageBitmap>(160) {}
+    // Memory-bounded cache (in KB): 1/12 of VM heap, clamped between 12 MB and 28 MB
+    private val maxCacheKb: Int = ((Runtime.getRuntime().maxMemory() / 1024L) / 12L)
+        .toInt()
+        .coerceIn(12 * 1024, 28 * 1024)
+
+    private val cache = object : LruCache<String, ImageBitmap>(maxCacheKb) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int {
+            return ((value.width.toLong() * value.height.toLong() * 4L) / 1024L)
+                .toInt()
+                .coerceAtLeast(1)
+        }
+    }
 
     fun get(context: Context, style: PieceStyle, piece: Piece, sizePx: Int = 320): ImageBitmap? {
         val code = pieceFileCode(piece)

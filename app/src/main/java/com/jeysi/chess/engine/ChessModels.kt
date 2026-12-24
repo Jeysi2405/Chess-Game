@@ -1,5 +1,7 @@
 package com.jeysi.chess.engine
 
+import androidx.compose.runtime.Immutable
+
 enum class ChessVariant(val displayName: String, val subtitle: String) {
     STANDARD("Standard", "Classic chess rules"),
     CHESS960("Chess960", "Shuffled back-rank starting pieces"),
@@ -27,6 +29,7 @@ enum class ChessVariant(val displayName: String, val subtitle: String) {
     }
 }
 
+@Immutable
 data class PlayerStats(
     val gamesPlayed: Int = 0,
     val wins: Int = 0,
@@ -50,6 +53,7 @@ enum class MoveRating(
     BLUNDER("Blunder", "??", 0xFFEF4444)
 }
 
+@Immutable
 data class MatchHistoryEntry(
     val id: String,
     val timestampMillis: Long,
@@ -97,6 +101,7 @@ enum class PieceType(val materialValue: Int, val sanLetter: String, val fenChar:
     }
 }
 
+@Immutable
 data class Piece(
     val type: PieceType,
     val color: PieceColor
@@ -110,6 +115,7 @@ data class Piece(
  * [rank]: 0 = rank 1 (White back rank), 7 = rank 8 (Black back rank).
  * [file]: 0 = file 'a', 7 = file 'h'.
  */
+@Immutable
 data class Square(val rank: Int, val file: Int) {
     val index: Int get() = rank * 8 + file
 
@@ -130,6 +136,7 @@ data class Square(val rank: Int, val file: Int) {
     }
 }
 
+@Immutable
 data class Move(
     val from: Square,
     val to: Square,
@@ -158,6 +165,7 @@ data class Move(
     }
 }
 
+@Immutable
 data class CastleRights(
     val whiteKingside: Boolean = true,
     val whiteQueenside: Boolean = true,
@@ -187,6 +195,7 @@ data class CastleRights(
     }
 }
 
+@Immutable
 sealed class GameStatus {
     data object InProgress : GameStatus()
     data class Check(val checkedColor: PieceColor) : GameStatus()
@@ -234,6 +243,7 @@ sealed class GameStatus {
     }
 }
 
+@Immutable
 data class StateSnapshot(
     val board: List<Piece?>,
     val turn: PieceColor,
@@ -251,6 +261,7 @@ data class StateSnapshot(
     val blackChecksGiven: Int = 0
 )
 
+@Immutable
 data class MoveRecord(
     val move: Move,
     val piece: Piece,
@@ -259,6 +270,7 @@ data class MoveRecord(
     val previousSnapshot: StateSnapshot
 )
 
+@Immutable
 data class GameState(
     val board: List<Piece?>,
     val turn: PieceColor = PieceColor.WHITE,

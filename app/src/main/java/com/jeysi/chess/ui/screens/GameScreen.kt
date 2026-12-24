@@ -85,7 +85,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.jeysi.chess.ChessUiState
+import com.jeysi.chess.ClockState
 import com.jeysi.chess.R
 import com.jeysi.chess.engine.ChessEngine
 import com.jeysi.chess.engine.ChessVariant
@@ -101,6 +103,7 @@ import com.jeysi.chess.ui.components.ChessBoardView
 import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.theme.ChessTheme
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.PI
@@ -114,6 +117,7 @@ import kotlin.random.Random
 @Composable
 fun GameScreen(
     uiState: ChessUiState,
+    clockStateFlow: StateFlow<ClockState>,
     onSquareTap: (Square) -> Unit,
     onDragMove: (Square, Square) -> Unit,
     onSelectPocketPiece: (PieceType) -> Unit,
@@ -409,7 +413,7 @@ fun GameScreen(
                 checksGiven = if (uiState.gameState.variant == ChessVariant.THREE_CHECK) {
                     uiState.gameState.checksGivenBy(topColor)
                 } else null,
-                timeMs = if (topColor == PieceColor.WHITE) uiState.whiteTimeMs else uiState.blackTimeMs,
+                clockStateFlow = clockStateFlow,
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
 
@@ -492,7 +496,7 @@ fun GameScreen(
                 checksGiven = if (uiState.gameState.variant == ChessVariant.THREE_CHECK) {
                     uiState.gameState.checksGivenBy(bottomColor)
                 } else null,
-                timeMs = if (bottomColor == PieceColor.WHITE) uiState.whiteTimeMs else uiState.blackTimeMs,
+                clockStateFlow = clockStateFlow,
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
 
@@ -1794,11 +1798,10 @@ private fun PlayerStrip(
     advantage: Int,
     showCaptured: Boolean,
     checksGiven: Int? = null,
-    timeMs: Long,
+    clockStateFlow: StateFlow<ClockState>,
     isUnlimited: Boolean
 ) {
     val c = ChessTheme.colors
-    val isLowTime = !isUnlimited && timeMs in 1..30_000L
     val pulseTransition = rememberInfiniteTransition(label = "turnPulse")
     val pulseAlpha by pulseTransition.animateFloat(
         initialValue = 0.35f,
@@ -1941,39 +1944,56 @@ private fun PlayerStrip(
         }
 
         if (!isUnlimited) {
-            val clockBg by animateColorAsState(
-                targetValue = when {
-                    isLowTime && isActiveTurn -> c.danger
-                    isActiveTurn -> c.accentBg
-                    else -> c.cardElevatedBg
-                },
-                animationSpec = tween(220),
-                label = "clockBg"
+            PlayerClockPill(
+                color = color,
+                isActiveTurn = isActiveTurn,
+                clockStateFlow = clockStateFlow
             )
-            val clockFg by animateColorAsState(
-                targetValue = when {
-                    isLowTime && isActiveTurn -> Color.White
-                    isActiveTurn -> c.accentFg
-                    else -> c.textSecondary
-                },
-                animationSpec = tween(220),
-                label = "clockFg"
-            )
-            Surface(
-                color = clockBg,
-                shape = CircleShape
-            ) {
-                Text(
-                    text = formatClock(timeMs),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFeatureSettings = "tnum"
-                    ),
-                    fontWeight = FontWeight.SemiBold,
-                    color = clockFg,
-                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 6.dp)
-                )
-            }
         }
+    }
+}
+
+@Composable
+private fun PlayerClockPill(
+    color: PieceColor,
+    isActiveTurn: Boolean,
+    clockStateFlow: StateFlow<ClockState>
+) {
+    val c = ChessTheme.colors
+    val clocks by clockStateFlow.collectAsStateWithLifecycle()
+    val timeMs = if (color == PieceColor.WHITE) clocks.whiteTimeMs else clocks.blackTimeMs
+    val isLowTime = timeMs in 1..30_000L
+    val clockBg by animateColorAsState(
+        targetValue = when {
+            isLowTime && isActiveTurn -> c.danger
+            isActiveTurn -> c.accentBg
+            else -> c.cardElevatedBg
+        },
+        animationSpec = tween(220),
+        label = "clockBg"
+    )
+    val clockFg by animateColorAsState(
+        targetValue = when {
+            isLowTime && isActiveTurn -> Color.White
+            isActiveTurn -> c.accentFg
+            else -> c.textSecondary
+        },
+        animationSpec = tween(220),
+        label = "clockFg"
+    )
+    Surface(
+        color = clockBg,
+        shape = CircleShape
+    ) {
+        Text(
+            text = formatClock(timeMs),
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFeatureSettings = "tnum"
+            ),
+            fontWeight = FontWeight.SemiBold,
+            color = clockFg,
+            modifier = Modifier.padding(horizontal = 15.dp, vertical = 6.dp)
+        )
     }
 }
 
