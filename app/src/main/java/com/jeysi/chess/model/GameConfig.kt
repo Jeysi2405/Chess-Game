@@ -230,6 +230,126 @@ enum class BoardTheme(
         lastMoveAccent = Color(0xFFFACC15),
         selectedSquare = Color(0xFF52525B),
         hintHighlight = Color(0xFFFAFAFA)
+    ),
+    MAPLE(
+        displayName = "Maple",
+        lightSquare = Color(0xFFF7E7CE),
+        darkSquare = Color(0xFFCA8E4E),
+        lastMoveLight = Color(0xFFFBE284),
+        lastMoveDark = Color(0xFFDDA53D),
+        lastMoveAccent = Color(0xFFEAB308),
+        selectedSquare = Color(0xFFA87034),
+        hintHighlight = Color(0xFFD97706)
+    ),
+    ROSEWOOD(
+        displayName = "Rosewood",
+        lightSquare = Color(0xFFF4E8DF),
+        darkSquare = Color(0xFF7B3B3B),
+        lastMoveLight = Color(0xFFF7D488),
+        lastMoveDark = Color(0xFFA95C3A),
+        lastMoveAccent = Color(0xFFF59E0B),
+        selectedSquare = Color(0xFF5E2A2A),
+        hintHighlight = Color(0xFFFACC15)
+    ),
+    ESPRESSO(
+        displayName = "Espresso",
+        lightSquare = Color(0xFFE6D5C3),
+        darkSquare = Color(0xFF4E342E),
+        lastMoveLight = Color(0xFFEDD082),
+        lastMoveDark = Color(0xFF8C6239),
+        lastMoveAccent = Color(0xFFF59E0B),
+        selectedSquare = Color(0xFF6D4C41),
+        hintHighlight = Color(0xFFFACC15)
+    ),
+    TOURNAMENT(
+        displayName = "Tournament",
+        lightSquare = Color(0xFFF2F2EB),
+        darkSquare = Color(0xFF2D6A4F),
+        lastMoveLight = Color(0xFFEFF589),
+        lastMoveDark = Color(0xFF529457),
+        lastMoveAccent = Color(0xFFA3E635),
+        selectedSquare = Color(0xFF1E4E38),
+        hintHighlight = Color(0xFFF59E0B)
+    ),
+    SAGE(
+        displayName = "Sage",
+        lightSquare = Color(0xFFEBEFE8),
+        darkSquare = Color(0xFF7D9478),
+        lastMoveLight = Color(0xFFECF28F),
+        lastMoveDark = Color(0xFFA1B75A),
+        lastMoveAccent = Color(0xFF84CC16),
+        selectedSquare = Color(0xFF5E745A),
+        hintHighlight = Color(0xFFD97706)
+    ),
+    ICE(
+        displayName = "Ice",
+        lightSquare = Color(0xFFF0F6FA),
+        darkSquare = Color(0xFF6FA3C7),
+        lastMoveLight = Color(0xFFBAE6FD),
+        lastMoveDark = Color(0xFF3B82B6),
+        lastMoveAccent = Color(0xFF0EA5E9),
+        selectedSquare = Color(0xFF477B9E),
+        hintHighlight = Color(0xFFF59E0B)
+    ),
+    NORDIC(
+        displayName = "Nordic",
+        lightSquare = Color(0xFFE2E8F0),
+        darkSquare = Color(0xFF3B536E),
+        lastMoveLight = Color(0xFF93C5FD),
+        lastMoveDark = Color(0xFF2F6999),
+        lastMoveAccent = Color(0xFF38BDF8),
+        selectedSquare = Color(0xFF2A3E54),
+        hintHighlight = Color(0xFFF59E0B)
+    ),
+    LAVENDER(
+        displayName = "Lavender",
+        lightSquare = Color(0xFFF2EEF7),
+        darkSquare = Color(0xFF7D6B9E),
+        lastMoveLight = Color(0xFFDDD6FE),
+        lastMoveDark = Color(0xFF9370DB),
+        lastMoveAccent = Color(0xFFA855F7),
+        selectedSquare = Color(0xFF5E4E7C),
+        hintHighlight = Color(0xFFF59E0B)
+    ),
+    SAKURA(
+        displayName = "Sakura",
+        lightSquare = Color(0xFFFDF2F4),
+        darkSquare = Color(0xFFC47A8A),
+        lastMoveLight = Color(0xFFFDE68A),
+        lastMoveDark = Color(0xFFD98B6C),
+        lastMoveAccent = Color(0xFFF59E0B),
+        selectedSquare = Color(0xFFA05B6B),
+        hintHighlight = Color(0xFFEAB308)
+    ),
+    AMBER(
+        displayName = "Amber",
+        lightSquare = Color(0xFFFAF0DC),
+        darkSquare = Color(0xFFB4652A),
+        lastMoveLight = Color(0xFFFDE047),
+        lastMoveDark = Color(0xFFD98A2B),
+        lastMoveAccent = Color(0xFFEAB308),
+        selectedSquare = Color(0xFF8C4C1D),
+        hintHighlight = Color(0xFFFACC15)
+    ),
+    GRAPHITE(
+        displayName = "Graphite",
+        lightSquare = Color(0xFFD4D4D8),
+        darkSquare = Color(0xFF52525B),
+        lastMoveLight = Color(0xFFFEF08A),
+        lastMoveDark = Color(0xFFA38F3B),
+        lastMoveAccent = Color(0xFFEAB308),
+        selectedSquare = Color(0xFF3F3F46),
+        hintHighlight = Color(0xFFF59E0B)
+    ),
+    NEWSPAPER(
+        displayName = "Newspaper",
+        lightSquare = Color(0xFFF8F8F6),
+        darkSquare = Color(0xFF343438),
+        lastMoveLight = Color(0xFFFEF08A),
+        lastMoveDark = Color(0xFF8F7F30),
+        lastMoveAccent = Color(0xFFEAB308),
+        selectedSquare = Color(0xFF52525B),
+        hintHighlight = Color(0xFFF59E0B)
     )
 }
 

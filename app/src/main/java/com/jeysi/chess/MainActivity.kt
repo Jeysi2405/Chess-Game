@@ -139,6 +139,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.17.0" to listOf(
+        "Added 12 new board themes: Maple, Rosewood, Espresso, Tournament, Sage, Ice, Nordic, Lavender, Sakura, Amber, Graphite, and Newspaper (24 themes total)."
+    ),
     "v1.16.0" to listOf(
         "Added 14 more open-source 3D chess piece sets: Staunty Wood, Maestro Wood, Patina, Dubrovny Wood, Camelot, Gioco Wood, Gioco Metal, Tatiana Wood, RhosGFX, Riohacha, Papercut, FreeStaunton, Maya, and Kilfiger (28 3D sets, 44 total)."
     ),
