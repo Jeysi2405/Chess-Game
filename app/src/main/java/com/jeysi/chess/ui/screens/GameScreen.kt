@@ -130,6 +130,7 @@ fun GameScreen(
     onRematch: () -> Unit,
     onRespondRematch: (Boolean) -> Unit,
     onFlipBoard: () -> Unit,
+    onToggleBotPaused: () -> Unit,
     onOpenSettings: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -320,6 +321,24 @@ fun GameScreen(
                 }
             }
 
+            // Opening Name Detector badge
+            if (uiState.openingName != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = uiState.openingName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
             // Interactive Move History Timeline Bar
             if (uiState.showMoveHistory) {
                 MoveHistoryBar(
@@ -383,6 +402,15 @@ fun GameScreen(
                 )
             }
 
+            val fogVisible = remember(uiState.gameState, uiState.config.mode, uiState.localUserColor) {
+                if (uiState.gameState.variant != ChessVariant.FOG_OF_WAR || uiState.gameState.status.isGameOver) {
+                    null
+                } else {
+                    val viewer = uiState.localUserColor ?: uiState.gameState.turn
+                    ChessEngine.visibleSquaresFor(uiState.gameState, viewer)
+                }
+            }
+
             ChessBoardView(
                 gameState = uiState.gameState,
                 selectedSquare = uiState.selectedSquare,
@@ -399,7 +427,11 @@ fun GameScreen(
                 animationDurationMs = uiState.animationSpeed.durationMs,
                 moveInputMode = uiState.moveInputMode,
                 pendingConfirmMove = uiState.pendingConfirmMove,
+                queuedPremove = uiState.queuedPremove,
+                premoveSelectedSquare = uiState.premoveSelectedSquare,
+                fogVisibleSquares = fogVisible,
                 isInteractive = uiState.canLocalUserMove && reviewedBoard == null,
+                allowPremoveTap = uiState.canQueuePremove && reviewedBoard == null,
                 onSquareTap = onSquareTap,
                 onDragMove = onDragMove,
                 overrideBoard = reviewedBoard,
@@ -504,6 +536,36 @@ fun GameScreen(
                         )
                         Spacer(Modifier.width(6.dp))
                         Text("Confirm Move", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            } else if (uiState.config.mode == GameMode.COMPUTER_VS_COMPUTER) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Button(
+                        onClick = onToggleBotPaused,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.accentBg,
+                            contentColor = c.accentFg
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                    ) {
+                        PhosphorIcon(
+                            resId = if (uiState.isBotMatchPaused) R.drawable.ic_ph_play_fill else R.drawable.ic_ph_pause_fill,
+                            contentDescription = null,
+                            tint = c.accentFg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (uiState.isBotMatchPaused) "Resume Match" else "Pause Match",
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             } else {
@@ -835,6 +897,9 @@ private fun GameOverCelebrationOverlay(
         ChessVariant.LOSERS -> "Losers"
         ChessVariant.KING_OF_THE_HILL -> "KOTH"
         ChessVariant.THREE_CHECK -> "3-Check"
+        ChessVariant.ATOMIC -> "Atomic"
+        ChessVariant.HORDE -> "Horde"
+        ChessVariant.FOG_OF_WAR -> "Fog"
     }
 
     val particles = remember {

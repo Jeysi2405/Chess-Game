@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +35,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -78,7 +80,10 @@ fun HomeScreen(
     onSelectTimeControl: (TimeControl) -> Unit,
     onStartLocalGame: () -> Unit,
     onStartVariantGame: (ChessVariant, GameMode) -> Unit,
+    onResumeSavedGame: () -> Unit,
+    onDismissSavedGame: () -> Unit,
     onOpenPuzzles: () -> Unit,
+    onOpenBoardEditor: () -> Unit,
     onOpenMultiplayerLobby: (MultiplayerTransportType) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenUpdate: () -> Unit
@@ -207,6 +212,52 @@ fun HomeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp)
         ) {
+            // Auto-Saved Resume Game Card
+            uiState.savedGameSummary?.let { saved ->
+                val shape = RoundedCornerShape(20.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 16.dp)
+                        .clip(shape)
+                        .background(c.cardSelectedBg)
+                        .border(1.25.dp, c.borderSelected.copy(alpha = 0.55f), shape)
+                        .clickable(onClick = onResumeSavedGame)
+                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    PhosphorIcon(
+                        resId = R.drawable.ic_ph_play_fill,
+                        contentDescription = null,
+                        tint = c.iconActive,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Resume Game",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.textPrimary
+                        )
+                        val turnLabel = if (saved.turn == PieceColor.WHITE) "White" else "Black"
+                        Text(
+                            text = "${saved.variant.displayName} × $turnLabel × Move ${saved.moveCount}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textSecondary
+                        )
+                    }
+                    AnimatedIconButton(
+                        resId = R.drawable.ic_ph_x_regular,
+                        contentDescription = "Discard saved game",
+                        onClick = onDismissSavedGame,
+                        tint = c.textMuted,
+                        iconSize = 14.dp,
+                        touchSize = 30.dp
+                    )
+                }
+            }
+
             // Bento Grid for Chess Modes
             SectionLabel("MODE")
             Spacer(Modifier.height(10.dp))
@@ -230,9 +281,9 @@ fun HomeScreen(
                 ) {
                     BentoTallCard(
                         title = "Other Chess Game",
-                        meta = "6 variants",
-                        regularIcon = R.drawable.ic_ph_chess_knight_regular,
-                        filledIcon = R.drawable.ic_ph_chess_knight_regular,
+                        meta = "${ChessVariant.otherVariants.size} variants",
+                        regularIcon = R.drawable.ic_ph_chess_pawn_regular,
+                        filledIcon = R.drawable.ic_ph_chess_pawn_regular,
                         selected = false,
                         showTrailingCaret = true,
                         onClick = { showOtherGamesSheet = true },
@@ -343,14 +394,14 @@ fun HomeScreen(
 
     if (showOtherGamesSheet) {
         val variantChoices = ChessVariant.otherVariants
-        val modeChoices = listOf(GameMode.VS_AI, GameMode.PASS_AND_PLAY)
+        val modeChoices = listOf(GameMode.VS_AI, GameMode.PASS_AND_PLAY, GameMode.COMPUTER_VS_COMPUTER)
         SmoothBottomSheet(
             title = "Other Chess Game",
             onDismiss = { showOtherGamesSheet = false }
         ) {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 val containerShape = RoundedCornerShape(18.dp)
                 Column(
@@ -372,7 +423,7 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .background(rowBg)
                                 .clickable { pickedVariant = variant }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                .padding(horizontal = 16.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
@@ -432,6 +483,28 @@ fun HomeScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        showOtherGamesSheet = false
+                        onOpenBoardEditor()
+                    },
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, c.border),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                ) {
+                    PhosphorIcon(
+                        resId = R.drawable.ic_ph_pencil_regular,
+                        contentDescription = null,
+                        tint = c.textPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text("Board Editor (Custom Position)", fontWeight = FontWeight.Medium)
                 }
             }
         }

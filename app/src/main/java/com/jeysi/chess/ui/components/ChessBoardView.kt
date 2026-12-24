@@ -78,7 +78,11 @@ fun ChessBoardView(
     animationDurationMs: Int = 270,
     moveInputMode: MoveInputMode = MoveInputMode.BOTH,
     pendingConfirmMove: Pair<Square, Square>? = null,
+    queuedPremove: Pair<Square, Square>? = null,
+    premoveSelectedSquare: Square? = null,
+    fogVisibleSquares: Set<Int>? = null,
     isInteractive: Boolean,
+    allowPremoveTap: Boolean = false,
     onSquareTap: (Square) -> Unit,
     onDragMove: (from: Square, to: Square) -> Unit,
     modifier: Modifier = Modifier,
@@ -200,10 +204,10 @@ fun ChessBoardView(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(gameState, flipped, isInteractive, isReviewingHistory, moveInputMode) {
+                .pointerInput(gameState, flipped, isInteractive, allowPremoveTap, isReviewingHistory, moveInputMode) {
                     detectTapGestures { offset ->
-                        if (!isInteractive || isReviewingHistory) return@detectTapGestures
-                        if (moveInputMode == MoveInputMode.DRAG) return@detectTapGestures
+                        if ((!isInteractive && !allowPremoveTap) || isReviewingHistory) return@detectTapGestures
+                        if (isInteractive && moveInputMode == MoveInputMode.DRAG) return@detectTapGestures
                         offsetToSquare(offset)?.let { onSquareTap(it) }
                     }
                 }
@@ -263,16 +267,20 @@ fun ChessBoardView(
                         val file = if (flipped) 7 - col else col
                         val rank = if (flipped) row else 7 - row
                         val sq = Square(rank, file)
+                        val isFogged = !isReviewingHistory && fogVisibleSquares != null && sq.index !in fogVisibleSquares
                         val isLight = (rank + file) % 2 != 0
-                        val isLastMoveFrom = showLastMove && activeLastMove != null && sq == activeLastMove.from
-                        val isLastMoveTo = showLastMove && activeLastMove != null && sq == activeLastMove.to
+                        val isLastMoveFrom = !isFogged && showLastMove && activeLastMove != null && sq == activeLastMove.from
+                        val isLastMoveTo = !isFogged && showLastMove && activeLastMove != null && sq == activeLastMove.to
 
                         var squareColor = if (isLight) boardTheme.lightSquare else boardTheme.darkSquare
                         if (isLastMoveFrom || isLastMoveTo) {
                             squareColor = if (isLight) boardTheme.lastMoveLight else boardTheme.lastMoveDark
                         }
-                        if (!isReviewingHistory && sq == selectedSquare) {
+                        if (!isReviewingHistory && (sq == selectedSquare || sq == premoveSelectedSquare)) {
                             squareColor = boardTheme.selectedSquare
+                        }
+                        if (!isReviewingHistory && queuedPremove != null && (sq == queuedPremove.first || sq == queuedPremove.second)) {
+                            squareColor = Color(0xFF991B1B)
                         }
 
                         val topLeft = Offset(col * sqSize, row * sqSize)
@@ -375,6 +383,7 @@ fun ChessBoardView(
                         val file = if (flipped) 7 - col else col
                         val rank = if (flipped) row else 7 - row
                         val sq = Square(rank, file)
+                        if (!isReviewingHistory && fogVisibleSquares != null && sq.index !in fogVisibleSquares) continue
                         val piece = activeBoard[sq.index] ?: continue
                         val isHiddenForAnim = activeAnim != null && animT < 1f &&
                             (sq == activeAnim.to || sq == castleRookFromTo?.second)
@@ -469,6 +478,25 @@ fun ChessBoardView(
                     }
                 }
 
+                // Pass 4: Fog of War shroud over hidden squares
+                if (!isReviewingHistory && fogVisibleSquares != null) {
+                    for (row in 0..7) {
+                        for (col in 0..7) {
+                            val file = if (flipped) 7 - col else col
+                            val rank = if (flipped) row else 7 - row
+                            val sq = Square(rank, file)
+                            if (sq.index !in fogVisibleSquares) {
+                                val topLeft = Offset(col * sqSize, row * sqSize)
+                                drawRect(
+                                    color = Color(0xD809090B),
+                                    topLeft = topLeft,
+                                    size = Size(sqSize, sqSize)
+                                )
+                            }
+                        }
+                    }
+                }
+
                 if (!isReviewingHistory && hintMove != null) {
                     val (fc, fr) = squareToColRow(hintMove.from)
                     val (tc, tr) = squareToColRow(hintMove.to)
@@ -489,6 +517,14 @@ fun ChessBoardView(
                         center = end,
                         style = Stroke(width = sqSize * 0.07f)
                     )
+                }
+
+                if (!isReviewingHistory && queuedPremove != null) {
+                    val (fc, fr) = squareToColRow(queuedPremove.first)
+                    val (tc, tr) = squareToColRow(queuedPremove.second)
+                    val start = Offset((fc + 0.5f) * sqSize, (fr + 0.5f) * sqSize)
+                    val end = Offset((tc + 0.5f) * sqSize, (tr + 0.5f) * sqSize)
+                    drawHintArrow(start, end, sqSize, Color(0xFFEF4444).copy(alpha = 0.88f))
                 }
             }
 

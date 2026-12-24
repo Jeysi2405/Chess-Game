@@ -3,6 +3,7 @@ package com.jeysi.chess.engine
 object ChessEngine {
 
     const val INITIAL_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1"
+    const val HORDE_FEN = "rnbqkbnr/pppppppp/8/1PP2PP1/PPPPPPPP/PPPPPPPP/PPPPPPPP/PPPPPPPP w kq - 0 1"
 
     private val KNIGHT_OFFSETS = arrayOf(
         intArrayOf(-2, -1), intArrayOf(-2, 1),
@@ -29,12 +30,11 @@ object ChessEngine {
 
     private val QUEEN_DIRS = BISHOP_DIRS + ROOK_DIRS
 
-    fun initialState(variant: ChessVariant = ChessVariant.STANDARD): GameState =
-        if (variant == ChessVariant.CHESS960) {
-            generateChess960State()
-        } else {
-            fromFen(INITIAL_FEN, variant)
-        }
+    fun initialState(variant: ChessVariant = ChessVariant.STANDARD): GameState = when (variant) {
+        ChessVariant.CHESS960 -> generateChess960State()
+        ChessVariant.HORDE -> fromFen(HORDE_FEN, ChessVariant.HORDE)
+        else -> fromFen(INITIAL_FEN, variant)
+    }
 
     fun generateChess960State(rng: kotlin.random.Random = kotlin.random.Random.Default): GameState {
         val backRank = arrayOfNulls<PieceType>(8)
@@ -307,6 +307,58 @@ object ChessEngine {
         return generateLegalMovesInternal(state)
     }
 
+    private fun areKingsAdjacent(board: List<Piece?>): Boolean {
+        val wk = findKing(board, PieceColor.WHITE) ?: return false
+        val bk = findKing(board, PieceColor.BLACK) ?: return false
+        return kotlin.math.abs(wk.rank - bk.rank) <= 1 && kotlin.math.abs(wk.file - bk.file) <= 1
+    }
+
+    private fun isMoveLegalForVariant(state: GameState, move: Move, nextBoard: List<Piece?>): Boolean {
+        return when (state.variant) {
+            ChessVariant.SUICIDE, ChessVariant.FOG_OF_WAR -> true
+            ChessVariant.ATOMIC -> {
+                val ownKing = findKing(nextBoard, state.turn) ?: return false
+                val enemyKing = findKing(nextBoard, state.turn.opposite()) ?: return true
+                if (kotlin.math.abs(ownKing.rank - enemyKing.rank) <= 1 &&
+                    kotlin.math.abs(ownKing.file - enemyKing.file) <= 1
+                ) {
+                    true
+                } else {
+                    !isSquareAttacked(nextBoard, ownKing, state.turn.opposite())
+                }
+            }
+            ChessVariant.HORDE -> {
+                if (state.turn == PieceColor.WHITE) true else !isInCheck(nextBoard, PieceColor.BLACK)
+            }
+            else -> !isInCheck(nextBoard, state.turn)
+        }
+    }
+
+    fun visibleSquaresFor(state: GameState, viewerColor: PieceColor): Set<Int> {
+        val visible = mutableSetOf<Int>()
+        val probeState = state.copy(turn = viewerColor, status = GameStatus.InProgress)
+        for (i in 0 until 64) {
+            val p = state.board[i] ?: continue
+            if (p.color != viewerColor) continue
+            visible.add(i)
+            val sq = Square.fromIndex(i)
+            val pseudo = mutableListOf<Move>()
+            generatePseudoMovesForSquare(probeState, sq, p, pseudo)
+            for (m in pseudo) {
+                visible.add(m.to.index)
+            }
+            if (p.type == PieceType.PAWN) {
+                val dir = if (viewerColor == PieceColor.WHITE) 1 else -1
+                val nr = sq.rank + dir
+                if (nr in 0..7) {
+                    if (sq.file - 1 >= 0) visible.add(nr * 8 + sq.file - 1)
+                    if (sq.file + 1 <= 7) visible.add(nr * 8 + sq.file + 1)
+                }
+            }
+        }
+        return visible
+    }
+
     fun legalMovesFrom(state: GameState, square: Square): List<Move> {
         if (state.status.isGameOver) return emptyList()
         if (state.variant == ChessVariant.SUICIDE || state.variant == ChessVariant.LOSERS) {
@@ -317,8 +369,8 @@ object ChessEngine {
         val pseudo = mutableListOf<Move>()
         generatePseudoMovesForSquare(state, square, piece, pseudo)
         return pseudo.filter { move ->
-            val nextBoard = applyMoveToBoard(state.board, move, state.turn, state.castleRights)
-            !isInCheck(nextBoard, state.turn)
+            val nextBoard = applyMoveToBoard(state.board, move, state.turn, state.castleRights, state.variant)
+            isMoveLegalForVariant(state, move, nextBoard)
         }
     }
 
@@ -356,8 +408,8 @@ object ChessEngine {
         }
 
         val legal = pseudo.filter { move ->
-            val nextBoard = applyMoveToBoard(state.board, move, state.turn, state.castleRights)
-            !isInCheck(nextBoard, state.turn)
+            val nextBoard = applyMoveToBoard(state.board, move, state.turn, state.castleRights, state.variant)
+            isMoveLegalForVariant(state, move, nextBoard)
         }.toMutableList()
 
         if (state.variant == ChessVariant.LOSERS) {
@@ -408,7 +460,9 @@ object ChessEngine {
                     addPawnMove(state.variant, from, to, promoRank, out)
 
                     val twoAheadRank = from.rank + 2 * dir
-                    if (from.rank == startRank && board[twoAheadRank * 8 + from.file] == null) {
+                    val canDoublePush = from.rank == startRank ||
+                        (state.variant == ChessVariant.HORDE && color == PieceColor.WHITE && from.rank == 0)
+                    if (canDoublePush && twoAheadRank in 0..7 && board[twoAheadRank * 8 + from.file] == null) {
                         out.add(Move(from, Square(twoAheadRank, from.file)))
                     }
                 }
@@ -577,7 +631,8 @@ object ChessEngine {
         board: List<Piece?>,
         move: Move,
         color: PieceColor,
-        castleRights: CastleRights = CastleRights()
+        castleRights: CastleRights = CastleRights(),
+        variant: ChessVariant = ChessVariant.STANDARD
     ): List<Piece?> {
         val next = board.toMutableList()
         if (move.dropPiece != null) {
@@ -604,6 +659,7 @@ object ChessEngine {
             return next
         }
 
+        val isCapture = move.isEnPassant || next[move.to.index] != null
         next[move.from.index] = null
 
         if (move.isEnPassant) {
@@ -617,6 +673,23 @@ object ChessEngine {
             movingPiece
         }
         next[move.to.index] = placedPiece
+
+        if (variant == ChessVariant.ATOMIC && isCapture) {
+            next[move.to.index] = null
+            for (dr in -1..1) {
+                for (df in -1..1) {
+                    if (dr == 0 && df == 0) continue
+                    val nr = move.to.rank + dr
+                    val nf = move.to.file + df
+                    if (nr in 0..7 && nf in 0..7) {
+                        val adj = next[nr * 8 + nf]
+                        if (adj != null && adj.type != PieceType.PAWN) {
+                            next[nr * 8 + nf] = null
+                        }
+                    }
+                }
+            }
+        }
         return next
     }
 
@@ -670,7 +743,7 @@ object ChessEngine {
         }
         val capturedPiece = if (capturedIndex in 0..63) state.board[capturedIndex] else null
 
-        val nextBoard = applyMoveToBoard(state.board, move, state.turn, state.castleRights)
+        val nextBoard = applyMoveToBoard(state.board, move, state.turn, state.castleRights, state.variant)
         val nextTurn = state.turn.opposite()
         val nextCastleRights = if (state.variant == ChessVariant.SUICIDE || move.isDrop) {
             state.castleRights
@@ -836,6 +909,48 @@ object ChessEngine {
             if (state.halfMoveClock >= 100) {
                 return GameStatus.DrawFiftyMoveRule
             }
+            return GameStatus.InProgress
+        }
+
+        if (state.variant == ChessVariant.ATOMIC) {
+            val wk = findKing(state.board, PieceColor.WHITE)
+            val bk = findKing(state.board, PieceColor.BLACK)
+            if (bk == null) {
+                return GameStatus.VariantWin(PieceColor.WHITE, "White wins — King exploded!")
+            }
+            if (wk == null) {
+                return GameStatus.VariantWin(PieceColor.BLACK, "Black wins — King exploded!")
+            }
+            val nextLegal = generateLegalMovesInternal(state)
+            val inCheck = !areKingsAdjacent(state.board) && isInCheck(state.board, state.turn)
+            if (nextLegal.isEmpty()) {
+                return if (inCheck) GameStatus.Checkmate(state.turn.opposite()) else GameStatus.Stalemate
+            }
+            return if (inCheck) GameStatus.Check(state.turn) else GameStatus.InProgress
+        }
+
+        if (state.variant == ChessVariant.HORDE) {
+            val whitePieces = state.board.count { it?.color == PieceColor.WHITE }
+            if (whitePieces == 0) {
+                return GameStatus.VariantWin(PieceColor.BLACK, "Black wins — Horde destroyed!")
+            }
+            val nextLegal = generateLegalMovesInternal(state)
+            val blackInCheck = state.turn == PieceColor.BLACK && isInCheck(state.board, PieceColor.BLACK)
+            if (nextLegal.isEmpty()) {
+                return if (blackInCheck) GameStatus.Checkmate(PieceColor.WHITE) else GameStatus.Stalemate
+            }
+            return if (blackInCheck) GameStatus.Check(PieceColor.BLACK) else GameStatus.InProgress
+        }
+
+        if (state.variant == ChessVariant.FOG_OF_WAR) {
+            if (findKing(state.board, PieceColor.BLACK) == null) {
+                return GameStatus.VariantWin(PieceColor.WHITE, "White wins — King captured!")
+            }
+            if (findKing(state.board, PieceColor.WHITE) == null) {
+                return GameStatus.VariantWin(PieceColor.BLACK, "Black wins — King captured!")
+            }
+            val nextLegal = generateLegalMovesInternal(state)
+            if (nextLegal.isEmpty()) return GameStatus.Stalemate
             return GameStatus.InProgress
         }
 

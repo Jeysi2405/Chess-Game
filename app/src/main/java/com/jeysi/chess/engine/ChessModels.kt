@@ -7,12 +7,34 @@ enum class ChessVariant(val displayName: String, val subtitle: String) {
     SUICIDE("Suicide", "Forced captures × lose all pieces to win"),
     LOSERS("Losers Chess", "Forced captures × lose all pieces or get mated"),
     KING_OF_THE_HILL("King of the Hill", "Reach the 4 center squares with your King"),
-    THREE_CHECK("Three-Check", "Deliver check 3 times to win");
+    THREE_CHECK("Three-Check", "Deliver check 3 times to win"),
+    ATOMIC("Atomic Chess", "Captures explode surrounding non-pawns"),
+    HORDE("Horde Chess", "36 White pawns vs Black's full army"),
+    FOG_OF_WAR("Fog of War", "Dark chess × only your pieces' vision is revealed");
 
     companion object {
-        val otherVariants = listOf(CHESS960, CRAZYHOUSE, SUICIDE, LOSERS, KING_OF_THE_HILL, THREE_CHECK)
+        val otherVariants = listOf(
+            CHESS960,
+            CRAZYHOUSE,
+            SUICIDE,
+            LOSERS,
+            KING_OF_THE_HILL,
+            THREE_CHECK,
+            ATOMIC,
+            HORDE,
+            FOG_OF_WAR
+        )
     }
 }
+
+data class PlayerStats(
+    val gamesPlayed: Int = 0,
+    val wins: Int = 0,
+    val draws: Int = 0,
+    val losses: Int = 0,
+    val currentStreak: Int = 0,
+    val bestStreak: Int = 0
+)
 
 enum class PieceColor {
     WHITE,

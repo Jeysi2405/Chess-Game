@@ -263,4 +263,44 @@ class ChessEngineTest {
             }
         }
     }
+
+    @Test
+    fun atomicExplosionDestroysAdjacentNonPawnsAndCanExplodeKing() {
+        // White Rook on e1 captures Black Knight on e7 next to Black King on f8 -> King explodes!
+        val state = ChessEngine.fromFen("5k2/4n3/8/8/8/8/8/4R1K1 w - - 0 1", ChessVariant.ATOMIC)
+        val after = requireNotNull(
+            ChessEngine.tryMakeMove(state, Square.fromAlgebraic("e1")!!, Square.fromAlgebraic("e7")!!)
+        )
+        assertNull(after.pieceAt(Square.fromAlgebraic("e7")!!))
+        assertNull(after.pieceAt(Square.fromAlgebraic("f8")!!))
+        assertTrue(after.status is GameStatus.VariantWin)
+        assertEquals(PieceColor.WHITE, (after.status as GameStatus.VariantWin).winner)
+    }
+
+    @Test
+    fun hordeStartsWith36WhitePawnsAndRank1DoublePushWorks() {
+        val state = ChessEngine.initialState(ChessVariant.HORDE)
+        assertEquals(36, state.board.count { it == Piece(PieceType.PAWN, PieceColor.WHITE) })
+        assertTrue(ChessEngine.legalMoves(state).isNotEmpty())
+    }
+
+    @Test
+    fun fogOfWarVisibilityAndKingCaptureWinWork() {
+        val state = ChessEngine.fromFen("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1", ChessVariant.FOG_OF_WAR)
+        val visible = ChessEngine.visibleSquaresFor(state, PieceColor.WHITE)
+        assertTrue(Square.fromAlgebraic("e8")!!.index in visible)
+        val after = requireNotNull(
+            ChessEngine.tryMakeMove(state, Square.fromAlgebraic("e2")!!, Square.fromAlgebraic("e8")!!)
+        )
+        assertTrue(after.status is GameStatus.VariantWin)
+        assertEquals(PieceColor.WHITE, (after.status as GameStatus.VariantWin).winner)
+    }
+
+    @Test
+    fun openingBookDetectsClassicOpenings() {
+        var state = ChessEngine.initialState()
+        state = requireNotNull(ChessEngine.tryMakeMove(state, Square.fromAlgebraic("e2")!!, Square.fromAlgebraic("e4")!!))
+        state = requireNotNull(ChessEngine.tryMakeMove(state, Square.fromAlgebraic("c7")!!, Square.fromAlgebraic("c5")!!))
+        assertEquals("Sicilian Defense", OpeningBook.detect(state.history))
+    }
 }

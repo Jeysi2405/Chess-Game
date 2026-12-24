@@ -32,6 +32,7 @@ enum class ComputerPace(val label: String) {
 enum class GameMode(val title: String) {
     VS_AI("vs Computer"),
     PASS_AND_PLAY("Pass & Play"),
+    COMPUTER_VS_COMPUTER("Comp × Comp"),
     HOTSPOT_MULTIPLAYER("Hotspot / Wi-Fi"),
     BLUETOOTH_MULTIPLAYER("Bluetooth")
 }

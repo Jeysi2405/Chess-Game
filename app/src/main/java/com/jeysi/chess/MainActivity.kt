@@ -1,6 +1,7 @@
 package com.jeysi.chess
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -99,6 +100,7 @@ import com.jeysi.chess.ui.components.AnimatedSegmentedToggle
 import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.OutlineCloseButton
 import com.jeysi.chess.ui.components.PhosphorIcon
+import com.jeysi.chess.ui.screens.BoardEditorScreen
 import com.jeysi.chess.ui.screens.GameScreen
 import com.jeysi.chess.ui.screens.HomeScreen
 import com.jeysi.chess.ui.screens.MultiplayerLobbyScreen
@@ -147,6 +149,14 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.24.0" to listOf(
+        "+ Added Atomic Chess, Horde Chess, and Fog of War (Dark Chess) under Other Chess Game.",
+        "+ Added Computer vs Computer spectator mode with Pause / Resume.",
+        "+ Added Opening Name Detector, Auto-Save & Resume Game, Player Stats & Streaks, Board Editor, and Premoves.",
+        "+ Added Exit Chess confirmation prompt when pressing Back on the home screen.",
+        "+ Added PREVIEW label above the Settings mini-board preview.",
+        "~ Updated Other Chess Game to use a Chess Pawn icon and Controls & Gameplay to use a Controller icon."
+    ),
     "v1.23.0" to listOf(
         "+ Added Controls & Gameplay settings: Confirm Moves, Move Input Mode (Both / Tap / Drag), Animation Speed (Fast / Normal / Slow), and Computer Pace (Instant / Natural / Deep).",
         "+ Added Check Highlight toggle, Low-Time Alert (< 30s audio & haptic alert), and Reset Puzzle Progress / Reset Default Settings options.",
@@ -268,6 +278,11 @@ private fun ChessAppRoot(
     var showSettingsScreen by remember { mutableStateOf(false) }
     var showChangelogScreen by remember { mutableStateOf(false) }
     var updateDialogDismissed by remember { mutableStateOf(false) }
+    var showExitAppDialog by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = uiState.screen == AppScreen.HOME && !showSettingsScreen && !showChangelogScreen) {
+        showExitAppDialog = true
+    }
 
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -328,7 +343,10 @@ private fun ChessAppRoot(
                     onSelectTimeControl = vm::setTimeControl,
                     onStartLocalGame = vm::startLocalGame,
                     onStartVariantGame = vm::startVariantGame,
+                    onResumeSavedGame = vm::resumeSavedGame,
+                    onDismissSavedGame = vm::dismissSavedGame,
                     onOpenPuzzles = vm::openPuzzles,
+                    onOpenBoardEditor = vm::openBoardEditor,
                     onOpenMultiplayerLobby = vm::openMultiplayerLobby,
                     onOpenSettings = { showSettingsScreen = true },
                     onOpenUpdate = { updateDialogDismissed = false }
@@ -339,6 +357,12 @@ private fun ChessAppRoot(
                     onPuzzleSolved = vm::markPuzzleSolved,
                     onMoveFeedback = vm::playPuzzleFeedback,
                     onOpenSettings = { showSettingsScreen = true },
+                    onBack = vm::navigateBack
+                )
+
+                AppScreen.BOARD_EDITOR -> BoardEditorScreen(
+                    uiState = uiState,
+                    onStartCustomPosition = vm::startCustomBoardGame,
                     onBack = vm::navigateBack
                 )
 
@@ -375,6 +399,7 @@ private fun ChessAppRoot(
                     onRematch = vm::requestRematch,
                     onRespondRematch = vm::respondRematchRequest,
                     onFlipBoard = vm::flipBoard,
+                    onToggleBotPaused = vm::toggleBotMatchPaused,
                     onOpenSettings = { showSettingsScreen = true },
                     onBack = vm::navigateBack
                 )
@@ -411,6 +436,7 @@ private fun ChessAppRoot(
                 onToggleHaptics = vm::setHapticsEnabled,
                 onToggleSpokenMoves = vm::setSpokenMovesEnabled,
                 onResetPuzzles = vm::resetPuzzleProgress,
+                onResetStats = vm::resetPlayerStats,
                 onResetSettings = vm::resetSettingsToDefaults,
                 onOpenChangelog = { showChangelogScreen = true },
                 onCheckUpdates = {
@@ -446,6 +472,33 @@ private fun ChessAppRoot(
             }
         )
     }
+
+    if (showExitAppDialog) {
+        val c = ChessTheme.colors
+        AlertDialog(
+            onDismissRequest = { showExitAppDialog = false },
+            containerColor = c.cardBg,
+            titleContentColor = c.textPrimary,
+            textContentColor = c.textSecondary,
+            title = { Text("Exit Chess?") },
+            text = { Text("Are you sure you want to close the app?") },
+            confirmButton = {
+                Button(
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
+                    onClick = {
+                        showExitAppDialog = false
+                        (context as? Activity)?.finish()
+                    }
+                ) { Text("Exit", fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(shape = CircleShape, onClick = { showExitAppDialog = false }) {
+                    Text("Stay", color = c.textSecondary)
+                }
+            }
+        )
+    }
 }
 
 private enum class SettingsSection {
@@ -454,7 +507,8 @@ private enum class SettingsSection {
     PIECES_2D,
     DISPLAY,
     GAMEPLAY,
-    AUDIO
+    AUDIO,
+    STATS
 }
 
 @Composable
@@ -483,6 +537,7 @@ private fun SettingsFullScreen(
     onToggleHaptics: (Boolean) -> Unit,
     onToggleSpokenMoves: (Boolean) -> Unit,
     onResetPuzzles: () -> Unit,
+    onResetStats: () -> Unit,
     onResetSettings: () -> Unit,
     onOpenChangelog: () -> Unit,
     onCheckUpdates: () -> Unit,
@@ -564,6 +619,12 @@ private fun SettingsFullScreen(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Live interactive preview reflecting current Board Theme, Piece Style, Coordinates, Dots & Last Move
+                Text(
+                    text = "PREVIEW",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.textMuted,
+                    letterSpacing = 1.sp
+                )
                 SettingsBoardPreview(
                     boardTheme = uiState.boardTheme,
                     pieceStyle = uiState.pieceStyle,
@@ -902,7 +963,7 @@ private fun SettingsFullScreen(
                     },
                     leadingPreview = {
                         PhosphorIcon(
-                            resId = R.drawable.ic_ph_chess_knight_regular,
+                            resId = R.drawable.ic_ph_game_controller_regular,
                             contentDescription = null,
                             tint = c.iconDefault,
                             modifier = Modifier.size(20.dp)
@@ -1030,6 +1091,65 @@ private fun SettingsFullScreen(
                             onCheckedChange = onToggleSpokenMoves,
                             switchColors = switchColors
                         )
+                    }
+                }
+
+                // Collapsible Player Stats & Streaks
+                CollapsibleSettingsMenu(
+                    title = "Stats & Streaks",
+                    subtitle = "${uiState.stats.wins}W × ${uiState.stats.draws}D × ${uiState.stats.losses}L",
+                    expanded = expandedSection == SettingsSection.STATS,
+                    onToggle = {
+                        expandedSection = if (expandedSection == SettingsSection.STATS) null else SettingsSection.STATS
+                    },
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        sectionOffsets[SettingsSection.STATS] = coords.positionInParent().y.toInt()
+                    },
+                    leadingPreview = {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_chart_bar_regular,
+                            contentDescription = null,
+                            tint = c.iconDefault,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            StatPillCell("GAMES", uiState.stats.gamesPlayed.toString(), Modifier.weight(1f))
+                            StatPillCell("WINS", uiState.stats.wins.toString(), Modifier.weight(1f))
+                            StatPillCell("DRAWS", uiState.stats.draws.toString(), Modifier.weight(1f))
+                            StatPillCell("LOSSES", uiState.stats.losses.toString(), Modifier.weight(1f))
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Win Streak",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = c.textPrimary
+                                )
+                                Text(
+                                    text = "Current ${uiState.stats.currentStreak} × Best ${uiState.stats.bestStreak}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.textSecondary
+                                )
+                            }
+                            TextButton(onClick = onResetStats, shape = CircleShape) {
+                                Text("Reset", color = c.danger)
+                            }
+                        }
                     }
                 }
 
@@ -1224,6 +1344,34 @@ private fun SettingsFullScreen(
                     Text("Cancel", color = c.textSecondary)
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun StatPillCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val c = ChessTheme.colors
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = c.textPrimary
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 9.sp,
+            color = c.textMuted,
+            letterSpacing = 0.6.sp
         )
     }
 }

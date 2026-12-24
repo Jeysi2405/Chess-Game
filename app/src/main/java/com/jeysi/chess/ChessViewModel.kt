@@ -7,14 +7,18 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.jeysi.chess.audio.ChessFeedbackManager
 import com.jeysi.chess.engine.AiDifficulty
+import com.jeysi.chess.engine.CastleRights
 import com.jeysi.chess.engine.ChessAI
 import com.jeysi.chess.engine.ChessEngine
 import com.jeysi.chess.engine.ChessVariant
 import com.jeysi.chess.engine.GameState
 import com.jeysi.chess.engine.GameStatus
 import com.jeysi.chess.engine.Move
+import com.jeysi.chess.engine.OpeningBook
+import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.engine.PieceType
+import com.jeysi.chess.engine.PlayerStats
 import com.jeysi.chess.engine.Square
 import com.jeysi.chess.model.AnimationSpeed
 import com.jeysi.chess.model.AppThemeMode
@@ -49,8 +53,16 @@ enum class AppScreen {
     HOME,
     MULTIPLAYER_LOBBY,
     PUZZLES,
+    BOARD_EDITOR,
     GAME
 }
+
+data class SavedGameSummary(
+    val variant: ChessVariant,
+    val mode: GameMode,
+    val turn: PieceColor,
+    val moveCount: Int
+)
 
 data class ChessUiState(
     val screen: AppScreen = AppScreen.HOME,
@@ -79,10 +91,16 @@ data class ChessUiState(
     val hapticsEnabled: Boolean = true,
     val spokenMovesEnabled: Boolean = false,
     val gameState: GameState = ChessEngine.initialState(),
+    val openingName: String? = null,
     val evalCentipawns: Int = 0,
     val solvedPuzzleIds: Set<String> = emptySet(),
+    val stats: PlayerStats = PlayerStats(),
+    val savedGameSummary: SavedGameSummary? = null,
+    val isBotMatchPaused: Boolean = false,
     val selectedSquare: Square? = null,
     val selectedDropPiece: PieceType? = null,
+    val premoveSelectedSquare: Square? = null,
+    val queuedPremove: Pair<Square, Square>? = null,
     val legalMovesForSelection: List<Move> = emptyList(),
     val pendingPromotion: Pair<Square, Square>? = null,
     val pendingConfirmMove: Pair<Square, Square>? = null,
@@ -111,12 +129,26 @@ data class ChessUiState(
     val isMultiplayer: Boolean
         get() = config.mode == GameMode.HOTSPOT_MULTIPLAYER || config.mode == GameMode.BLUETOOTH_MULTIPLAYER
 
+    val localUserColor: PieceColor?
+        get() = when (config.mode) {
+            GameMode.VS_AI -> config.playerColor
+            GameMode.HOTSPOT_MULTIPLAYER, GameMode.BLUETOOTH_MULTIPLAYER -> localMultiplayerColor
+            else -> null
+        }
+
+    val canQueuePremove: Boolean
+        get() = !gameState.status.isGameOver &&
+            localUserColor != null &&
+            localUserColor != gameState.turn &&
+            (!isMultiplayer || connectionState is ConnectionState.Connected)
+
     val canLocalUserMove: Boolean
         get() {
             if (gameState.status.isGameOver || isAiThinking) return false
             return when (config.mode) {
                 GameMode.PASS_AND_PLAY -> true
                 GameMode.VS_AI -> gameState.turn == config.playerColor
+                GameMode.COMPUTER_VS_COMPUTER -> false
                 GameMode.HOTSPOT_MULTIPLAYER, GameMode.BLUETOOTH_MULTIPLAYER ->
                     localMultiplayerColor == gameState.turn && connectionState is ConnectionState.Connected
             }
@@ -171,6 +203,14 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             hapticsEnabled = prefs.getBoolean("haptics_enabled", true),
             spokenMovesEnabled = prefs.getBoolean("spoken_moves_enabled", false),
             solvedPuzzleIds = prefs.getStringSet("solved_puzzles", emptySet())?.toSet() ?: emptySet(),
+            stats = PlayerStats(
+                gamesPlayed = prefs.getInt("stats_games", 0),
+                wins = prefs.getInt("stats_wins", 0),
+                draws = prefs.getInt("stats_draws", 0),
+                losses = prefs.getInt("stats_losses", 0),
+                currentStreak = prefs.getInt("stats_streak", 0),
+                bestStreak = prefs.getInt("stats_best_streak", 0)
+            ),
             localPlayerName = prefs.getString("player_name", multiplayer.defaultPlayerName)
                 ?: multiplayer.defaultPlayerName
         )
@@ -178,6 +218,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     val uiState: StateFlow<ChessUiState> = _uiState.asStateFlow()
 
     private var lastLocalMode: GameMode = GameMode.VS_AI
+    private var statsRecordedForCurrentGame = false
     private var aiJob: Job? = null
     private var evalJob: Job? = null
     private var hintJob: Job? = null
@@ -190,6 +231,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         if (_uiState.value.spokenMovesEnabled) {
             feedback.ensureTtsInitialized()
         }
+        loadSavedGameSummary()
     }
 
     private fun observeMultiplayer() {
@@ -419,6 +461,293 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun openBoardEditor() {
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.BOARD_EDITOR,
+                backStack = pushScreen(it.backStack, AppScreen.BOARD_EDITOR)
+            )
+        }
+    }
+
+    fun toggleBotMatchPaused() {
+        val nextPaused = !_uiState.value.isBotMatchPaused
+        _uiState.update { it.copy(isBotMatchPaused = nextPaused) }
+        if (nextPaused) {
+            aiJob?.cancel()
+            _uiState.update { it.copy(isAiThinking = false) }
+        } else {
+            maybeTriggerAiMove()
+        }
+    }
+
+    fun resetPlayerStats() {
+        prefs.edit()
+            .remove("stats_games")
+            .remove("stats_wins")
+            .remove("stats_draws")
+            .remove("stats_losses")
+            .remove("stats_streak")
+            .remove("stats_best_streak")
+            .apply()
+        _uiState.update { it.copy(stats = PlayerStats()) }
+    }
+
+    fun dismissSavedGame() {
+        clearSavedGame()
+    }
+
+    fun resumeSavedGame() {
+        val raw = prefs.getString("saved_game_json", null) ?: return
+        runCatching {
+            val obj = org.json.JSONObject(raw)
+            val variant = ChessVariant.valueOf(obj.getString("variant"))
+            val mode = GameMode.valueOf(obj.getString("mode"))
+            val difficulty = AiDifficulty.valueOf(obj.getString("difficulty"))
+            val playerColor = PieceColor.valueOf(obj.getString("playerColor"))
+            val tc = TimeControl.byId(obj.getString("timeControlId"))
+            val fen = obj.getString("fen")
+            val whiteMs = obj.getLong("whiteMs")
+            val blackMs = obj.getLong("blackMs")
+            val whiteChecks = obj.optInt("whiteChecks", 0)
+            val blackChecks = obj.optInt("blackChecks", 0)
+
+            var restored = ChessEngine.fromFen(fen, variant).copy(
+                whiteChecksGiven = whiteChecks,
+                blackChecksGiven = blackChecks
+            )
+            if (variant == ChessVariant.CRAZYHOUSE) {
+                val wpObj = obj.optJSONObject("whitePocket")
+                val bpObj = obj.optJSONObject("blackPocket")
+                val wp = mutableMapOf<PieceType, Int>()
+                val bp = mutableMapOf<PieceType, Int>()
+                for (t in PieceType.pocketOrder) {
+                    val wc = wpObj?.optInt(t.name, 0) ?: 0
+                    val bc = bpObj?.optInt(t.name, 0) ?: 0
+                    if (wc > 0) wp[t] = wc
+                    if (bc > 0) bp[t] = bc
+                }
+                restored = restored.copy(whitePocket = wp, blackPocket = bp)
+            }
+
+            val cfg = NewGameConfig(
+                mode = mode,
+                variant = variant,
+                playerColor = playerColor,
+                aiDifficulty = difficulty,
+                timeControl = tc
+            )
+            val whiteName = when (mode) {
+                GameMode.VS_AI -> if (playerColor == PieceColor.WHITE) "You" else "Computer (${difficulty.displayName})"
+                GameMode.COMPUTER_VS_COMPUTER -> "Computer White"
+                else -> "White"
+            }
+            val blackName = when (mode) {
+                GameMode.VS_AI -> if (playerColor == PieceColor.BLACK) "You" else "Computer (${difficulty.displayName})"
+                GameMode.COMPUTER_VS_COMPUTER -> "Computer Black"
+                else -> "Black"
+            }
+            statsRecordedForCurrentGame = false
+            _uiState.update {
+                it.copy(
+                    screen = AppScreen.GAME,
+                    backStack = pushScreen(it.backStack, AppScreen.GAME),
+                    config = cfg,
+                    gameState = restored,
+                    openingName = null,
+                    selectedSquare = null,
+                    selectedDropPiece = null,
+                    premoveSelectedSquare = null,
+                    queuedPremove = null,
+                    legalMovesForSelection = emptyList(),
+                    pendingPromotion = null,
+                    pendingConfirmMove = null,
+                    hintMove = null,
+                    isAiThinking = false,
+                    isBotMatchPaused = false,
+                    flipped = mode == GameMode.VS_AI && playerColor == PieceColor.BLACK,
+                    whiteTimeMs = whiteMs,
+                    blackTimeMs = blackMs,
+                    whitePlayerName = whiteName,
+                    blackPlayerName = blackName
+                )
+            }
+            startClockLoopIfNeeded()
+            refreshLiveEval(restored)
+            maybeTriggerAiMove()
+        }.onFailure {
+            clearSavedGame()
+        }
+    }
+
+    private fun saveCurrentGameIfNeeded(state: GameState) {
+        val st = _uiState.value
+        if (st.isMultiplayer || state.status.isGameOver || state.history.isEmpty()) {
+            if (state.status.isGameOver) clearSavedGame()
+            return
+        }
+        runCatching {
+            val obj = org.json.JSONObject().apply {
+                put("variant", state.variant.name)
+                put("mode", st.config.mode.name)
+                put("difficulty", st.config.aiDifficulty.name)
+                put("playerColor", st.config.playerColor.name)
+                put("timeControlId", st.config.timeControl.id)
+                put("fen", ChessEngine.toFen(state))
+                put("whiteMs", st.whiteTimeMs)
+                put("blackMs", st.blackTimeMs)
+                put("whiteChecks", state.whiteChecksGiven)
+                put("blackChecks", state.blackChecksGiven)
+                put("moveCount", (state.history.size + 1) / 2)
+                if (state.variant == ChessVariant.CRAZYHOUSE) {
+                    val wp = org.json.JSONObject()
+                    state.whitePocket.forEach { (k, v) -> wp.put(k.name, v) }
+                    val bp = org.json.JSONObject()
+                    state.blackPocket.forEach { (k, v) -> bp.put(k.name, v) }
+                    put("whitePocket", wp)
+                    put("blackPocket", bp)
+                }
+            }
+            prefs.edit().putString("saved_game_json", obj.toString()).apply()
+            _uiState.update {
+                it.copy(
+                    savedGameSummary = SavedGameSummary(
+                        variant = state.variant,
+                        mode = st.config.mode,
+                        turn = state.turn,
+                        moveCount = (state.history.size + 1) / 2
+                    )
+                )
+            }
+        }
+    }
+
+    private fun clearSavedGame() {
+        prefs.edit().remove("saved_game_json").apply()
+        _uiState.update { it.copy(savedGameSummary = null) }
+    }
+
+    private fun loadSavedGameSummary() {
+        val raw = prefs.getString("saved_game_json", null) ?: return
+        runCatching {
+            val obj = org.json.JSONObject(raw)
+            val variant = ChessVariant.valueOf(obj.getString("variant"))
+            val mode = GameMode.valueOf(obj.getString("mode"))
+            val fen = obj.getString("fen")
+            val turn = if (fen.split(" ").getOrNull(1) == "b") PieceColor.BLACK else PieceColor.WHITE
+            val moves = obj.optInt("moveCount", 1).coerceAtLeast(1)
+            _uiState.update {
+                it.copy(savedGameSummary = SavedGameSummary(variant, mode, turn, moves))
+            }
+        }.onFailure {
+            clearSavedGame()
+        }
+    }
+
+    private fun recordGameOutcomeIfFinished(status: GameStatus) {
+        if (!status.isGameOver || statsRecordedForCurrentGame) return
+        val st = _uiState.value
+        if (st.config.mode == GameMode.COMPUTER_VS_COMPUTER) return
+        statsRecordedForCurrentGame = true
+        clearSavedGame()
+
+        val winner: PieceColor? = when (status) {
+            is GameStatus.Checkmate -> status.winner
+            is GameStatus.VariantWin -> status.winner
+            is GameStatus.Resigned -> status.winner
+            is GameStatus.Timeout -> status.winner
+            else -> null
+        }
+        val cur = st.stats
+        val localColor = st.localUserColor
+        val nextStats = when {
+            winner == null -> cur.copy(
+                gamesPlayed = cur.gamesPlayed + 1,
+                draws = cur.draws + 1,
+                currentStreak = 0
+            )
+            localColor == null || winner == localColor -> {
+                val ns = cur.currentStreak + 1
+                cur.copy(
+                    gamesPlayed = cur.gamesPlayed + 1,
+                    wins = cur.wins + 1,
+                    currentStreak = ns,
+                    bestStreak = maxOf(cur.bestStreak, ns)
+                )
+            }
+            else -> cur.copy(
+                gamesPlayed = cur.gamesPlayed + 1,
+                losses = cur.losses + 1,
+                currentStreak = 0
+            )
+        }
+        prefs.edit()
+            .putInt("stats_games", nextStats.gamesPlayed)
+            .putInt("stats_wins", nextStats.wins)
+            .putInt("stats_draws", nextStats.draws)
+            .putInt("stats_losses", nextStats.losses)
+            .putInt("stats_streak", nextStats.currentStreak)
+            .putInt("stats_best_streak", nextStats.bestStreak)
+            .apply()
+        _uiState.update { it.copy(stats = nextStats) }
+    }
+
+    fun startCustomBoardGame(board: List<Piece?>, turn: PieceColor, mode: GameMode) {
+        aiJob?.cancel()
+        hintJob?.cancel()
+        clockJob?.cancel()
+        multiplayer.disconnectAll()
+        statsRecordedForCurrentGame = false
+
+        val initial = GameState(
+            board = board,
+            turn = turn,
+            castleRights = CastleRights(false, false, false, false),
+            variant = ChessVariant.STANDARD
+        )
+        val evaluated = initial.copy(
+            positionCounts = mapOf(ChessEngine.positionKey(initial) to 1),
+            status = if (ChessEngine.isInCheck(board, turn)) GameStatus.Check(turn) else GameStatus.InProgress
+        )
+        val cfg = _uiState.value.config.copy(mode = mode, variant = ChessVariant.STANDARD)
+        val whiteName = if (mode == GameMode.VS_AI) {
+            if (cfg.playerColor == PieceColor.WHITE) "You" else "Computer (${cfg.aiDifficulty.displayName})"
+        } else "White"
+        val blackName = if (mode == GameMode.VS_AI) {
+            if (cfg.playerColor == PieceColor.BLACK) "You" else "Computer (${cfg.aiDifficulty.displayName})"
+        } else "Black"
+
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.GAME,
+                backStack = listOf(AppScreen.HOME, AppScreen.GAME),
+                config = cfg,
+                gameState = evaluated,
+                openingName = null,
+                selectedSquare = null,
+                selectedDropPiece = null,
+                premoveSelectedSquare = null,
+                queuedPremove = null,
+                legalMovesForSelection = emptyList(),
+                pendingPromotion = null,
+                pendingConfirmMove = null,
+                hintMove = null,
+                isAiThinking = false,
+                isBotMatchPaused = false,
+                flipped = mode == GameMode.VS_AI && cfg.playerColor == PieceColor.BLACK,
+                whiteTimeMs = cfg.timeControl.initialMillis,
+                blackTimeMs = cfg.timeControl.initialMillis,
+                whitePlayerName = whiteName,
+                blackPlayerName = blackName,
+                localMultiplayerColor = null,
+                activeMultiplayerTransport = null
+            )
+        }
+        startClockLoopIfNeeded()
+        refreshLiveEval(evaluated)
+        maybeTriggerAiMove()
+    }
+
     fun markPuzzleSolved(puzzleId: String) {
         val next = _uiState.value.solvedPuzzleIds + puzzleId
         prefs.edit().putStringSet("solved_puzzles", next).apply()
@@ -600,16 +929,22 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         hintJob?.cancel()
         clockJob?.cancel()
         multiplayer.disconnectAll()
+        statsRecordedForCurrentGame = false
 
-        val resolvedMode = if (mode == GameMode.VS_AI || mode == GameMode.PASS_AND_PLAY) mode else lastLocalMode
+        val resolvedMode = when (mode) {
+            GameMode.VS_AI, GameMode.PASS_AND_PLAY, GameMode.COMPUTER_VS_COMPUTER -> mode
+            else -> lastLocalMode
+        }
         val cfg = _uiState.value.config.copy(mode = resolvedMode, variant = variant)
         val initial = ChessEngine.initialState(variant)
         val whiteName = when (cfg.mode) {
             GameMode.VS_AI -> if (cfg.playerColor == PieceColor.WHITE) "You" else "Computer (${cfg.aiDifficulty.displayName})"
+            GameMode.COMPUTER_VS_COMPUTER -> "Computer White"
             else -> "White"
         }
         val blackName = when (cfg.mode) {
             GameMode.VS_AI -> if (cfg.playerColor == PieceColor.BLACK) "You" else "Computer (${cfg.aiDifficulty.displayName})"
+            GameMode.COMPUTER_VS_COMPUTER -> "Computer Black"
             else -> "Black"
         }
 
@@ -619,14 +954,18 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 backStack = pushScreen(it.backStack, AppScreen.GAME),
                 config = cfg,
                 gameState = initial,
+                openingName = null,
                 selectedSquare = null,
                 selectedDropPiece = null,
+                premoveSelectedSquare = null,
+                queuedPremove = null,
                 legalMovesForSelection = emptyList(),
                 pendingPromotion = null,
                 pendingConfirmMove = null,
                 hintMove = null,
                 isAiThinking = false,
                 isComputingHint = false,
+                isBotMatchPaused = false,
                 flipped = cfg.mode == GameMode.VS_AI && cfg.playerColor == PieceColor.BLACK,
                 whiteTimeMs = cfg.timeControl.initialMillis,
                 blackTimeMs = cfg.timeControl.initialMillis,
@@ -715,7 +1054,28 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onSquareTap(square: Square) {
         val st = _uiState.value
-        if (!st.canLocalUserMove) return
+
+        // Premove queueing while waiting for opponent/Computer
+        if (!st.canLocalUserMove) {
+            if (!st.canQueuePremove) return
+            val localColor = st.localUserColor ?: return
+            val preFrom = st.premoveSelectedSquare
+            if (preFrom != null) {
+                if (preFrom == square) {
+                    _uiState.update { it.copy(premoveSelectedSquare = null, queuedPremove = null) }
+                } else {
+                    _uiState.update { it.copy(premoveSelectedSquare = null, queuedPremove = preFrom to square) }
+                }
+                return
+            }
+            val tappedPiece = st.gameState.pieceAt(square)
+            if (tappedPiece != null && tappedPiece.color == localColor) {
+                _uiState.update { it.copy(premoveSelectedSquare = square, queuedPremove = null) }
+            } else {
+                _uiState.update { it.copy(premoveSelectedSquare = null, queuedPremove = null) }
+            }
+            return
+        }
 
         val dropType = st.selectedDropPiece
         if (dropType != null) {
@@ -864,7 +1224,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         refreshLiveEval(nextState)
         if (nextState.status.isGameOver) {
             clockJob?.cancel()
+            recordGameOutcomeIfFinished(nextState.status)
         } else {
+            saveCurrentGameIfNeeded(nextState)
             maybeTriggerAiMove()
         }
     }
@@ -897,9 +1259,13 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         val shouldAutoFlip = st.config.mode == GameMode.PASS_AND_PLAY &&
             st.autoFlipPassAndPlay &&
             !nextState.status.isGameOver
+        val detectedOpening = if (nextState.variant == ChessVariant.STANDARD) {
+            OpeningBook.detect(nextState.history) ?: st.openingName
+        } else null
         _uiState.update {
             it.copy(
                 gameState = nextState,
+                openingName = detectedOpening,
                 selectedSquare = null,
                 legalMovesForSelection = emptyList(),
                 pendingPromotion = null,
@@ -939,29 +1305,56 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
         if (nextState.status.isGameOver) {
             clockJob?.cancel()
+            recordGameOutcomeIfFinished(nextState.status)
         } else {
+            saveCurrentGameIfNeeded(nextState)
+            val afterState = _uiState.value
+            val premove = afterState.queuedPremove
+            if (premove != null && afterState.canLocalUserMove) {
+                _uiState.update { it.copy(queuedPremove = null, premoveSelectedSquare = null) }
+                val legal = ChessEngine.legalMovesFrom(nextState, premove.first).any { it.to == premove.second }
+                if (legal) {
+                    val promo = if (ChessEngine.isPromotionMove(nextState, premove.first, premove.second)) {
+                        PieceType.QUEEN
+                    } else null
+                    commitMove(premove.first, premove.second, promotion = promo, isRemote = false)
+                    return
+                }
+            }
             maybeTriggerAiMove()
         }
     }
 
     private fun maybeTriggerAiMove() {
         val st = _uiState.value
-        if (st.config.mode != GameMode.VS_AI) return
         if (st.gameState.status.isGameOver) return
-        if (st.gameState.turn == st.config.playerColor) return
+        val isBotVsBot = st.config.mode == GameMode.COMPUTER_VS_COMPUTER
+        if (isBotVsBot && st.isBotMatchPaused) return
+        if (!isBotVsBot) {
+            if (st.config.mode != GameMode.VS_AI) return
+            if (st.gameState.turn == st.config.playerColor) return
+        }
 
         aiJob?.cancel()
         aiJob = viewModelScope.launch {
             _uiState.update { it.copy(isAiThinking = true) }
             val start = SystemClock.elapsedRealtime()
-            val minThinkMs = when (st.computerPace) {
-                ComputerPace.INSTANT -> 0L
-                ComputerPace.NATURAL -> if ((0..3).random() == 0) {
-                    (2800L..4200L).random()
-                } else {
-                    (1200L..2600L).random()
+            val minThinkMs = if (isBotVsBot) {
+                when (st.computerPace) {
+                    ComputerPace.INSTANT -> 350L
+                    ComputerPace.NATURAL -> (700L..1200L).random()
+                    ComputerPace.THOUGHTFUL -> (1300L..2000L).random()
                 }
-                ComputerPace.THOUGHTFUL -> (2400L..5200L).random()
+            } else {
+                when (st.computerPace) {
+                    ComputerPace.INSTANT -> 0L
+                    ComputerPace.NATURAL -> if ((0..3).random() == 0) {
+                        (2800L..4200L).random()
+                    } else {
+                        (1200L..2600L).random()
+                    }
+                    ComputerPace.THOUGHTFUL -> (2400L..5200L).random()
+                }
             }
             val bestMove = withContext(Dispatchers.Default) {
                 ChessAI.findBestMove(st.gameState, st.config.aiDifficulty)
@@ -1097,6 +1490,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(gameState = ChessEngine.resign(it.gameState, resigningColor))
         }
+        recordGameOutcomeIfFinished(_uiState.value.gameState.status)
     }
 
     fun requestRematch() {
