@@ -51,6 +51,7 @@ import kotlinx.coroutines.withContext
 
 enum class AppScreen {
     HOME,
+    OTHER_GAMES,
     MULTIPLAYER_LOBBY,
     PUZZLES,
     BOARD_EDITOR,
@@ -720,7 +721,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 screen = AppScreen.GAME,
-                backStack = listOf(AppScreen.HOME, AppScreen.GAME),
+                backStack = pushScreen(it.backStack, AppScreen.GAME),
                 config = cfg,
                 gameState = evaluated,
                 openingName = null,
@@ -805,6 +806,15 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun pushScreen(stack: List<AppScreen>, target: AppScreen): List<AppScreen> =
         if (stack.lastOrNull() == target) stack else stack + target
+
+    fun openOtherGames() {
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.OTHER_GAMES,
+                backStack = pushScreen(it.backStack, AppScreen.OTHER_GAMES)
+            )
+        }
+    }
 
     fun openMultiplayerLobby(transport: MultiplayerTransportType) {
         val mode = if (transport == MultiplayerTransportType.HOTSPOT_WIFI) {

@@ -104,6 +104,7 @@ import com.jeysi.chess.ui.screens.BoardEditorScreen
 import com.jeysi.chess.ui.screens.GameScreen
 import com.jeysi.chess.ui.screens.HomeScreen
 import com.jeysi.chess.ui.screens.MultiplayerLobbyScreen
+import com.jeysi.chess.ui.screens.OtherGamesScreen
 import com.jeysi.chess.ui.screens.PuzzleScreen
 import com.jeysi.chess.ui.screens.ThemeSwatchCard
 import com.jeysi.chess.ui.theme.AndroidChessTheme
@@ -149,6 +150,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.25.0" to listOf(
+        "~ Made Other Chess Game a full-screen page with Chess Variants, Opponent selector, Board Editor, and a pinned Start button."
+    ),
     "v1.24.0" to listOf(
         "+ Added Atomic Chess, Horde Chess, and Fog of War (Dark Chess) under Other Chess Game.",
         "+ Added Computer vs Computer spectator mode with Pause / Resume.",
@@ -342,14 +346,19 @@ private fun ChessAppRoot(
                     onSelectDifficulty = vm::setAiDifficulty,
                     onSelectTimeControl = vm::setTimeControl,
                     onStartLocalGame = vm::startLocalGame,
-                    onStartVariantGame = vm::startVariantGame,
+                    onOpenOtherGames = vm::openOtherGames,
                     onResumeSavedGame = vm::resumeSavedGame,
                     onDismissSavedGame = vm::dismissSavedGame,
                     onOpenPuzzles = vm::openPuzzles,
-                    onOpenBoardEditor = vm::openBoardEditor,
                     onOpenMultiplayerLobby = vm::openMultiplayerLobby,
                     onOpenSettings = { showSettingsScreen = true },
                     onOpenUpdate = { updateDialogDismissed = false }
+                )
+
+                AppScreen.OTHER_GAMES -> OtherGamesScreen(
+                    onStartVariantGame = vm::startVariantGame,
+                    onOpenBoardEditor = vm::openBoardEditor,
+                    onBack = vm::navigateBack
                 )
 
                 AppScreen.PUZZLES -> PuzzleScreen(

@@ -8,7 +8,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -35,7 +34,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,7 +62,6 @@ import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.multiplayer.MultiplayerTransportType
 import com.jeysi.chess.ui.components.AnimatedColorToggle
 import com.jeysi.chess.ui.components.AnimatedIconButton
-import com.jeysi.chess.ui.components.AnimatedSegmentedToggle
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.SmoothBottomSheet
 import com.jeysi.chess.ui.components.TimeControlSheet
@@ -79,11 +76,10 @@ fun HomeScreen(
     onSelectDifficulty: (AiDifficulty) -> Unit,
     onSelectTimeControl: (TimeControl) -> Unit,
     onStartLocalGame: () -> Unit,
-    onStartVariantGame: (ChessVariant, GameMode) -> Unit,
+    onOpenOtherGames: () -> Unit,
     onResumeSavedGame: () -> Unit,
     onDismissSavedGame: () -> Unit,
     onOpenPuzzles: () -> Unit,
-    onOpenBoardEditor: () -> Unit,
     onOpenMultiplayerLobby: (MultiplayerTransportType) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenUpdate: () -> Unit
@@ -92,9 +88,6 @@ fun HomeScreen(
     val hasUpdate = uiState.updateState is UpdateState.UpdateAvailable
     var showTimeSheet by remember { mutableStateOf(false) }
     var showDifficultySheet by remember { mutableStateOf(false) }
-    var showOtherGamesSheet by remember { mutableStateOf(false) }
-    var pickedVariant by remember { mutableStateOf(ChessVariant.CRAZYHOUSE) }
-    var pickedVariantMode by remember { mutableStateOf(GameMode.VS_AI) }
 
     Scaffold(
         containerColor = c.screenBg,
@@ -286,7 +279,7 @@ fun HomeScreen(
                         filledIcon = R.drawable.ic_ph_chess_pawn_regular,
                         selected = false,
                         showTrailingCaret = true,
-                        onClick = { showOtherGamesSheet = true },
+                        onClick = onOpenOtherGames,
                         modifier = Modifier
                             .weight(1.15f)
                             .fillMaxHeight()
@@ -389,124 +382,6 @@ fun HomeScreen(
             }
 
             Spacer(Modifier.height(16.dp))
-        }
-    }
-
-    if (showOtherGamesSheet) {
-        val variantChoices = ChessVariant.otherVariants
-        val modeChoices = listOf(GameMode.VS_AI, GameMode.PASS_AND_PLAY, GameMode.COMPUTER_VS_COMPUTER)
-        SmoothBottomSheet(
-            title = "Other Chess Game",
-            onDismiss = { showOtherGamesSheet = false }
-        ) {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                val containerShape = RoundedCornerShape(18.dp)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(containerShape)
-                        .background(c.screenBg)
-                        .border(1.dp, c.border, containerShape)
-                ) {
-                    variantChoices.forEachIndexed { idx, variant ->
-                        val isSel = pickedVariant == variant
-                        val rowBg by animateColorAsState(
-                            targetValue = if (isSel) c.cardSelectedBg else c.screenBg,
-                            animationSpec = tween(180),
-                            label = "variantRowBg"
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(rowBg)
-                                .clickable { pickedVariant = variant }
-                                .padding(horizontal = 16.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = variant.displayName,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = c.textPrimary
-                                )
-                                Text(
-                                    text = variant.subtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.textSecondary
-                                )
-                            }
-                            if (isSel) {
-                                PhosphorIcon(
-                                    resId = R.drawable.ic_ph_check_regular,
-                                    contentDescription = null,
-                                    tint = c.iconActive,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                        if (idx < variantChoices.lastIndex) {
-                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-                        }
-                    }
-                }
-
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionLabel("OPPONENT")
-                    AnimatedSegmentedToggle(
-                        options = modeChoices,
-                        selected = pickedVariantMode,
-                        labelOf = { it.title },
-                        onSelect = { pickedVariantMode = it }
-                    )
-                }
-
-                Button(
-                    onClick = {
-                        showOtherGamesSheet = false
-                        onStartVariantGame(pickedVariant, pickedVariantMode)
-                    },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = c.accentBg,
-                        contentColor = c.accentFg
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                ) {
-                    Text(
-                        text = "Start ${pickedVariant.displayName}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-
-                OutlinedButton(
-                    onClick = {
-                        showOtherGamesSheet = false
-                        onOpenBoardEditor()
-                    },
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, c.border),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(46.dp)
-                ) {
-                    PhosphorIcon(
-                        resId = R.drawable.ic_ph_pencil_regular,
-                        contentDescription = null,
-                        tint = c.textPrimary,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("Board Editor (Custom Position)", fontWeight = FontWeight.Medium)
-                }
-            }
         }
     }
 
