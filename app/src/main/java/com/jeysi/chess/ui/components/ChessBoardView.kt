@@ -844,7 +844,7 @@ fun ChessBoardView(
             // Floating move-rating badge with spring pop-in on the destination square
             val badgeRating = activeMoveRating
             val badgeDestSq = activeLastMove?.to
-            if (badgeReady && badgeRating != null && badgeDestSq != null) {
+            if (badgeRating != null && badgeDestSq != null && (animatingMove == null || moveProgress.value >= 0.95f)) {
                 val destFogged = !isReviewingHistory && fogVisibleSquares != null && badgeDestSq.index !in fogVisibleSquares
                 if (!destFogged) {
                     val (dc, dr) = squareToColRow(badgeDestSq)

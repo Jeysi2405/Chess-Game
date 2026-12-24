@@ -3,11 +3,14 @@ package com.jeysi.chess.ui.screens
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -38,18 +41,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jeysi.chess.ChessUiState
@@ -90,7 +94,16 @@ fun HomeScreen(
     onOpenUpdate: () -> Unit
 ) {
     val c = ChessTheme.colors
+    val scrollState = rememberScrollState()
+    val showHeaderDivider by remember { derivedStateOf { scrollState.value > 8 } }
+    val headerDividerAlpha by animateFloatAsState(
+        targetValue = if (showHeaderDivider) 1f else 0f,
+        animationSpec = tween(160),
+        label = "homeHeaderDivider"
+    )
+
     val hasUpdate = uiState.updateState is UpdateState.UpdateAvailable
+    val isVsComputer = uiState.config.mode == GameMode.VS_AI
     var showTimeSheet by remember { mutableStateOf(false) }
     var showDifficultySheet by remember { mutableStateOf(false) }
 
@@ -98,120 +111,145 @@ fun HomeScreen(
         containerColor = c.screenBg,
         contentColor = c.textPrimary,
         topBar = {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(c.screenBg)
                     .statusBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(0.75.dp, c.border, RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Image(
-                            painter = painterResource(R.drawable.ic_launcher_background),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        Image(
-                            painter = painterResource(R.drawable.ic_launcher_foreground),
-                            contentDescription = "Chess logo",
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(51.dp)
-                        )
-                    }
-                    Text(
-                        text = "Chess",
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = c.textPrimary
-                    )
-                }
-
-                // Download icon with red dot indicator when an update is found
-                AnimatedVisibility(
-                    visible = hasUpdate,
-                    enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.85f, animationSpec = tween(220)),
-                    exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.85f, animationSpec = tween(180))
-                ) {
-                    Box(modifier = Modifier.padding(end = 6.dp)) {
-                        AnimatedIconButton(
-                            resId = R.drawable.ic_ph_download_simple_regular,
-                            contentDescription = "Download update",
-                            onClick = onOpenUpdate,
-                            tint = c.iconActive,
-                            iconSize = 19.dp,
-                            touchSize = 38.dp,
-                            outlined = true
-                        )
                         Box(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(6.dp)
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(c.danger)
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .border(0.75.dp, c.border, RoundedCornerShape(10.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_launcher_background),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Image(
+                                painter = painterResource(R.drawable.ic_launcher_foreground),
+                                contentDescription = "Chess logo",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(51.dp)
+                            )
+                        }
+                        Text(
+                            text = "Chess",
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = c.textPrimary
                         )
                     }
+
+                    // Download icon with red dot indicator when an update is found
+                    AnimatedVisibility(
+                        visible = hasUpdate,
+                        enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.85f, animationSpec = tween(220)),
+                        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.85f, animationSpec = tween(180))
+                    ) {
+                        Box(modifier = Modifier.padding(end = 6.dp)) {
+                            AnimatedIconButton(
+                                resId = R.drawable.ic_ph_download_simple_regular,
+                                contentDescription = "Download update",
+                                onClick = onOpenUpdate,
+                                tint = c.iconActive,
+                                iconSize = 18.dp,
+                                touchSize = 38.dp,
+                                outlined = true
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(c.danger)
+                            )
+                        }
+                    }
+
+                    AnimatedIconButton(
+                        resId = R.drawable.ic_ph_clock_counter_clockwise_regular,
+                        contentDescription = "Match History",
+                        onClick = onOpenMatchHistory,
+                        tint = c.iconDefault,
+                        iconSize = 21.dp,
+                        touchSize = 40.dp,
+                        clickRotationDelta = -30f
+                    )
+
+                    AnimatedIconButton(
+                        resId = R.drawable.ic_ph_gear_six_regular,
+                        contentDescription = "Settings",
+                        onClick = onOpenSettings,
+                        tint = c.iconDefault,
+                        iconSize = 21.dp,
+                        touchSize = 40.dp,
+                        clickRotationDelta = 60f
+                    )
                 }
-
-                AnimatedIconButton(
-                    resId = R.drawable.ic_ph_clock_counter_clockwise_regular,
-                    contentDescription = "Match History",
-                    onClick = onOpenMatchHistory,
-                    tint = c.iconDefault,
-                    iconSize = 21.dp,
-                    touchSize = 42.dp,
-                    clickRotationDelta = -30f
-                )
-
-                AnimatedIconButton(
-                    resId = R.drawable.ic_ph_gear_six_regular,
-                    contentDescription = "Settings",
-                    onClick = onOpenSettings,
-                    tint = c.iconDefault,
-                    iconSize = 22.dp,
-                    touchSize = 42.dp,
-                    clickRotationDelta = 60f
+                HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = c.divider,
+                    modifier = Modifier.alpha(headerDividerAlpha)
                 )
             }
         },
         bottomBar = {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .background(c.screenBg)
                     .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
             ) {
-                val startInteraction = remember { MutableInteractionSource() }
-                Button(
-                    onClick = onStartLocalGame,
-                    interactionSource = startInteraction,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = c.accentBg,
-                        contentColor = c.accentFg
-                    ),
+                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
-                        .pressBounce(startInteraction),
-                    shape = CircleShape
+                        .padding(horizontal = 20.dp, vertical = 14.dp)
                 ) {
-                    Text(
-                        text = "Start Game",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    val startInteraction = remember { MutableInteractionSource() }
+                    Button(
+                        onClick = onStartLocalGame,
+                        interactionSource = startInteraction,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.accentBg,
+                            contentColor = c.accentFg
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(54.dp)
+                            .pressBounce(startInteraction),
+                        shape = CircleShape
+                    ) {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_play_fill,
+                            contentDescription = null,
+                            tint = c.accentFg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(9.dp))
+                        Text(
+                            text = if (isVsComputer) "Play vs Computer" else "Start Pass & Play",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
@@ -220,8 +258,9 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .verticalScroll(scrollState)
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             // Auto-Saved Resume Game Card
             uiState.savedGameSummary?.let { saved ->
@@ -229,23 +268,30 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(bottom = 16.dp)
                         .staggeredEntrance(0)
                         .clip(shape)
-                        .background(c.cardSelectedBg)
-                        .border(1.25.dp, c.borderSelected.copy(alpha = 0.55f), shape)
-                        .tactilePressScale(onClick = onResumeSavedGame)
-                        .padding(horizontal = 16.dp, vertical = 13.dp),
+                        .background(c.cardBg)
+                        .border(1.25.dp, c.borderSelected.copy(alpha = 0.45f), shape)
+                        .tactilePressScale(pressedScale = 0.985f, onClick = onResumeSavedGame)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    PhosphorIcon(
-                        resId = R.drawable.ic_ph_play_fill,
-                        contentDescription = null,
-                        tint = c.iconActive,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(c.accentBg),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_play_fill,
+                            contentDescription = null,
+                            tint = c.accentFg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                     Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Text(
                             text = "Resume Game",
                             style = MaterialTheme.typography.titleSmall,
@@ -255,8 +301,10 @@ fun HomeScreen(
                         val turnLabel = if (saved.turn == PieceColor.WHITE) "White" else "Black"
                         Text(
                             text = "${saved.variant.displayName} × $turnLabel × Move ${saved.moveCount}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.textSecondary
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = c.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     AnimatedIconButton(
@@ -265,88 +313,90 @@ fun HomeScreen(
                         onClick = onDismissSavedGame,
                         tint = c.textMuted,
                         iconSize = 14.dp,
-                        touchSize = 30.dp
+                        touchSize = 32.dp
                     )
                 }
             }
 
-            // Bento Grid for Chess Modes
-            SectionLabel("MODE")
-            Spacer(Modifier.height(10.dp))
-
+            // Bento Mode Grid
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                BentoHeroCard(
+                SectionLabel("PLAY")
+
+                // Row 1: Primary Hero — vs Computer
+                BentoModeHeroCard(
                     title = GameMode.VS_AI.title,
-                    meta = "${uiState.config.aiDifficulty.displayName} × ${uiState.config.sidePreference.label}",
+                    meta = "${uiState.config.aiDifficulty.displayName} × ${uiState.config.sidePreference.label} × ${uiState.config.timeControl.label}",
                     regularIcon = R.drawable.ic_ph_robot_regular,
                     filledIcon = R.drawable.ic_ph_robot_fill,
-                    selected = uiState.config.mode == GameMode.VS_AI,
+                    selected = isVsComputer,
                     onClick = { onSelectMode(GameMode.VS_AI) },
                     modifier = Modifier.staggeredEntrance(1)
                 )
 
-                // Other Chess Game + Built-in Puzzles row right under vs Computer
+                // Row 2: Other Chess Game + Puzzles
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(104.dp)
+                        .height(114.dp)
                         .staggeredEntrance(2),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    BentoTallCard(
+                    BentoTileCard(
                         title = "Other Chess Game",
-                        meta = "${ChessVariant.otherVariants.size} variants",
+                        meta = "${ChessVariant.otherVariants.size} variants × Tools",
                         regularIcon = R.drawable.ic_ph_chess_pawn_regular,
                         filledIcon = R.drawable.ic_ph_chess_pawn_regular,
                         selected = false,
-                        showTrailingCaret = true,
+                        isNavigation = true,
                         onClick = onOpenOtherGames,
                         modifier = Modifier
-                            .weight(1.15f)
+                            .weight(1f)
                             .fillMaxHeight()
                     )
 
-                    BentoTallCard(
+                    BentoTileCard(
                         title = "Puzzles",
                         meta = "${uiState.solvedPuzzleIds.size}/20 solved",
                         regularIcon = R.drawable.ic_ph_strategy_regular,
                         filledIcon = R.drawable.ic_ph_strategy_regular,
                         selected = false,
-                        showTrailingCaret = true,
+                        isNavigation = true,
+                        progressFraction = (uiState.solvedPuzzleIds.size / 20f).coerceIn(0f, 1f),
                         onClick = onOpenPuzzles,
                         modifier = Modifier
-                            .weight(0.85f)
+                            .weight(1f)
                             .fillMaxHeight()
                     )
                 }
 
+                // Row 3: Pass & Play + Multiplayer
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(132.dp)
+                        .height(114.dp)
                         .staggeredEntrance(3),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    BentoTallCard(
+                    BentoTileCard(
                         title = GameMode.PASS_AND_PLAY.title,
                         meta = "Local 2P",
                         regularIcon = R.drawable.ic_ph_users_regular,
                         filledIcon = R.drawable.ic_ph_users_fill,
                         selected = uiState.config.mode == GameMode.PASS_AND_PLAY,
-                        showTrailingCaret = false,
+                        isNavigation = false,
                         onClick = { onSelectMode(GameMode.PASS_AND_PLAY) },
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
                     )
 
-                    BentoTallCard(
+                    BentoTileCard(
                         title = "Multiplayer",
                         meta = "Wi-Fi × Bluetooth",
                         regularIcon = R.drawable.ic_ph_broadcast_regular,
                         filledIcon = R.drawable.ic_ph_broadcast_fill,
                         selected = false,
-                        showTrailingCaret = true,
+                        isNavigation = true,
                         onClick = { onOpenMultiplayerLobby(uiState.lobbyTransport) },
                         modifier = Modifier
                             .weight(1f)
@@ -355,56 +405,62 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            // Match Setup Card
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                SectionLabel("MATCH SETUP")
 
-            // Match Options
-            SectionLabel("MATCH")
-            Spacer(Modifier.height(10.dp))
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .staggeredEntrance(4)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(c.cardBg)
-                    .border(1.dp, c.border, RoundedCornerShape(20.dp))
-                    .padding(horizontal = 16.dp)
-            ) {
-                OptionRow(
-                    label = "Time",
-                    value = uiState.config.timeControl.shortSummary(),
-                    onClick = { showTimeSheet = true }
-                )
-
-                if (uiState.config.mode == GameMode.VS_AI) {
-                    HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .staggeredEntrance(4)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(c.cardBg)
+                        .border(1.dp, c.border, RoundedCornerShape(20.dp))
+                        .padding(horizontal = 16.dp)
+                ) {
                     OptionRow(
-                        label = "Level",
-                        value = uiState.config.aiDifficulty.displayName,
-                        onClick = { showDifficultySheet = true }
+                        label = "Time",
+                        value = uiState.config.timeControl.shortSummary(),
+                        onClick = { showTimeSheet = true }
                     )
-                    HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
+
+                    AnimatedVisibility(
+                        visible = isVsComputer,
+                        enter = expandVertically(tween(200)) + fadeIn(tween(180)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
                     ) {
-                        Text(
-                            text = "Side",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = c.textPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
-                        AnimatedSideToggle(
-                            selected = uiState.config.sidePreference,
-                            onSelect = onSelectSide
-                        )
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                            OptionRow(
+                                label = "Level",
+                                value = uiState.config.aiDifficulty.displayName,
+                                onClick = { showDifficultySheet = true }
+                            )
+                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Side",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    color = c.textPrimary,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                AnimatedSideToggle(
+                                    selected = uiState.config.sidePreference,
+                                    onSelect = onSelectSide
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(6.dp))
         }
     }
 
@@ -479,7 +535,7 @@ fun HomeScreen(
 }
 
 @Composable
-private fun BentoHeroCard(
+private fun BentoModeHeroCard(
     title: String,
     meta: String,
     @DrawableRes regularIcon: Int,
@@ -489,132 +545,218 @@ private fun BentoHeroCard(
     modifier: Modifier = Modifier
 ) {
     val c = ChessTheme.colors
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(20.dp)
     val bg by animateColorAsState(
         targetValue = if (selected) c.cardSelectedBg else c.cardBg,
-        animationSpec = tween(200),
-        label = "bentoBg"
+        animationSpec = tween(180),
+        label = "heroBg"
     )
     val borderColor by animateColorAsState(
         targetValue = if (selected) c.borderSelected else c.border,
-        animationSpec = tween(200),
-        label = "bentoBorder"
+        animationSpec = tween(180),
+        label = "heroBorder"
     )
-    val topSheen = if (selected) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.02f)
+    val iconTileBg by animateColorAsState(
+        targetValue = if (selected) c.accentBg else c.cardElevatedBg,
+        animationSpec = tween(180),
+        label = "heroIconBg"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) c.accentFg else c.iconDefault,
+        animationSpec = tween(180),
+        label = "heroIconTint"
+    )
 
-    Column(
+    Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(112.dp)
-            .tactilePressScale(onClick = onClick)
+            .tactilePressScale(pressedScale = 0.985f, onClick = onClick)
             .clip(shape)
             .background(bg)
-            .background(Brush.verticalGradient(listOf(topSheen, Color.Transparent)))
             .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.SpaceBetween
+            .padding(horizontal = 16.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        Box(
+            modifier = Modifier
+                .size(42.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(iconTileBg),
+            contentAlignment = Alignment.Center
         ) {
             PhosphorIcon(
                 resId = if (selected) filledIcon else regularIcon,
                 contentDescription = null,
-                tint = if (selected) c.iconActive else c.iconDefault,
-                modifier = Modifier.size(24.dp)
+                tint = iconTint,
+                modifier = Modifier.size(22.dp)
             )
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(if (selected) c.accentBg else c.screenBg)
-                    .border(1.dp, if (selected) c.accentBg else c.border, CircleShape)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = meta,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) c.accentFg else c.textSecondary,
-                    letterSpacing = 0.sp
-                )
-            }
         }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = if (selected) c.textPrimary else c.textSecondary
-        )
-    }
-}
-
-@Composable
-private fun BentoTallCard(
-    title: String,
-    meta: String,
-    @DrawableRes regularIcon: Int,
-    @DrawableRes filledIcon: Int,
-    selected: Boolean,
-    showTrailingCaret: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val c = ChessTheme.colors
-    val shape = RoundedCornerShape(22.dp)
-    val bg by animateColorAsState(
-        targetValue = if (selected) c.cardSelectedBg else c.cardBg,
-        animationSpec = tween(200),
-        label = "bentoBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) c.borderSelected else c.border,
-        animationSpec = tween(200),
-        label = "bentoBorder"
-    )
-    val topSheen = if (selected) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.02f)
-
-    Column(
-        modifier = modifier
-            .tactilePressScale(onClick = onClick)
-            .clip(shape)
-            .background(bg)
-            .background(Brush.verticalGradient(listOf(topSheen, Color.Transparent)))
-            .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
-            .padding(16.dp),
-        verticalArrangement = Arrangement.SpaceBetween
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        Spacer(Modifier.width(14.dp))
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            PhosphorIcon(
-                resId = if (selected) filledIcon else regularIcon,
-                contentDescription = null,
-                tint = if (selected) c.iconActive else c.iconDefault,
-                modifier = Modifier.size(24.dp)
-            )
-            if (showTrailingCaret) {
-                PhosphorIcon(
-                    resId = R.drawable.ic_ph_caret_right_regular,
-                    contentDescription = null,
-                    tint = c.textMuted,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
-                color = if (selected || showTrailingCaret) c.textPrimary else c.textSecondary
+                color = if (selected) c.textPrimary else c.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = meta,
                 style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = c.textSecondary
+                color = c.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Spacer(Modifier.width(10.dp))
+        ModeSelectionIndicator(selected = selected)
+    }
+}
+
+@Composable
+private fun BentoTileCard(
+    title: String,
+    meta: String,
+    @DrawableRes regularIcon: Int,
+    @DrawableRes filledIcon: Int,
+    selected: Boolean,
+    isNavigation: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    progressFraction: Float? = null
+) {
+    val c = ChessTheme.colors
+    val shape = RoundedCornerShape(20.dp)
+    val bg by animateColorAsState(
+        targetValue = if (selected) c.cardSelectedBg else c.cardBg,
+        animationSpec = tween(180),
+        label = "tileBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) c.borderSelected else c.border,
+        animationSpec = tween(180),
+        label = "tileBorder"
+    )
+    val iconTileBg by animateColorAsState(
+        targetValue = if (selected) c.accentBg else c.cardElevatedBg,
+        animationSpec = tween(180),
+        label = "tileIconBg"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (selected) c.accentFg else c.iconDefault,
+        animationSpec = tween(180),
+        label = "tileIconTint"
+    )
+
+    Column(
+        modifier = modifier
+            .tactilePressScale(pressedScale = 0.975f, onClick = onClick)
+            .clip(shape)
+            .background(bg)
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(iconTileBg),
+                contentAlignment = Alignment.Center
+            ) {
+                PhosphorIcon(
+                    resId = if (selected) filledIcon else regularIcon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+            if (isNavigation) {
+                PhosphorIcon(
+                    resId = R.drawable.ic_ph_caret_right_regular,
+                    contentDescription = null,
+                    tint = c.textMuted,
+                    modifier = Modifier.size(15.dp)
+                )
+            } else {
+                ModeSelectionIndicator(selected = selected)
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = if (selected || isNavigation) c.textPrimary else c.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                color = c.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (progressFraction != null) {
+                Spacer(Modifier.height(3.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                        .clip(CircleShape)
+                        .background(c.border)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(progressFraction.coerceAtLeast(0.03f))
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(c.accentBg)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ModeSelectionIndicator(selected: Boolean) {
+    val c = ChessTheme.colors
+    val fill by animateColorAsState(
+        targetValue = if (selected) c.accentBg else c.screenBg,
+        animationSpec = tween(180),
+        label = "modeCheckFill"
+    )
+    val stroke by animateColorAsState(
+        targetValue = if (selected) c.accentBg else c.border,
+        animationSpec = tween(180),
+        label = "modeCheckStroke"
+    )
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(fill)
+            .border(1.25.dp, stroke, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (selected) {
+            PhosphorIcon(
+                resId = R.drawable.ic_ph_check_regular,
+                contentDescription = "Selected",
+                tint = c.accentFg,
+                modifier = Modifier.size(12.dp)
             )
         }
     }
@@ -626,7 +768,8 @@ private fun SectionLabel(text: String) {
         text = text,
         style = MaterialTheme.typography.labelSmall,
         color = ChessTheme.colors.textMuted,
-        letterSpacing = 1.sp
+        letterSpacing = 1.1.sp,
+        modifier = Modifier.padding(start = 2.dp)
     )
 }
 
@@ -647,12 +790,13 @@ private fun OptionRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
             color = c.textPrimary,
             modifier = Modifier.weight(1f)
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
             color = c.textSecondary
         )
         Spacer(Modifier.width(6.dp))

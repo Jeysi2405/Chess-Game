@@ -40,6 +40,10 @@ import com.jeysi.chess.ui.components.OutlineCloseButton
 import com.jeysi.chess.ui.theme.ChessTheme
 
 val APP_CHANGELOG = listOf(
+    "v1.43.0" to listOf(
+        "~ Redesigned the main screen with balanced Bento cards, uniform icon tiles, clear mode check indicators, a Puzzles progress bar, and a dynamic Start button.",
+        "~ Added smooth animated match setup options and a subtle top header divider on scroll."
+    ),
     "v1.42.0" to listOf(
         "~ Redesigned Settings with cleaner unified cards, aligned icons, clearer subtitles, and a safer confirmation before resetting stats.",
         "- Removed unused code, dead theme tokens, and unsafe checks across the app for cleaner performance."
