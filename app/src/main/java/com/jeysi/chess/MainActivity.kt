@@ -143,6 +143,12 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.20.0" to listOf(
+        "+ Added 3 new chess variants under Other Chess Game: Losers Chess, King of the Hill, and Three-Check.",
+        "+ Added synthesized wooden Sound Effects and crisp Haptic Feedback for moves, captures, castling, check, and game over.",
+        "+ Added Mac Chess style Spoken Moves voice announcer using Android Text-to-Speech.",
+        "+ Added Sound Effects, Haptic Feedback, and Spoken Moves toggles inside Settings."
+    ),
     "v1.19.0" to listOf(
         "+ Added Mac Chess variants: Crazyhouse (with reserve drop tray) and Suicide / Antichess.",
         "+ Added Other Chess Game menu card under vs Computer on the home screen.",
@@ -362,6 +368,9 @@ private fun ChessAppRoot(
                 onToggleCapturedPieces = vm::setShowCapturedPieces,
                 onToggleKeepAwake = vm::setKeepScreenAwake,
                 onToggleAutoQueen = vm::setAutoQueenPromotion,
+                onToggleSound = vm::setSoundEnabled,
+                onToggleHaptics = vm::setHapticsEnabled,
+                onToggleSpokenMoves = vm::setSpokenMovesEnabled,
                 onOpenChangelog = { showChangelogScreen = true },
                 onCheckUpdates = {
                     if (uiState.updateState is UpdateState.UpdateAvailable) {
@@ -402,7 +411,8 @@ private enum class SettingsSection {
     BOARD_THEME,
     PIECES_3D,
     PIECES_2D,
-    DISPLAY
+    DISPLAY,
+    AUDIO
 }
 
 @Composable
@@ -420,6 +430,9 @@ private fun SettingsFullScreen(
     onToggleCapturedPieces: (Boolean) -> Unit,
     onToggleKeepAwake: (Boolean) -> Unit,
     onToggleAutoQueen: (Boolean) -> Unit,
+    onToggleSound: (Boolean) -> Unit,
+    onToggleHaptics: (Boolean) -> Unit,
+    onToggleSpokenMoves: (Boolean) -> Unit,
     onOpenChangelog: () -> Unit,
     onCheckUpdates: () -> Unit,
     onClose: () -> Unit
@@ -800,6 +813,62 @@ private fun SettingsFullScreen(
                             subtitle = "Promote pawns straight to Queen",
                             checked = uiState.autoQueenPromotion,
                             onCheckedChange = onToggleAutoQueen,
+                            switchColors = switchColors
+                        )
+                    }
+                }
+
+                val enabledAudioCount = listOf(
+                    uiState.soundEnabled,
+                    uiState.hapticsEnabled,
+                    uiState.spokenMovesEnabled
+                ).count { it }
+
+                CollapsibleSettingsMenu(
+                    title = "Sound & Haptics",
+                    subtitle = "$enabledAudioCount of 3 on",
+                    expanded = expandedSection == SettingsSection.AUDIO,
+                    onToggle = {
+                        expandedSection = if (expandedSection == SettingsSection.AUDIO) null else SettingsSection.AUDIO
+                    },
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        sectionOffsets[SettingsSection.AUDIO] = coords.positionInParent().y.toInt()
+                    },
+                    leadingPreview = {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_broadcast_regular,
+                            contentDescription = null,
+                            tint = c.iconDefault,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
+                        SettingsSwitchRow(
+                            title = "Sound Effects",
+                            subtitle = "Wooden move, capture & check sounds",
+                            checked = uiState.soundEnabled,
+                            onCheckedChange = onToggleSound,
+                            switchColors = switchColors
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        SettingsSwitchRow(
+                            title = "Haptic Feedback",
+                            subtitle = "Subtle vibration on moves & check",
+                            checked = uiState.hapticsEnabled,
+                            onCheckedChange = onToggleHaptics,
+                            switchColors = switchColors
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        SettingsSwitchRow(
+                            title = "Spoken Moves",
+                            subtitle = "Announce moves aloud",
+                            checked = uiState.spokenMovesEnabled,
+                            onCheckedChange = onToggleSpokenMoves,
                             switchColors = switchColors
                         )
                     }

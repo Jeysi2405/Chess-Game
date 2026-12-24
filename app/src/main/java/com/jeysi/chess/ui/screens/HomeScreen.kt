@@ -223,7 +223,7 @@ fun HomeScreen(
                 // Other Chess Game menu card directly under vs Computer
                 BentoActionRowCard(
                     title = "Other Chess Game",
-                    meta = "Crazyhouse × Suicide",
+                    meta = "Crazyhouse × Suicide × Losers × +2",
                     iconRes = R.drawable.ic_ph_list_bullets_regular,
                     onClick = { showOtherGamesSheet = true }
                 )
@@ -315,13 +315,16 @@ fun HomeScreen(
     }
 
     if (showOtherGamesSheet) {
-        val variantChoices = listOf(ChessVariant.CRAZYHOUSE, ChessVariant.SUICIDE)
+        val variantChoices = ChessVariant.otherVariants
         val modeChoices = listOf(GameMode.VS_AI, GameMode.PASS_AND_PLAY)
         SmoothBottomSheet(
             title = "Other Chess Game",
             onDismiss = { showOtherGamesSheet = false }
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
                 val containerShape = RoundedCornerShape(18.dp)
                 Column(
                     modifier = Modifier
@@ -342,7 +345,7 @@ fun HomeScreen(
                                 .fillMaxWidth()
                                 .background(rowBg)
                                 .clickable { pickedVariant = variant }
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {

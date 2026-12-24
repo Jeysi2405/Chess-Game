@@ -3,7 +3,14 @@ package com.jeysi.chess.engine
 enum class ChessVariant(val displayName: String, val subtitle: String) {
     STANDARD("Standard", "Classic chess rules"),
     CRAZYHOUSE("Crazyhouse", "Drop captured pieces back onto the board"),
-    SUICIDE("Suicide", "Captures are forced × lose all pieces to win")
+    SUICIDE("Suicide", "Forced captures × lose all pieces to win"),
+    LOSERS("Losers Chess", "Forced captures × lose all pieces or get mated"),
+    KING_OF_THE_HILL("King of the Hill", "Reach the 4 center squares with your King"),
+    THREE_CHECK("Three-Check", "Deliver check 3 times to win");
+
+    companion object {
+        val otherVariants = listOf(CRAZYHOUSE, SUICIDE, LOSERS, KING_OF_THE_HILL, THREE_CHECK)
+    }
 }
 
 enum class PieceColor {
@@ -183,7 +190,9 @@ data class StateSnapshot(
     val variant: ChessVariant = ChessVariant.STANDARD,
     val whitePocket: Map<PieceType, Int> = emptyMap(),
     val blackPocket: Map<PieceType, Int> = emptyMap(),
-    val promotedSquares: Set<Int> = emptySet()
+    val promotedSquares: Set<Int> = emptySet(),
+    val whiteChecksGiven: Int = 0,
+    val blackChecksGiven: Int = 0
 )
 
 data class MoveRecord(
@@ -207,7 +216,9 @@ data class GameState(
     val variant: ChessVariant = ChessVariant.STANDARD,
     val whitePocket: Map<PieceType, Int> = emptyMap(),
     val blackPocket: Map<PieceType, Int> = emptyMap(),
-    val promotedSquares: Set<Int> = emptySet()
+    val promotedSquares: Set<Int> = emptySet(),
+    val whiteChecksGiven: Int = 0,
+    val blackChecksGiven: Int = 0
 ) {
     fun pieceAt(square: Square): Piece? =
         if (square.isValid()) board[square.index] else null
@@ -217,6 +228,9 @@ data class GameState(
 
     fun pocketFor(color: PieceColor): Map<PieceType, Int> =
         if (color == PieceColor.WHITE) whitePocket else blackPocket
+
+    fun checksGivenBy(color: PieceColor): Int =
+        if (color == PieceColor.WHITE) whiteChecksGiven else blackChecksGiven
 
     val lastMove: Move? get() = history.lastOrNull()?.move
 
@@ -232,6 +246,8 @@ data class GameState(
         variant = variant,
         whitePocket = whitePocket,
         blackPocket = blackPocket,
-        promotedSquares = promotedSquares
+        promotedSquares = promotedSquares,
+        whiteChecksGiven = whiteChecksGiven,
+        blackChecksGiven = blackChecksGiven
     )
 }

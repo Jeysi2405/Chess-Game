@@ -352,6 +352,9 @@ fun GameScreen(
                 captured = if (topColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (topColor == PieceColor.WHITE) materialDiff else -materialDiff,
                 showCaptured = uiState.showCapturedPieces && uiState.gameState.variant != ChessVariant.CRAZYHOUSE,
+                checksGiven = if (uiState.gameState.variant == ChessVariant.THREE_CHECK) {
+                    uiState.gameState.checksGivenBy(topColor)
+                } else null,
                 timeMs = if (topColor == PieceColor.WHITE) uiState.whiteTimeMs else uiState.blackTimeMs,
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
@@ -408,6 +411,9 @@ fun GameScreen(
                 captured = if (bottomColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (bottomColor == PieceColor.WHITE) materialDiff else -materialDiff,
                 showCaptured = uiState.showCapturedPieces && uiState.gameState.variant != ChessVariant.CRAZYHOUSE,
+                checksGiven = if (uiState.gameState.variant == ChessVariant.THREE_CHECK) {
+                    uiState.gameState.checksGivenBy(bottomColor)
+                } else null,
                 timeMs = if (bottomColor == PieceColor.WHITE) uiState.whiteTimeMs else uiState.blackTimeMs,
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
@@ -1137,6 +1143,7 @@ private fun PlayerStrip(
     captured: List<PieceType>,
     advantage: Int,
     showCaptured: Boolean,
+    checksGiven: Int? = null,
     timeMs: Long,
     isUnlimited: Boolean
 ) {
@@ -1232,6 +1239,23 @@ private fun PlayerStrip(
                             fontSize = 9.sp,
                             letterSpacing = 0.6.sp,
                             color = c.turnBadgeText
+                        )
+                    }
+                }
+                if (checksGiven != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (checksGiven > 0) c.dangerBg else c.cardElevatedBg)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = "+$checksGiven/3",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (checksGiven > 0) c.dangerFg else c.textMuted
                         )
                     }
                 }

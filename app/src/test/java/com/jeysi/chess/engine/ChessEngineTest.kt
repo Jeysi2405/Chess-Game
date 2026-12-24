@@ -162,4 +162,41 @@ class ChessEngineTest {
         val suicideMove = ChessAI.findBestMove(suicide, AiDifficulty.CASUAL)
         assertNotNull(suicideMove)
     }
+
+    @Test
+    fun losersChessEnforcesCapturesAndWinsWhenNoPiecesLeft() {
+        val state = ChessEngine.fromFen("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", ChessVariant.LOSERS)
+        val legal = ChessEngine.legalMoves(state)
+        assertEquals(1, legal.size)
+        assertEquals(Square.fromAlgebraic("d5"), legal.first().to)
+
+        // When Black loses its last non-King piece, Black wins in Losers Chess
+        val afterCapture = requireNotNull(
+            ChessEngine.tryMakeMove(state, Square.fromAlgebraic("e4")!!, Square.fromAlgebraic("d5")!!)
+        )
+        assertTrue(afterCapture.status is GameStatus.VariantWin)
+        assertEquals(PieceColor.BLACK, (afterCapture.status as GameStatus.VariantWin).winner)
+    }
+
+    @Test
+    fun kingOfTheHillWinsOnCenterSquare() {
+        val state = ChessEngine.fromFen("4k3/8/8/8/8/4K3/8/8 w - - 0 1", ChessVariant.KING_OF_THE_HILL)
+        val afterHill = requireNotNull(
+            ChessEngine.tryMakeMove(state, Square.fromAlgebraic("e3")!!, Square.fromAlgebraic("e4")!!)
+        )
+        assertTrue(afterHill.status is GameStatus.VariantWin)
+        assertEquals(PieceColor.WHITE, (afterHill.status as GameStatus.VariantWin).winner)
+    }
+
+    @Test
+    fun threeCheckWinsOnThirdCheck() {
+        var state = ChessEngine.fromFen("4k3/8/8/8/8/8/4Q3/4K3 w - - 0 1", ChessVariant.THREE_CHECK)
+            .copy(whiteChecksGiven = 2)
+        val afterThirdCheck = requireNotNull(
+            ChessEngine.tryMakeMove(state, Square.fromAlgebraic("e2")!!, Square.fromAlgebraic("e6")!!)
+        )
+        assertEquals(3, afterThirdCheck.whiteChecksGiven)
+        assertTrue(afterThirdCheck.status is GameStatus.VariantWin)
+        assertEquals(PieceColor.WHITE, (afterThirdCheck.status as GameStatus.VariantWin).winner)
+    }
 }

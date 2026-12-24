@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.jeysi.chess.audio.ChessFeedbackManager
 import com.jeysi.chess.engine.AiDifficulty
 import com.jeysi.chess.engine.ChessAI
 import com.jeysi.chess.engine.ChessEngine
@@ -63,6 +64,9 @@ data class ChessUiState(
     val showCapturedPieces: Boolean = true,
     val keepScreenAwake: Boolean = true,
     val autoQueenPromotion: Boolean = false,
+    val soundEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true,
+    val spokenMovesEnabled: Boolean = false,
     val gameState: GameState = ChessEngine.initialState(),
     val selectedSquare: Square? = null,
     val selectedDropPiece: PieceType? = null,
@@ -109,6 +113,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefs = application.getSharedPreferences("chess_prefs", Context.MODE_PRIVATE)
     val multiplayer = MultiplayerManager(application)
+    private val feedback = ChessFeedbackManager(application)
 
     private val _uiState = MutableStateFlow(
         ChessUiState(
@@ -135,6 +140,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             showCapturedPieces = prefs.getBoolean("show_captured_pieces", true),
             keepScreenAwake = prefs.getBoolean("keep_screen_awake", true),
             autoQueenPromotion = prefs.getBoolean("auto_queen_promotion", false),
+            soundEnabled = prefs.getBoolean("sound_enabled", true),
+            hapticsEnabled = prefs.getBoolean("haptics_enabled", true),
+            spokenMovesEnabled = prefs.getBoolean("spoken_moves_enabled", false),
             localPlayerName = prefs.getString("player_name", multiplayer.defaultPlayerName)
                 ?: multiplayer.defaultPlayerName
         )
@@ -150,6 +158,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     init {
         observeMultiplayer()
         checkForUpdates(silentIfUpToDate = true)
+        if (_uiState.value.spokenMovesEnabled) {
+            feedback.ensureTtsInitialized()
+        }
     }
 
     private fun observeMultiplayer() {
@@ -274,6 +285,22 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     fun setAutoQueenPromotion(autoQueen: Boolean) {
         prefs.edit().putBoolean("auto_queen_promotion", autoQueen).apply()
         _uiState.update { it.copy(autoQueenPromotion = autoQueen) }
+    }
+
+    fun setSoundEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("sound_enabled", enabled).apply()
+        _uiState.update { it.copy(soundEnabled = enabled) }
+    }
+
+    fun setHapticsEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("haptics_enabled", enabled).apply()
+        _uiState.update { it.copy(hapticsEnabled = enabled) }
+    }
+
+    fun setSpokenMovesEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean("spoken_moves_enabled", enabled).apply()
+        if (enabled) feedback.ensureTtsInitialized()
+        _uiState.update { it.copy(spokenMovesEnabled = enabled) }
     }
 
     fun setLocalPlayerName(name: String) {
@@ -630,6 +657,15 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 blackTimeMs = newBlackMs
             )
         }
+        nextState.history.lastOrNull()?.let { record ->
+            feedback.onMoveFeedback(
+                record = record,
+                nextStatus = nextState.status,
+                soundEnabled = st.soundEnabled,
+                hapticsEnabled = st.hapticsEnabled,
+                spokenEnabled = st.spokenMovesEnabled
+            )
+        }
         if (nextState.status.isGameOver) {
             clockJob?.cancel()
         } else {
@@ -676,6 +712,16 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 flipped = if (shouldAutoFlip) nextState.turn == PieceColor.BLACK else it.flipped,
                 whiteTimeMs = newWhiteMs,
                 blackTimeMs = newBlackMs
+            )
+        }
+
+        nextState.history.lastOrNull()?.let { record ->
+            feedback.onMoveFeedback(
+                record = record,
+                nextStatus = nextState.status,
+                soundEnabled = st.soundEnabled,
+                hapticsEnabled = st.hapticsEnabled,
+                spokenEnabled = st.spokenMovesEnabled
             )
         }
 
@@ -1052,5 +1098,6 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         super.onCleared()
         multiplayer.disconnectAll()
+        feedback.release()
     }
 }

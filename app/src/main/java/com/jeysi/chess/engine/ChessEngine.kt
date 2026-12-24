@@ -250,7 +250,7 @@ object ChessEngine {
 
     fun legalMovesFrom(state: GameState, square: Square): List<Move> {
         if (state.status.isGameOver) return emptyList()
-        if (state.variant == ChessVariant.SUICIDE) {
+        if (state.variant == ChessVariant.SUICIDE || state.variant == ChessVariant.LOSERS) {
             return generateLegalMovesInternal(state).filter { !it.isDrop && it.from == square }
         }
         val piece = state.pieceAt(square) ?: return emptyList()
@@ -300,6 +300,13 @@ object ChessEngine {
             val nextBoard = applyMoveToBoard(state.board, move, state.turn)
             !isInCheck(nextBoard, state.turn)
         }.toMutableList()
+
+        if (state.variant == ChessVariant.LOSERS) {
+            val captures = legal.filter { move ->
+                state.board[move.to.index] != null || move.isEnPassant
+            }
+            return if (captures.isNotEmpty()) captures else legal
+        }
 
         if (state.variant == ChessVariant.CRAZYHOUSE) {
             val pocket = state.pocketFor(state.turn)
@@ -629,6 +636,11 @@ object ChessEngine {
             state.fullMoveNumber
         }
 
+        // Track Three-Check counter when the mover delivers check
+        val gaveCheck = state.variant == ChessVariant.THREE_CHECK && isInCheck(nextBoard, nextTurn)
+        val nextWhiteChecks = state.whiteChecksGiven + if (gaveCheck && state.turn == PieceColor.WHITE) 1 else 0
+        val nextBlackChecks = state.blackChecksGiven + if (gaveCheck && state.turn == PieceColor.BLACK) 1 else 0
+
         val provisionalState = GameState(
             board = nextBoard,
             turn = nextTurn,
@@ -641,7 +653,9 @@ object ChessEngine {
             variant = state.variant,
             whitePocket = nextWhitePocket,
             blackPocket = nextBlackPocket,
-            promotedSquares = nextPromoted
+            promotedSquares = nextPromoted,
+            whiteChecksGiven = nextWhiteChecks,
+            blackChecksGiven = nextBlackChecks
         )
 
         val key = positionKey(provisionalState)
@@ -725,6 +739,53 @@ object ChessEngine {
             return GameStatus.InProgress
         }
 
+        if (state.variant == ChessVariant.LOSERS) {
+            val whiteNonKing = state.board.count { it?.color == PieceColor.WHITE && it.type != PieceType.KING }
+            val blackNonKing = state.board.count { it?.color == PieceColor.BLACK && it.type != PieceType.KING }
+            if (whiteNonKing == 0) {
+                return GameStatus.VariantWin(PieceColor.WHITE, "White wins — Lost all pieces!")
+            }
+            if (blackNonKing == 0) {
+                return GameStatus.VariantWin(PieceColor.BLACK, "Black wins — Lost all pieces!")
+            }
+            val nextLegal = generateLegalMovesInternal(state)
+            val inCheck = isInCheck(state.board, state.turn)
+            if (nextLegal.isEmpty()) {
+                val winner = state.turn
+                val name = if (winner == PieceColor.WHITE) "White" else "Black"
+                val reason = if (inCheck) "$name wins — Checkmate victory!" else "$name wins — Stalemate victory!"
+                return GameStatus.VariantWin(winner, reason)
+            }
+            val currentKey = positionKey(state)
+            if ((state.positionCounts[currentKey] ?: 0) >= 3) {
+                return GameStatus.DrawThreefoldRepetition
+            }
+            if (state.halfMoveClock >= 100) {
+                return GameStatus.DrawFiftyMoveRule
+            }
+            return if (inCheck) GameStatus.Check(state.turn) else GameStatus.InProgress
+        }
+
+        if (state.variant == ChessVariant.KING_OF_THE_HILL) {
+            val whiteKing = findKing(state.board, PieceColor.WHITE)
+            if (whiteKing != null && whiteKing.rank in 3..4 && whiteKing.file in 3..4) {
+                return GameStatus.VariantWin(PieceColor.WHITE, "White wins — King of the Hill!")
+            }
+            val blackKing = findKing(state.board, PieceColor.BLACK)
+            if (blackKing != null && blackKing.rank in 3..4 && blackKing.file in 3..4) {
+                return GameStatus.VariantWin(PieceColor.BLACK, "Black wins — King of the Hill!")
+            }
+        }
+
+        if (state.variant == ChessVariant.THREE_CHECK) {
+            if (state.whiteChecksGiven >= 3) {
+                return GameStatus.VariantWin(PieceColor.WHITE, "White wins — Three Checks!")
+            }
+            if (state.blackChecksGiven >= 3) {
+                return GameStatus.VariantWin(PieceColor.BLACK, "Black wins — Three Checks!")
+            }
+        }
+
         val nextLegal = generateLegalMovesInternal(state)
         val inCheck = isInCheck(state.board, state.turn)
 
@@ -736,9 +797,11 @@ object ChessEngine {
             }
         }
 
-        val hasPocketPieces = state.variant == ChessVariant.CRAZYHOUSE &&
-            (state.whitePocket.values.sum() > 0 || state.blackPocket.values.sum() > 0)
-        if (!hasPocketPieces && isInsufficientMaterial(state.board)) {
+        val skipInsuff = state.variant == ChessVariant.KING_OF_THE_HILL ||
+            state.variant == ChessVariant.THREE_CHECK ||
+            (state.variant == ChessVariant.CRAZYHOUSE &&
+                (state.whitePocket.values.sum() > 0 || state.blackPocket.values.sum() > 0))
+        if (!skipInsuff && isInsufficientMaterial(state.board)) {
             return GameStatus.DrawInsufficientMaterial
         }
 
@@ -876,7 +939,9 @@ object ChessEngine {
             variant = restored.variant,
             whitePocket = restored.whitePocket,
             blackPocket = restored.blackPocket,
-            promotedSquares = restored.promotedSquares
+            promotedSquares = restored.promotedSquares,
+            whiteChecksGiven = restored.whiteChecksGiven,
+            blackChecksGiven = restored.blackChecksGiven
         )
     }
 

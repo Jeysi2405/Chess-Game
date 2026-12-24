@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jeysi.chess.engine.ChessEngine
+import com.jeysi.chess.engine.ChessVariant
 import com.jeysi.chess.engine.GameState
 import com.jeysi.chess.engine.GameStatus
 import com.jeysi.chess.engine.Move
@@ -269,6 +270,22 @@ fun ChessBoardView(
 
                         val topLeft = Offset(col * sqSize, row * sqSize)
                         drawRect(color = squareColor, topLeft = topLeft, size = Size(sqSize, sqSize))
+
+                        // Subtle King of the Hill center zone highlight (d4, e4, d5, e5)
+                        if (gameState.variant == ChessVariant.KING_OF_THE_HILL && rank in 3..4 && file in 3..4) {
+                            val hillStroke = (sqSize * 0.04f).coerceAtLeast(1.4f)
+                            drawRect(
+                                color = Color(0xFFF59E0B).copy(alpha = 0.14f),
+                                topLeft = topLeft,
+                                size = Size(sqSize, sqSize)
+                            )
+                            drawRect(
+                                color = Color(0xFFF59E0B).copy(alpha = 0.35f),
+                                topLeft = Offset(topLeft.x + hillStroke / 2f, topLeft.y + hillStroke / 2f),
+                                size = Size(sqSize - hillStroke, sqSize - hillStroke),
+                                style = Stroke(width = hillStroke)
+                            )
+                        }
 
                         if (pieceStyle.is3D) {
                             drawRect(

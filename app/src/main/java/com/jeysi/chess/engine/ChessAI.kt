@@ -118,13 +118,12 @@ object ChessAI {
 
         val effectiveDepth = when (state.variant) {
             ChessVariant.CRAZYHOUSE -> minOf(difficulty.searchDepth, 2)
-            ChessVariant.SUICIDE -> minOf(difficulty.searchDepth, 3)
-            ChessVariant.STANDARD -> difficulty.searchDepth
+            ChessVariant.SUICIDE, ChessVariant.LOSERS -> minOf(difficulty.searchDepth, 3)
+            ChessVariant.KING_OF_THE_HILL, ChessVariant.THREE_CHECK, ChessVariant.STANDARD -> difficulty.searchDepth
         }
         val effectiveQDepth = when (state.variant) {
-            ChessVariant.CRAZYHOUSE -> minOf(difficulty.quiescenceDepth, 2)
-            ChessVariant.SUICIDE -> minOf(difficulty.quiescenceDepth, 2)
-            ChessVariant.STANDARD -> difficulty.quiescenceDepth
+            ChessVariant.CRAZYHOUSE, ChessVariant.SUICIDE, ChessVariant.LOSERS -> minOf(difficulty.quiescenceDepth, 2)
+            ChessVariant.KING_OF_THE_HILL, ChessVariant.THREE_CHECK, ChessVariant.STANDARD -> difficulty.quiescenceDepth
         }
 
         val ordered = orderMoves(state, legal)
@@ -343,11 +342,12 @@ object ChessAI {
      * Static board evaluation in centipawns from White's perspective.
      */
     fun evaluate(state: GameState): Int {
-        if (state.variant == ChessVariant.SUICIDE) {
-            // In Suicide / Antichess, having fewer pieces is strongly advantageous
+        if (state.variant == ChessVariant.SUICIDE || state.variant == ChessVariant.LOSERS) {
+            // In Suicide & Losers Chess, having fewer pieces is strongly advantageous
             var score = 0
             for (p in state.board) {
                 if (p == null) continue
+                if (state.variant == ChessVariant.LOSERS && p.type == PieceType.KING) continue
                 val weight = when (p.type) {
                     PieceType.PAWN -> 120
                     PieceType.KNIGHT -> 200
@@ -399,6 +399,23 @@ object ChessAI {
             for ((type, count) in state.blackPocket) {
                 score -= ((PIECE_VALUES[type] ?: 100) * 11 / 10) * count
             }
+        }
+        if (state.variant == ChessVariant.KING_OF_THE_HILL) {
+            val wk = ChessEngine.findKing(state.board, PieceColor.WHITE)
+            if (wk != null) {
+                val dist = kotlin.math.min(kotlin.math.abs(wk.rank - 3), kotlin.math.abs(wk.rank - 4)) +
+                    kotlin.math.min(kotlin.math.abs(wk.file - 3), kotlin.math.abs(wk.file - 4))
+                score += (6 - dist) * 55
+            }
+            val bk = ChessEngine.findKing(state.board, PieceColor.BLACK)
+            if (bk != null) {
+                val dist = kotlin.math.min(kotlin.math.abs(bk.rank - 3), kotlin.math.abs(bk.rank - 4)) +
+                    kotlin.math.min(kotlin.math.abs(bk.file - 3), kotlin.math.abs(bk.file - 4))
+                score -= (6 - dist) * 55
+            }
+        }
+        if (state.variant == ChessVariant.THREE_CHECK) {
+            score += (state.whiteChecksGiven - state.blackChecksGiven) * 180
         }
         return score
     }
