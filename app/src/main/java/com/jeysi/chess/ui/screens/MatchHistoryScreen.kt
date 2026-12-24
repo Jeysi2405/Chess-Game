@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jeysi.chess.R
 import com.jeysi.chess.engine.MatchHistoryEntry
+import com.jeysi.chess.engine.MoveRating
 import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.staggeredEntrance
@@ -69,6 +70,7 @@ import java.util.Locale
 @Composable
 fun MatchHistoryScreen(
     entries: List<MatchHistoryEntry>,
+    onReplayEntry: (MatchHistoryEntry) -> Unit,
     onDeleteEntry: (String) -> Unit,
     onClearAll: () -> Unit,
     onBack: () -> Unit
@@ -185,6 +187,7 @@ fun MatchHistoryScreen(
                         onToggle = {
                             expandedId = if (expandedId == entry.id) null else entry.id
                         },
+                        onReplay = { onReplayEntry(entry) },
                         onDelete = { onDeleteEntry(entry.id) }
                     )
                 }
@@ -226,6 +229,7 @@ private fun MatchHistoryCard(
     index: Int,
     expanded: Boolean,
     onToggle: () -> Unit,
+    onReplay: () -> Unit,
     onDelete: () -> Unit
 ) {
     val c = ChessTheme.colors
@@ -286,10 +290,26 @@ private fun MatchHistoryCard(
                     }
                     Text(
                         text = entry.result.replace("-", " – "),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.SemiBold,
                         color = c.textPrimary
                     )
+                    if (entry.accuracyPercent != null) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(c.cardElevatedBg)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "${entry.accuracyPercent}% acc",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = c.textSecondary
+                            )
+                        }
+                    }
                     Text(
                         text = dateText,
                         style = MaterialTheme.typography.labelSmall,
@@ -379,10 +399,62 @@ private fun MatchHistoryCard(
                             lineHeight = 19.sp
                         )
                     }
+                    if (entry.ratingCounts.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            MoveRating.entries.forEach { rating ->
+                                val count = entry.ratingCounts[rating.name] ?: 0
+                                if (count > 0) {
+                                    val rc = Color(rating.colorHex)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(rc.copy(alpha = 0.14f))
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                                    ) {
+                                        Text(
+                                            text = "${rating.symbol} $count",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            color = rc
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
+                        if (entry.sanMoves.isNotEmpty() || entry.uciMoves.isNotEmpty()) {
+                            Button(
+                                onClick = onReplay,
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = c.accentBg,
+                                    contentColor = c.accentFg
+                                ),
+                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                modifier = Modifier.height(34.dp)
+                            ) {
+                                PhosphorIcon(
+                                    resId = R.drawable.ic_ph_play_fill,
+                                    contentDescription = null,
+                                    tint = c.accentFg,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text("Replay on Board", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
+                            }
+                        } else {
+                            Spacer(Modifier.width(1.dp))
+                        }
                         TextButton(onClick = onDelete, shape = CircleShape) {
                             Text("Remove", color = c.danger, style = MaterialTheme.typography.labelMedium)
                         }

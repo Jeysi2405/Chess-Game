@@ -42,15 +42,25 @@ data class PlayerStats(
 enum class MoveRating(
     val label: String,
     val symbol: String,
-    val colorHex: Long
+    val colorHex: Long,
+    val accuracyWeight: Int,
+    val description: String
 ) {
-    BRILLIANT("Brilliant", "!!", 0xFF14B8A6),
-    GREAT("Great", "!", 0xFF3B82F6),
-    BEST("Best", "★", 0xFF22C55E),
-    GOOD("Good", "✓", 0xFF84CC16),
-    INACCURACY("Inaccuracy", "?!", 0xFFF59E0B),
-    MISTAKE("Mistake", "?", 0xFFF97316),
-    BLUNDER("Blunder", "??", 0xFFEF4444)
+    BRILLIANT("Brilliant", "!!", 0xFF14B8A6, 100, "A clever sacrifice or winning tactical move"),
+    GREAT("Great", "!", 0xFF3B82F6, 100, "The only strong move in a sharp position"),
+    BEST("Best", "★", 0xFF22C55E, 100, "Matches the strongest move available"),
+    GOOD("Good", "✓", 0xFF84CC16, 88, "A solid move that keeps your position healthy"),
+    INACCURACY("Inaccuracy", "?!", 0xFFF59E0B, 62, "Slightly weakens your position or misses better"),
+    MISTAKE("Mistake", "?", 0xFFF97316, 32, "Gives your opponent a clear advantage"),
+    BLUNDER("Blunder", "??", 0xFFEF4444, 0, "A serious error that loses material or the game");
+
+    companion object {
+        fun computeAccuracyPercent(ratings: Collection<MoveRating>): Int? {
+            if (ratings.isEmpty()) return null
+            val sum = ratings.sumOf { it.accuracyWeight }
+            return (sum.toDouble() / ratings.size).toInt().coerceIn(0, 100)
+        }
+    }
 }
 
 @Immutable
@@ -66,7 +76,11 @@ data class MatchHistoryEntry(
     val reason: String,
     val openingName: String?,
     val moveCount: Int,
-    val sanMoves: List<String>
+    val sanMoves: List<String>,
+    val startFen: String = "",
+    val uciMoves: List<String> = emptyList(),
+    val accuracyPercent: Int? = null,
+    val ratingCounts: Map<String, Int> = emptyMap()
 )
 
 enum class PieceColor {

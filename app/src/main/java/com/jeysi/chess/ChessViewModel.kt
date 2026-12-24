@@ -59,6 +59,8 @@ enum class AppScreen {
     HOME,
     OTHER_GAMES,
     MATCH_HISTORY,
+    MATCH_REPLAY,
+    CHESS_CLOCK,
     MULTIPLAYER_LOBBY,
     PUZZLES,
     BOARD_EDITOR,
@@ -111,6 +113,7 @@ data class ChessUiState(
     val openingName: String? = null,
     val moveRatings: Map<Int, MoveRating> = emptyMap(),
     val matchHistory: List<MatchHistoryEntry> = emptyList(),
+    val activeReplayEntry: MatchHistoryEntry? = null,
     val evalCentipawns: Int = 0,
     val solvedPuzzleIds: Set<String> = emptySet(),
     val stats: PlayerStats = PlayerStats(),
@@ -791,6 +794,21 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             GameStatus.DrawTimeoutInsufficientMaterial -> "Timeout × Material"
             else -> ""
         }
+        val relevantRatings = st.moveRatings.entries
+            .filter { (ply, _) ->
+                if (localColor == null) true
+                else {
+                    val plyColor = if (ply % 2 == 0) PieceColor.WHITE else PieceColor.BLACK
+                    plyColor == localColor
+                }
+            }
+            .map { it.value }
+        val accuracy = MoveRating.computeAccuracyPercent(relevantRatings)
+        val ratingCounts = relevantRatings.groupingBy { it.name }.eachCount()
+        val startFen = st.gameState.history.firstOrNull()?.previousSnapshot?.let {
+            ChessEngine.snapshotToFen(it)
+        } ?: ""
+
         val entry = MatchHistoryEntry(
             id = "${System.currentTimeMillis()}_${st.gameState.history.size}",
             timestampMillis = System.currentTimeMillis(),
@@ -803,7 +821,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             reason = reasonText,
             openingName = st.openingName,
             moveCount = ((st.gameState.history.size + 1) / 2).coerceAtLeast(1),
-            sanMoves = st.gameState.history.map { it.san }
+            sanMoves = st.gameState.history.map { it.san },
+            startFen = startFen,
+            uciMoves = st.gameState.history.map { it.move.toUci() },
+            accuracyPercent = accuracy,
+            ratingCounts = ratingCounts
         )
         appendMatchHistoryEntry(entry)
 
@@ -854,6 +876,23 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                             for (j in 0 until movesArr.length()) add(movesArr.getString(j))
                         }
                     }
+                    val uciArr = obj.optJSONArray("uciMoves")
+                    val uciMoves = buildList {
+                        if (uciArr != null) {
+                            for (j in 0 until uciArr.length()) add(uciArr.getString(j))
+                        }
+                    }
+                    val countsObj = obj.optJSONObject("ratingCounts")
+                    val ratingCounts = buildMap {
+                        if (countsObj != null) {
+                            val keys = countsObj.keys()
+                            while (keys.hasNext()) {
+                                val k = keys.next()
+                                put(k, countsObj.optInt(k, 0))
+                            }
+                        }
+                    }
+                    val acc = if (obj.has("accuracyPercent")) obj.optInt("accuracyPercent", -1).takeIf { it >= 0 } else null
                     val variant = runCatching {
                         ChessVariant.valueOf(obj.getString("variant"))
                     }.getOrDefault(ChessVariant.STANDARD)
@@ -870,7 +909,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                             reason = obj.optString("reason", ""),
                             openingName = obj.optString("openingName", "").ifBlank { null },
                             moveCount = obj.optInt("moveCount", 1),
-                            sanMoves = moves
+                            sanMoves = moves,
+                            startFen = obj.optString("startFen", ""),
+                            uciMoves = uciMoves,
+                            accuracyPercent = acc,
+                            ratingCounts = ratingCounts
                         )
                     )
                 }
@@ -885,6 +928,10 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         for (e in trimmed) {
             val movesArr = org.json.JSONArray()
             e.sanMoves.forEach { movesArr.put(it) }
+            val uciArr = org.json.JSONArray()
+            e.uciMoves.forEach { uciArr.put(it) }
+            val countsObj = org.json.JSONObject()
+            e.ratingCounts.forEach { (k, v) -> countsObj.put(k, v) }
             arr.put(
                 org.json.JSONObject().apply {
                     put("id", e.id)
@@ -899,6 +946,10 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                     put("openingName", e.openingName ?: "")
                     put("moveCount", e.moveCount)
                     put("sanMoves", movesArr)
+                    put("startFen", e.startFen)
+                    put("uciMoves", uciArr)
+                    if (e.accuracyPercent != null) put("accuracyPercent", e.accuracyPercent)
+                    put("ratingCounts", countsObj)
                 }
             )
         }
@@ -928,6 +979,35 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 backStack = pushScreen(it.backStack, AppScreen.MATCH_HISTORY)
             )
         }
+    }
+
+    fun openMatchReplay(entry: MatchHistoryEntry) {
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.MATCH_REPLAY,
+                backStack = pushScreen(it.backStack, AppScreen.MATCH_REPLAY),
+                activeReplayEntry = entry
+            )
+        }
+    }
+
+    fun openChessClock() {
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.CHESS_CLOCK,
+                backStack = pushScreen(it.backStack, AppScreen.CHESS_CLOCK)
+            )
+        }
+    }
+
+    fun playClockTapFeedback() {
+        val st = _uiState.value
+        if (st.soundEnabled) feedback.previewSoundPack(st.soundPack)
+    }
+
+    fun playClockLowTimeFeedback() {
+        val st = _uiState.value
+        feedback.playLowTimeAlert(st.soundEnabled, st.hapticsEnabled, st.soundPack)
     }
 
     private fun rateMoveAsync(beforeState: GameState, afterState: GameState, move: Move, plyIndex: Int) {

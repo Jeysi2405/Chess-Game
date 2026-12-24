@@ -95,6 +95,7 @@ import com.jeysi.chess.R
 import com.jeysi.chess.engine.ChessEngine
 import com.jeysi.chess.engine.ChessVariant
 import com.jeysi.chess.engine.GameStatus
+import com.jeysi.chess.engine.MoveRating
 import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.engine.PieceType
@@ -107,6 +108,7 @@ import com.jeysi.chess.ui.components.ChessBoardView
 import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.ProfileAvatarBadge
+import com.jeysi.chess.ui.components.SmoothBottomSheet
 import com.jeysi.chess.ui.theme.ChessTheme
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -147,6 +149,7 @@ fun GameScreen(
     val view = LocalView.current
     var showResignConfirm by remember { mutableStateOf(false) }
     var showLeaveGameDialog by remember { mutableStateOf(false) }
+    var showRatingLegend by remember { mutableStateOf(false) }
     var dismissedGameOverKey by remember { mutableStateOf<Int?>(null) }
     var reviewPlyIndex by remember { mutableStateOf<Int?>(null) }
 
@@ -345,7 +348,8 @@ fun GameScreen(
                     onSelectPly = { idx ->
                         reviewPlyIndex = if (idx == uiState.gameState.history.lastIndex) null else idx
                     },
-                    onJumpLive = { reviewPlyIndex = null }
+                    onJumpLive = { reviewPlyIndex = null },
+                    onOpenLegend = { showRatingLegend = true }
                 )
             }
 
@@ -706,6 +710,62 @@ fun GameScreen(
                 }
             }
         )
+    }
+
+    if (showRatingLegend) {
+        SmoothBottomSheet(
+            title = "Move Ratings",
+            onDismiss = { showRatingLegend = false }
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                MoveRating.entries.forEach { rating ->
+                    val badgeColor = Color(rating.colorHex)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(c.screenBg)
+                            .border(1.dp, c.border, RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(badgeColor),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = rating.symbol,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = rating.label,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = rating.description,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 
     if (showLeaveGameDialog) {
@@ -1168,7 +1228,17 @@ private fun GameOverCelebrationOverlay(
 
                     Spacer(Modifier.height(18.dp))
 
-                    // Match Stats Strip
+                    // Match Stats Strip (+ Accuracy %)
+                    val localColor = uiState.localUserColor
+                    val ratedMoves = uiState.moveRatings.entries
+                        .filter { (ply, _) ->
+                            if (localColor == null) true
+                            else (if (ply % 2 == 0) PieceColor.WHITE else PieceColor.BLACK) == localColor
+                        }
+                        .map { it.value }
+                    val accuracyPct = MoveRating.computeAccuracyPercent(ratedMoves)
+                    val ratingCounts = ratedMoves.groupingBy { it }.eachCount()
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1180,10 +1250,50 @@ private fun GameOverCelebrationOverlay(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         GameOverStatCell(label = "SCORE", value = scoreText, modifier = Modifier.weight(1f))
+                        if (accuracyPct != null) {
+                            Box(modifier = Modifier.width(1.dp).height(26.dp).background(c.divider))
+                            GameOverStatCell(label = "ACCURACY", value = "$accuracyPct%", modifier = Modifier.weight(1f))
+                        }
                         Box(modifier = Modifier.width(1.dp).height(26.dp).background(c.divider))
                         GameOverStatCell(label = "MOVES", value = fullMoves.toString(), modifier = Modifier.weight(1f))
                         Box(modifier = Modifier.width(1.dp).height(26.dp).background(c.divider))
                         GameOverStatCell(label = "MODE", value = shortVariant, modifier = Modifier.weight(1f))
+                    }
+
+                    if (ratingCounts.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            listOf(
+                                MoveRating.BRILLIANT,
+                                MoveRating.GREAT,
+                                MoveRating.BEST,
+                                MoveRating.INACCURACY,
+                                MoveRating.MISTAKE,
+                                MoveRating.BLUNDER
+                            ).forEach { r ->
+                                val cnt = ratingCounts[r] ?: 0
+                                if (cnt > 0) {
+                                    val col = Color(r.colorHex)
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(CircleShape)
+                                            .background(col.copy(alpha = 0.16f))
+                                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = "${r.symbol} $cnt",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                            fontWeight = FontWeight.Bold,
+                                            color = col
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
                     Spacer(Modifier.height(20.dp))
@@ -1288,7 +1398,8 @@ private fun MoveHistoryBar(
     turnColor: PieceColor,
     listState: androidx.compose.foundation.lazy.LazyListState,
     onSelectPly: (Int) -> Unit,
-    onJumpLive: () -> Unit
+    onJumpLive: () -> Unit,
+    onOpenLegend: () -> Unit
 ) {
     val c = ChessTheme.colors
     var expanded by remember { mutableStateOf(false) }
@@ -1427,6 +1538,22 @@ private fun MoveHistoryBar(
                         color = c.accentFg
                     )
                 }
+            }
+
+            // Move-Rating Legend info button
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onOpenLegend),
+                contentAlignment = Alignment.Center
+            ) {
+                PhosphorIcon(
+                    resId = R.drawable.ic_ph_info_regular,
+                    contentDescription = "Move rating legend",
+                    tint = c.textMuted,
+                    modifier = Modifier.size(14.dp)
+                )
             }
 
             // Expand / Collapse full move history toggle

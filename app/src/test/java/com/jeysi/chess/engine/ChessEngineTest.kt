@@ -339,4 +339,19 @@ class ChessEngineTest {
         assertEquals(ChessEngine.toFen(state), ChessEngine.toFen(replayed))
         assertEquals(state.history.map { it.san }, replayed.history.map { it.san })
     }
+
+    @Test
+    fun replaySanAndAccuracyPercentWork() {
+        var s = ChessEngine.initialState()
+        for (san in listOf("e4", "e5", "Nf3", "Nc6", "Bb5")) {
+            s = requireNotNull(ChessEngine.replaySan(s, san))
+        }
+        assertEquals(5, s.history.size)
+        assertEquals("Ruy Lopez", OpeningBook.detect(s.history))
+
+        val acc = MoveRating.computeAccuracyPercent(
+            listOf(MoveRating.BEST, MoveRating.BRILLIANT, MoveRating.GOOD, MoveRating.BLUNDER)
+        )
+        assertEquals(72, acc)
+    }
 }

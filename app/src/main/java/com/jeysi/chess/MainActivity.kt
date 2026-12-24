@@ -113,9 +113,11 @@ import com.jeysi.chess.ui.components.MinimalOutlinedSwitch
 import com.jeysi.chess.ui.components.OutlineCloseButton
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.screens.BoardEditorScreen
+import com.jeysi.chess.ui.screens.ChessClockScreen
 import com.jeysi.chess.ui.screens.GameScreen
 import com.jeysi.chess.ui.screens.HomeScreen
 import com.jeysi.chess.ui.screens.MatchHistoryScreen
+import com.jeysi.chess.ui.screens.MatchReplayScreen
 import com.jeysi.chess.ui.screens.MultiplayerLobbyScreen
 import com.jeysi.chess.ui.screens.OtherGamesScreen
 import com.jeysi.chess.ui.screens.PuzzleScreen
@@ -165,6 +167,13 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.39.0" to listOf(
+        "+ Added Interactive Board Replay from Match History with Start, Prev, Auto-Play, Next, End, and Flip controls.",
+        "+ Added Post-Game Accuracy % and Move Rating Breakdown on the Game Over card and inside Match History.",
+        "+ Added Drag-to-Paint in Board Editor so you can slide across squares to place or erase pieces quickly.",
+        "+ Added a quick Move-Rating Legend sheet right on the move history bar.",
+        "+ Added a standalone two-player Chess Clock (OTB Timer) under Other Chess Game → Tools."
+    ),
     "v1.38.0" to listOf(
         "+ Added Random side option alongside White and Black on Home and Multiplayer host settings.",
         "+ Added your chosen Profile Avatar to your player strip during gameplay (and a Computer icon for bots).",
@@ -447,14 +456,36 @@ private fun ChessAppRoot(
                     matchCount = uiState.matchHistory.size,
                     onStartVariantGame = vm::startVariantGame,
                     onOpenBoardEditor = vm::openBoardEditor,
+                    onOpenChessClock = vm::openChessClock,
                     onOpenMatchHistory = vm::openMatchHistory,
                     onBack = vm::navigateBack
                 )
 
                 AppScreen.MATCH_HISTORY -> MatchHistoryScreen(
                     entries = uiState.matchHistory,
+                    onReplayEntry = vm::openMatchReplay,
                     onDeleteEntry = vm::deleteMatchHistoryEntry,
                     onClearAll = vm::clearMatchHistory,
+                    onBack = vm::navigateBack
+                )
+
+                AppScreen.MATCH_REPLAY -> {
+                    val entry = uiState.activeReplayEntry
+                    if (entry != null) {
+                        MatchReplayScreen(
+                            entry = entry,
+                            uiState = uiState,
+                            onBack = vm::navigateBack
+                        )
+                    } else {
+                        vm.navigateBack()
+                    }
+                }
+
+                AppScreen.CHESS_CLOCK -> ChessClockScreen(
+                    initialTimeControl = uiState.config.timeControl,
+                    onTapFeedback = vm::playClockTapFeedback,
+                    onLowTimeFeedback = vm::playClockLowTimeFeedback,
                     onBack = vm::navigateBack
                 )
 

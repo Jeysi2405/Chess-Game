@@ -58,6 +58,7 @@ fun OtherGamesScreen(
     matchCount: Int,
     onStartVariantGame: (ChessVariant, GameMode) -> Unit,
     onOpenBoardEditor: () -> Unit,
+    onOpenChessClock: () -> Unit,
     onOpenMatchHistory: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -258,6 +259,41 @@ fun OtherGamesScreen(
                             )
                             Text(
                                 text = "Build a custom position and play",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textSecondary
+                            )
+                        }
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_caret_right_regular,
+                            contentDescription = null,
+                            tint = c.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenChessClock)
+                            .padding(horizontal = 16.dp, vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_clock_counter_clockwise_regular,
+                            contentDescription = null,
+                            tint = c.iconDefault,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Chess Clock",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = "Two-player timer for physical boards",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = c.textSecondary
                             )

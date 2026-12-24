@@ -5,8 +5,11 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,7 +40,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jeysi.chess.ChessUiState
@@ -177,52 +183,105 @@ fun BoardEditorScreen(
                 onSelect = { activeBrush = it }
             )
 
-            // Interactive 8x8 Editor Board (crisp square matching Gameplay & Preview)
-            Column(
+            // Interactive 8x8 Editor Board with Tap & Drag-to-Paint
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
                     .clip(RectangleShape)
                     .border(1.dp, c.border, RectangleShape)
             ) {
-                for (row in 0..7) {
+                val squarePx = with(LocalDensity.current) { maxWidth.toPx() } / 8f
+
+                fun squareAtOffset(pos: Offset): Int? {
+                    val col = (pos.x / squarePx).toInt()
+                    val row = (pos.y / squarePx).toInt()
+                    if (col !in 0..7 || row !in 0..7) return null
                     val rank = 7 - row
-                    Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                        for (file in 0..7) {
-                            val isLight = (rank + file) % 2 != 0
-                            val sqIndex = Square(rank, file).index
-                            val piece = board[sqIndex]
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxSize()
-                                    .background(if (isLight) uiState.boardTheme.lightSquare else uiState.boardTheme.darkSquare)
-                                    .clickable {
-                                        val next = board.toMutableList()
-                                        next[sqIndex] = if (activeBrush == null) {
-                                            null
-                                        } else if (next[sqIndex] == activeBrush) {
-                                            null
-                                        } else {
-                                            activeBrush
-                                        }
-                                        board = next
-                                        errorMessage = null
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (piece != null) {
-                                    ChessPieceGraphic(
-                                        piece = piece,
-                                        style = uiState.pieceStyle,
-                                        modifier = Modifier.fillMaxSize(0.88f)
-                                    )
+                    return Square(rank, col).index
+                }
+
+                fun paintSquare(sqIndex: Int, toggleIfSame: Boolean) {
+                    val current = board[sqIndex]
+                    val target = if (activeBrush == null) {
+                        null
+                    } else if (toggleIfSame && current == activeBrush) {
+                        null
+                    } else {
+                        activeBrush
+                    }
+                    if (current != target) {
+                        val next = board.toMutableList()
+                        next[sqIndex] = target
+                        board = next
+                        errorMessage = null
+                    }
+                }
+
+                var lastDraggedSquare by remember { mutableStateOf<Int?>(null) }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .pointerInput(activeBrush) {
+                            detectTapGestures { pos ->
+                                squareAtOffset(pos)?.let { paintSquare(it, toggleIfSame = true) }
+                            }
+                        }
+                        .pointerInput(activeBrush) {
+                            detectDragGestures(
+                                onDragStart = { pos ->
+                                    val sq = squareAtOffset(pos)
+                                    lastDraggedSquare = sq
+                                    if (sq != null) paintSquare(sq, toggleIfSame = false)
+                                },
+                                onDrag = { change, _ ->
+                                    change.consume()
+                                    val sq = squareAtOffset(change.position)
+                                    if (sq != null && sq != lastDraggedSquare) {
+                                        lastDraggedSquare = sq
+                                        paintSquare(sq, toggleIfSame = false)
+                                    }
+                                },
+                                onDragEnd = { lastDraggedSquare = null },
+                                onDragCancel = { lastDraggedSquare = null }
+                            )
+                        }
+                ) {
+                    for (row in 0..7) {
+                        val rank = 7 - row
+                        Row(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            for (file in 0..7) {
+                                val isLight = (rank + file) % 2 != 0
+                                val sqIndex = Square(rank, file).index
+                                val piece = board[sqIndex]
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxSize()
+                                        .background(if (isLight) uiState.boardTheme.lightSquare else uiState.boardTheme.darkSquare),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (piece != null) {
+                                        ChessPieceGraphic(
+                                            piece = piece,
+                                            style = uiState.pieceStyle,
+                                            modifier = Modifier.fillMaxSize(0.88f)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+
+            Text(
+                text = "Tap or drag across squares to place or erase pieces",
+                style = MaterialTheme.typography.labelSmall,
+                color = c.textMuted,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            )
 
             // Black Piece Palette + Eraser
             EditorPaletteRow(

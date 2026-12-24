@@ -1234,4 +1234,14 @@ object ChessEngine {
         val matched = legalMoves(state).firstOrNull { it.toUci() == uci } ?: return null
         return applyMove(state, matched)
     }
+
+    fun replaySan(state: GameState, san: String): GameState? {
+        val target = san.trimEnd('+', '#')
+        for (move in legalMoves(state)) {
+            val next = applyMove(state, move)
+            val playedSan = next.history.lastOrNull()?.san?.trimEnd('+', '#')
+            if (playedSan == target) return next
+        }
+        return null
+    }
 }
