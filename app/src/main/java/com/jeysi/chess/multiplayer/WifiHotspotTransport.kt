@@ -7,6 +7,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -48,6 +50,8 @@ class WifiHotspotTransport(
     private var multicastLock: WifiManager.MulticastLock? = null
 
     private val writeLock = Any()
+    @Volatile
+    private var intentionalDisconnect = false
 
     fun getLocalIpAddresses(): List<String> {
         val preferred = mutableListOf<String>()
@@ -91,6 +95,7 @@ class WifiHotspotTransport(
 
     fun startHosting(playerName: String, hostColor: PieceColor, timeControlId: String) {
         disconnect()
+        intentionalDisconnect = false
         val ips = getLocalIpAddresses()
         val displayIp = ips.firstOrNull() ?: "Enable Wi-Fi or Hotspot"
         onStateChanged(
@@ -107,13 +112,17 @@ class WifiHotspotTransport(
         }
 
         hostJob = scope.launch {
+            var ss: ServerSocket? = null
             try {
-                val ss = ServerSocket().apply {
+                ss = ServerSocket().apply {
                     reuseAddress = true
                     bind(InetSocketAddress(GAME_PORT))
                 }
                 serverSocket = ss
                 val accepted = ss.accept()
+                runCatching { ss.close() }
+                serverSocket = null
+                ss = null
                 accepted.tcpNoDelay = true
                 clientSocket = accepted
                 beaconJob?.cancel()
@@ -126,9 +135,12 @@ class WifiHotspotTransport(
                     timeControlId = timeControlId
                 )
             } catch (e: Exception) {
-                if (isActive) {
+                if (isActive && !intentionalDisconnect) {
                     onStateChanged(ConnectionState.Error("Host stopped: ${e.message ?: "Socket error"}"))
                 }
+            } finally {
+                runCatching { ss?.close() }
+                if (serverSocket === ss) serverSocket = null
             }
         }
     }
@@ -206,6 +218,7 @@ class WifiHotspotTransport(
             return
         }
         disconnect()
+        intentionalDisconnect = false
         onStateChanged(ConnectionState.Connecting(cleanIp))
 
         readerJob = scope.launch {
@@ -223,7 +236,7 @@ class WifiHotspotTransport(
                     timeControlId = "rapid_10_0"
                 )
             } catch (e: Exception) {
-                if (isActive) {
+                if (isActive && !intentionalDisconnect) {
                     onStateChanged(
                         ConnectionState.Error(
                             "Could not connect to $cleanIp: ${e.message ?: "Make sure both phones are on the same Wi-Fi or hotspot"}"
@@ -252,7 +265,7 @@ class WifiHotspotTransport(
         }
 
         try {
-            while (scope.isActive && !socket.isClosed) {
+            while (currentCoroutineContext().isActive && !socket.isClosed) {
                 val line = reader.readLine() ?: break
                 val msg = WireMessage.fromJsonLine(line) ?: continue
                 when (msg) {
@@ -288,7 +301,8 @@ class WifiHotspotTransport(
             }
         } catch (_: Exception) {
         } finally {
-            if (scope.isActive) {
+            runCatching { socket.close() }
+            if (currentCoroutineContext().isActive && !intentionalDisconnect) {
                 onStateChanged(ConnectionState.Error("Opponent disconnected"))
             }
         }
@@ -351,6 +365,7 @@ class WifiHotspotTransport(
     }
 
     fun disconnect() {
+        intentionalDisconnect = true
         beaconJob?.cancel(); beaconJob = null
         hostJob?.cancel(); hostJob = null
         readerJob?.cancel(); readerJob = null
@@ -361,5 +376,10 @@ class WifiHotspotTransport(
         }
         runCatching { clientSocket?.close() }; clientSocket = null
         runCatching { serverSocket?.close() }; serverSocket = null
+    }
+
+    fun destroy() {
+        disconnect()
+        scope.cancel()
     }
 }

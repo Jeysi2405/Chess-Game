@@ -20,8 +20,8 @@ enum class AiDifficulty(
 object ChessAI {
 
     private const val MATE_SCORE = 100_000
-    private const val TT_SIZE = 1 shl 16 // 65,536 entries
-    private const val TT_MASK = TT_SIZE - 1
+    private const val TT_SIZE = 1 shl 16 // 65,536 entries for full search
+    private const val RATING_TT_SIZE = 1 shl 11 // 2,048 entries for shallow per-move rating
     private const val TT_EXACT = 0
     private const val TT_LOWER = 1
     private const val TT_UPPER = 2
@@ -45,12 +45,13 @@ object ChessAI {
         zChecks = Array(2) { LongArray(4) { rng.nextLong() } }
     }
 
-    private class SearchContext {
-        val ttKey = LongArray(TT_SIZE)
-        val ttDepth = ByteArray(TT_SIZE) { -1 }
-        val ttFlag = ByteArray(TT_SIZE)
-        val ttScore = IntArray(TT_SIZE)
-        val ttMove = arrayOfNulls<Move>(TT_SIZE)
+    private class SearchContext(ttSize: Int = TT_SIZE) {
+        val ttMask = ttSize - 1
+        val ttKey = LongArray(ttSize)
+        val ttDepth = ByteArray(ttSize) { -1 }
+        val ttFlag = ByteArray(ttSize)
+        val ttScore = IntArray(ttSize)
+        val ttMove = arrayOfNulls<Move>(ttSize)
         val killer1 = arrayOfNulls<Move>(MAX_KILLER_PLY)
         val killer2 = arrayOfNulls<Move>(MAX_KILLER_PLY)
 
@@ -293,7 +294,7 @@ object ChessAI {
 
         // Transposition Table probe
         val hash = zobristHash(state)
-        val slot = (hash.toInt() and TT_MASK)
+        val slot = (hash.toInt() and ctx.ttMask)
         var ttBestMove: Move? = null
         if (ctx.ttDepth[slot].toInt() >= 0 && ctx.ttKey[slot] == hash) {
             ttBestMove = ctx.ttMove[slot]
@@ -596,7 +597,7 @@ object ChessAI {
             else -> 1
         }
 
-        val ratingCtx = SearchContext()
+        val ratingCtx = SearchContext(RATING_TT_SIZE)
         fun scoreAfterState(next: GameState): Int {
             val rawWhite = minimax(
                 state = next,

@@ -886,7 +886,7 @@ object ChessEngine {
         )
     }
 
-    private fun evaluateStatus(state: GameState): GameStatus {
+    internal fun evaluateStatus(state: GameState): GameStatus {
         if (state.variant == ChessVariant.SUICIDE) {
             val whiteCount = state.board.count { it?.color == PieceColor.WHITE }
             val blackCount = state.board.count { it?.color == PieceColor.BLACK }

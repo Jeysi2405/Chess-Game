@@ -187,13 +187,14 @@ fun BoardEditorScreen(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(1f)
-                    .clip(RectangleShape)
-                    .border(1.dp, c.border, RectangleShape)
+                    .weight(1f),
+                contentAlignment = Alignment.Center
             ) {
-                val squarePx = with(LocalDensity.current) { maxWidth.toPx() } / 8f
+                val boardSide = minOf(maxWidth, maxHeight)
+                val squarePx = with(LocalDensity.current) { boardSide.toPx() } / 8f
 
                 fun squareAtOffset(pos: Offset): Int? {
+                    if (squarePx <= 0f) return null
                     val col = (pos.x / squarePx).toInt()
                     val row = (pos.y / squarePx).toInt()
                     if (col !in 0..7 || row !in 0..7) return null
@@ -222,13 +223,15 @@ fun BoardEditorScreen(
 
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .pointerInput(activeBrush) {
+                        .size(boardSide)
+                        .clip(RectangleShape)
+                        .border(1.dp, c.border, RectangleShape)
+                        .pointerInput(activeBrush, squarePx) {
                             detectTapGestures { pos ->
                                 squareAtOffset(pos)?.let { paintSquare(it, toggleIfSame = true) }
                             }
                         }
-                        .pointerInput(activeBrush) {
+                        .pointerInput(activeBrush, squarePx) {
                             detectDragGestures(
                                 onDragStart = { pos ->
                                     val sq = squareAtOffset(pos)
@@ -321,8 +324,6 @@ fun BoardEditorScreen(
                     onSelect = { sideToMove = it }
                 )
             }
-
-            Spacer(Modifier.weight(1f))
 
             // Play Buttons
             Row(

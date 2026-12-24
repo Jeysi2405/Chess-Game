@@ -130,8 +130,6 @@ data class ChessUiState(
     val isComputingHint: Boolean = false,
     val isAiThinking: Boolean = false,
     val flipped: Boolean = false,
-    val whiteTimeMs: Long = TimeControl.default.initialMillis,
-    val blackTimeMs: Long = TimeControl.default.initialMillis,
     val whitePlayerName: String = "White",
     val blackPlayerName: String = "Black",
     val lobbyTransport: MultiplayerTransportType = MultiplayerTransportType.HOTSPOT_WIFI,
@@ -176,6 +174,18 @@ data class ChessUiState(
                     localMultiplayerColor == gameState.turn && connectionState is ConnectionState.Connected
             }
         }
+
+    fun clearBoardInteraction(keepQueuedPremove: Boolean = false): ChessUiState = copy(
+        selectedSquare = null,
+        selectedDropPiece = null,
+        premoveSelectedSquare = null,
+        queuedPremove = if (keepQueuedPremove) queuedPremove else null,
+        legalMovesForSelection = emptyList(),
+        pendingPromotion = null,
+        pendingConfirmMove = null,
+        hintMove = null,
+        isComputingHint = false
+    )
 }
 
 class ChessViewModel(application: Application) : AndroidViewModel(application) {
@@ -260,8 +270,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     // Isolated 100ms clock StateFlow so ticking clocks never recompose the chessboard or move history
     private val _clockState = MutableStateFlow(
         ClockState(
-            whiteTimeMs = _uiState.value.whiteTimeMs,
-            blackTimeMs = _uiState.value.blackTimeMs
+            whiteTimeMs = _uiState.value.config.timeControl.initialMillis,
+            blackTimeMs = _uiState.value.config.timeControl.initialMillis
         )
     )
     val clockState: StateFlow<ClockState> = _clockState.asStateFlow()
@@ -277,6 +287,25 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     private var hintJob: Job? = null
     private var clockJob: Job? = null
     private var bannerJob: Job? = null
+    private var updateCheckJob: Job? = null
+    private var updateDownloadJob: Job? = null
+    private val ratingJobsLock = Any()
+    private val ratingJobs = mutableSetOf<Job>()
+
+    private fun cancelRatingJobs() {
+        val snapshot = synchronized(ratingJobsLock) {
+            ratingJobs.toList().also { ratingJobs.clear() }
+        }
+        snapshot.forEach { it.cancel() }
+    }
+
+    private fun cancelGameJobs() {
+        aiJob?.cancel(); aiJob = null
+        evalJob?.cancel(); evalJob = null
+        hintJob?.cancel(); hintJob = null
+        clockJob?.cancel(); clockJob = null
+        cancelRatingJobs()
+    }
 
     init {
         observeMultiplayer()
@@ -645,28 +674,19 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 GameMode.COMPUTER_VS_COMPUTER -> "Computer Black"
                 else -> "Black"
             }
+            cancelGameJobs()
             statsRecordedForCurrentGame = false
             _uiState.update {
-                it.copy(
+                it.clearBoardInteraction().copy(
                     screen = AppScreen.GAME,
                     backStack = pushScreen(it.backStack, AppScreen.GAME),
                     config = cfg,
                     gameState = restored,
                     openingName = restoredOpening,
                     moveRatings = emptyMap(),
-                    selectedSquare = null,
-                    selectedDropPiece = null,
-                    premoveSelectedSquare = null,
-                    queuedPremove = null,
-                    legalMovesForSelection = emptyList(),
-                    pendingPromotion = null,
-                    pendingConfirmMove = null,
-                    hintMove = null,
                     isAiThinking = false,
                     isBotMatchPaused = false,
                     flipped = mode == GameMode.VS_AI && playerColor == PieceColor.BLACK,
-                    whiteTimeMs = whiteMs,
-                    blackTimeMs = blackMs,
                     whitePlayerName = whiteName,
                     blackPlayerName = blackName
                 )
@@ -864,97 +884,107 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun loadMatchHistory() {
-        val raw = prefs.getString("match_history_json", null) ?: return
-        runCatching {
-            val arr = org.json.JSONArray(raw)
-            val list = buildList {
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    val movesArr = obj.optJSONArray("sanMoves")
-                    val moves = buildList {
-                        if (movesArr != null) {
-                            for (j in 0 until movesArr.length()) add(movesArr.getString(j))
-                        }
-                    }
-                    val uciArr = obj.optJSONArray("uciMoves")
-                    val uciMoves = buildList {
-                        if (uciArr != null) {
-                            for (j in 0 until uciArr.length()) add(uciArr.getString(j))
-                        }
-                    }
-                    val countsObj = obj.optJSONObject("ratingCounts")
-                    val ratingCounts = buildMap {
-                        if (countsObj != null) {
-                            val keys = countsObj.keys()
-                            while (keys.hasNext()) {
-                                val k = keys.next()
-                                put(k, countsObj.optInt(k, 0))
+        viewModelScope.launch {
+            val loaded = withContext(Dispatchers.IO) {
+                val raw = prefs.getString("match_history_json", null) ?: return@withContext null
+                runCatching {
+                    val arr = org.json.JSONArray(raw)
+                    buildList {
+                        for (i in 0 until arr.length()) {
+                            val obj = arr.getJSONObject(i)
+                            val movesArr = obj.optJSONArray("sanMoves")
+                            val moves = buildList {
+                                if (movesArr != null) {
+                                    for (j in 0 until movesArr.length()) add(movesArr.getString(j))
+                                }
                             }
+                            val uciArr = obj.optJSONArray("uciMoves")
+                            val uciMoves = buildList {
+                                if (uciArr != null) {
+                                    for (j in 0 until uciArr.length()) add(uciArr.getString(j))
+                                }
+                            }
+                            val countsObj = obj.optJSONObject("ratingCounts")
+                            val ratingCounts = buildMap {
+                                if (countsObj != null) {
+                                    val keys = countsObj.keys()
+                                    while (keys.hasNext()) {
+                                        val k = keys.next()
+                                        put(k, countsObj.optInt(k, 0))
+                                    }
+                                }
+                            }
+                            val acc = if (obj.has("accuracyPercent")) obj.optInt("accuracyPercent", -1).takeIf { it >= 0 } else null
+                            val variant = runCatching {
+                                ChessVariant.valueOf(obj.getString("variant"))
+                            }.getOrDefault(ChessVariant.STANDARD)
+                            add(
+                                MatchHistoryEntry(
+                                    id = obj.getString("id"),
+                                    timestampMillis = obj.getLong("timestamp"),
+                                    variant = variant,
+                                    modeName = obj.optString("modeName", "vs Computer"),
+                                    whitePlayer = obj.optString("whitePlayer", "White"),
+                                    blackPlayer = obj.optString("blackPlayer", "Black"),
+                                    result = obj.optString("result", "*"),
+                                    outcomeLabel = obj.optString("outcomeLabel", "Draw"),
+                                    reason = obj.optString("reason", ""),
+                                    openingName = obj.optString("openingName", "").ifBlank { null },
+                                    moveCount = obj.optInt("moveCount", 1),
+                                    sanMoves = moves,
+                                    startFen = obj.optString("startFen", ""),
+                                    uciMoves = uciMoves,
+                                    accuracyPercent = acc,
+                                    ratingCounts = ratingCounts
+                                )
+                            )
                         }
                     }
-                    val acc = if (obj.has("accuracyPercent")) obj.optInt("accuracyPercent", -1).takeIf { it >= 0 } else null
-                    val variant = runCatching {
-                        ChessVariant.valueOf(obj.getString("variant"))
-                    }.getOrDefault(ChessVariant.STANDARD)
-                    add(
-                        MatchHistoryEntry(
-                            id = obj.getString("id"),
-                            timestampMillis = obj.getLong("timestamp"),
-                            variant = variant,
-                            modeName = obj.optString("modeName", "vs Computer"),
-                            whitePlayer = obj.optString("whitePlayer", "White"),
-                            blackPlayer = obj.optString("blackPlayer", "Black"),
-                            result = obj.optString("result", "*"),
-                            outcomeLabel = obj.optString("outcomeLabel", "Draw"),
-                            reason = obj.optString("reason", ""),
-                            openingName = obj.optString("openingName", "").ifBlank { null },
-                            moveCount = obj.optInt("moveCount", 1),
-                            sanMoves = moves,
-                            startFen = obj.optString("startFen", ""),
-                            uciMoves = uciMoves,
-                            accuracyPercent = acc,
-                            ratingCounts = ratingCounts
-                        )
-                    )
-                }
+                }.getOrNull()
             }
-            _uiState.update { it.copy(matchHistory = list) }
+            if (loaded != null) {
+                _uiState.update { it.copy(matchHistory = loaded) }
+            }
         }
     }
 
     private fun persistMatchHistory(entries: List<MatchHistoryEntry>) {
         val trimmed = entries.take(50)
-        val arr = org.json.JSONArray()
-        for (e in trimmed) {
-            val movesArr = org.json.JSONArray()
-            e.sanMoves.forEach { movesArr.put(it) }
-            val uciArr = org.json.JSONArray()
-            e.uciMoves.forEach { uciArr.put(it) }
-            val countsObj = org.json.JSONObject()
-            e.ratingCounts.forEach { (k, v) -> countsObj.put(k, v) }
-            arr.put(
-                org.json.JSONObject().apply {
-                    put("id", e.id)
-                    put("timestamp", e.timestampMillis)
-                    put("variant", e.variant.name)
-                    put("modeName", e.modeName)
-                    put("whitePlayer", e.whitePlayer)
-                    put("blackPlayer", e.blackPlayer)
-                    put("result", e.result)
-                    put("outcomeLabel", e.outcomeLabel)
-                    put("reason", e.reason)
-                    put("openingName", e.openingName ?: "")
-                    put("moveCount", e.moveCount)
-                    put("sanMoves", movesArr)
-                    put("startFen", e.startFen)
-                    put("uciMoves", uciArr)
-                    if (e.accuracyPercent != null) put("accuracyPercent", e.accuracyPercent)
-                    put("ratingCounts", countsObj)
-                }
-            )
-        }
-        prefs.edit().putString("match_history_json", arr.toString()).apply()
         _uiState.update { it.copy(matchHistory = trimmed) }
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching {
+                val arr = org.json.JSONArray()
+                for (e in trimmed) {
+                    val movesArr = org.json.JSONArray()
+                    e.sanMoves.forEach { movesArr.put(it) }
+                    val uciArr = org.json.JSONArray()
+                    e.uciMoves.forEach { uciArr.put(it) }
+                    val countsObj = org.json.JSONObject()
+                    e.ratingCounts.forEach { (k, v) -> countsObj.put(k, v) }
+                    arr.put(
+                        org.json.JSONObject().apply {
+                            put("id", e.id)
+                            put("timestamp", e.timestampMillis)
+                            put("variant", e.variant.name)
+                            put("modeName", e.modeName)
+                            put("whitePlayer", e.whitePlayer)
+                            put("blackPlayer", e.blackPlayer)
+                            put("result", e.result)
+                            put("outcomeLabel", e.outcomeLabel)
+                            put("reason", e.reason)
+                            put("openingName", e.openingName ?: "")
+                            put("moveCount", e.moveCount)
+                            put("sanMoves", movesArr)
+                            put("startFen", e.startFen)
+                            put("uciMoves", uciArr)
+                            if (e.accuracyPercent != null) put("accuracyPercent", e.accuracyPercent)
+                            put("ratingCounts", countsObj)
+                        }
+                    )
+                }
+                prefs.edit().putString("match_history_json", arr.toString()).apply()
+            }
+        }
     }
 
     private fun appendMatchHistoryEntry(entry: MatchHistoryEntry) {
@@ -1011,25 +1041,34 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun rateMoveAsync(beforeState: GameState, afterState: GameState, move: Move, plyIndex: Int) {
-        viewModelScope.launch {
-            val rating = withContext(Dispatchers.Default) {
-                ChessAI.rateMove(beforeState, afterState, move)
-            }
-            _uiState.update { current ->
-                val curRecord = current.gameState.history.getOrNull(plyIndex)
-                if (curRecord != null && curRecord.move == move) {
-                    current.copy(moveRatings = current.moveRatings + (plyIndex to rating))
-                } else {
-                    current
+        lateinit var job: Job
+        job = viewModelScope.launch {
+            try {
+                val rating = withContext(Dispatchers.Default) {
+                    ChessAI.rateMove(beforeState, afterState, move)
+                }
+                if (!isActive) return@launch
+                _uiState.update { current ->
+                    val curRecord = current.gameState.history.getOrNull(plyIndex)
+                    if (curRecord != null && curRecord.move == move) {
+                        current.copy(moveRatings = current.moveRatings + (plyIndex to rating))
+                    } else {
+                        current
+                    }
+                }
+            } finally {
+                synchronized(ratingJobsLock) {
+                    ratingJobs.remove(job)
                 }
             }
+        }
+        synchronized(ratingJobsLock) {
+            ratingJobs.add(job)
         }
     }
 
     fun startCustomBoardGame(board: List<Piece?>, turn: PieceColor, mode: GameMode) {
-        aiJob?.cancel()
-        hintJob?.cancel()
-        clockJob?.cancel()
+        cancelGameJobs()
         multiplayer.disconnectAll()
         statsRecordedForCurrentGame = false
 
@@ -1039,10 +1078,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             castleRights = CastleRights(false, false, false, false),
             variant = ChessVariant.STANDARD
         )
-        val evaluated = initial.copy(
-            positionCounts = mapOf(ChessEngine.positionKey(initial) to 1),
-            status = if (ChessEngine.isInCheck(board, turn)) GameStatus.Check(turn) else GameStatus.InProgress
-        )
+        val withCounts = initial.copy(positionCounts = mapOf(ChessEngine.positionKey(initial) to 1))
+        val evaluated = withCounts.copy(status = ChessEngine.evaluateStatus(withCounts))
         val resolvedColor = _uiState.value.config.sidePreference.resolve()
         val cfg = _uiState.value.config.copy(mode = mode, variant = ChessVariant.STANDARD, playerColor = resolvedColor)
         val whiteName = if (mode == GameMode.VS_AI) {
@@ -1053,26 +1090,16 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         } else "Black"
 
         _uiState.update {
-            it.copy(
+            it.clearBoardInteraction().copy(
                 screen = AppScreen.GAME,
                 backStack = pushScreen(it.backStack, AppScreen.GAME),
                 config = cfg,
                 gameState = evaluated,
                 openingName = null,
                 moveRatings = emptyMap(),
-                selectedSquare = null,
-                selectedDropPiece = null,
-                premoveSelectedSquare = null,
-                queuedPremove = null,
-                legalMovesForSelection = emptyList(),
-                pendingPromotion = null,
-                pendingConfirmMove = null,
-                hintMove = null,
                 isAiThinking = false,
                 isBotMatchPaused = false,
                 flipped = mode == GameMode.VS_AI && cfg.playerColor == PieceColor.BLACK,
-                whiteTimeMs = cfg.timeControl.initialMillis,
-                blackTimeMs = cfg.timeControl.initialMillis,
                 whitePlayerName = whiteName,
                 blackPlayerName = blackName,
                 localMultiplayerColor = null,
@@ -1190,8 +1217,10 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         if (transport == MultiplayerTransportType.HOTSPOT_WIFI) {
+            multiplayer.stopBluetoothDiscovery()
             multiplayer.startWifiDiscovery()
         } else {
+            multiplayer.stopWifiDiscovery()
             multiplayer.refreshBluetoothPaired()
         }
     }
@@ -1206,9 +1235,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         val target = previousStack.last()
 
         if (current.screen == AppScreen.GAME) {
-            aiJob?.cancel()
-            hintJob?.cancel()
-            clockJob?.cancel()
+            cancelGameJobs()
             if (current.isMultiplayer) {
                 multiplayer.disconnectAll()
             }
@@ -1217,7 +1244,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         _uiState.update {
-            it.copy(
+            it.clearBoardInteraction().copy(
                 screen = target,
                 backStack = previousStack,
                 config = if (target == AppScreen.HOME && it.isMultiplayer) {
@@ -1225,13 +1252,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     it.config
                 },
-                selectedSquare = null,
-                legalMovesForSelection = emptyList(),
-                pendingPromotion = null,
-                pendingConfirmMove = null,
-                hintMove = null,
                 isAiThinking = false,
-                isComputingHint = false,
                 incomingDrawOffer = false,
                 incomingUndoRequest = false,
                 incomingRematchRequest = false,
@@ -1242,8 +1263,10 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
         if (target == AppScreen.MULTIPLAYER_LOBBY) {
             if (_uiState.value.lobbyTransport == MultiplayerTransportType.HOTSPOT_WIFI) {
+                multiplayer.stopBluetoothDiscovery()
                 multiplayer.startWifiDiscovery()
             } else {
+                multiplayer.stopWifiDiscovery()
                 multiplayer.refreshBluetoothPaired()
             }
         }
@@ -1296,9 +1319,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startGameWithVariant(variant: ChessVariant, mode: GameMode) {
-        aiJob?.cancel()
-        hintJob?.cancel()
-        clockJob?.cancel()
+        cancelGameJobs()
         multiplayer.disconnectAll()
         statsRecordedForCurrentGame = false
 
@@ -1321,27 +1342,16 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         _uiState.update {
-            it.copy(
+            it.clearBoardInteraction().copy(
                 screen = AppScreen.GAME,
                 backStack = pushScreen(it.backStack, AppScreen.GAME),
                 config = cfg,
                 gameState = initial,
                 openingName = null,
                 moveRatings = emptyMap(),
-                selectedSquare = null,
-                selectedDropPiece = null,
-                premoveSelectedSquare = null,
-                queuedPremove = null,
-                legalMovesForSelection = emptyList(),
-                pendingPromotion = null,
-                pendingConfirmMove = null,
-                hintMove = null,
                 isAiThinking = false,
-                isComputingHint = false,
                 isBotMatchPaused = false,
                 flipped = cfg.mode == GameMode.VS_AI && cfg.playerColor == PieceColor.BLACK,
-                whiteTimeMs = cfg.timeControl.initialMillis,
-                blackTimeMs = cfg.timeControl.initialMillis,
                 whitePlayerName = whiteName,
                 blackPlayerName = blackName,
                 localMultiplayerColor = null,
@@ -1358,9 +1368,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startConnectedMultiplayerGame(conn: ConnectionState.Connected) {
-        aiJob?.cancel()
-        hintJob?.cancel()
-        clockJob?.cancel()
+        cancelGameJobs()
+        statsRecordedForCurrentGame = false
 
         val tc = TimeControl.byId(conn.timeControlId)
         val localName = _uiState.value.localPlayerName.ifBlank { "You" }
@@ -1373,25 +1382,20 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         val blackName = if (conn.localColor == PieceColor.BLACK) localName else conn.peerName
 
         _uiState.update {
-            it.copy(
+            it.clearBoardInteraction().copy(
                 screen = AppScreen.GAME,
                 backStack = pushScreen(it.backStack, AppScreen.GAME),
                 config = it.config.copy(
                     mode = mode,
+                    variant = ChessVariant.STANDARD,
                     playerColor = conn.localColor,
                     timeControl = tc
                 ),
                 gameState = ChessEngine.initialState(),
-                selectedSquare = null,
-                legalMovesForSelection = emptyList(),
-                pendingPromotion = null,
-                pendingConfirmMove = null,
-                hintMove = null,
+                openingName = null,
+                moveRatings = emptyMap(),
                 isAiThinking = false,
-                isComputingHint = false,
                 flipped = conn.localColor == PieceColor.BLACK,
-                whiteTimeMs = tc.initialMillis,
-                blackTimeMs = tc.initialMillis,
                 whitePlayerName = whiteName,
                 blackPlayerName = blackName,
                 localMultiplayerColor = conn.localColor,
@@ -1465,7 +1469,15 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         val selected = st.selectedSquare
         if (selected != null) {
             if (selected == square) {
-                _uiState.update { it.copy(selectedSquare = null, selectedDropPiece = null, legalMovesForSelection = emptyList()) }
+                _uiState.update {
+                    it.copy(
+                        selectedSquare = null,
+                        selectedDropPiece = null,
+                        premoveSelectedSquare = null,
+                        queuedPremove = null,
+                        legalMovesForSelection = emptyList()
+                    )
+                }
                 return
             }
             // If tapping a legal destination square, make move
@@ -1483,11 +1495,21 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 it.copy(
                     selectedSquare = square,
                     selectedDropPiece = null,
+                    premoveSelectedSquare = null,
+                    queuedPremove = null,
                     legalMovesForSelection = moves
                 )
             }
         } else {
-            _uiState.update { it.copy(selectedSquare = null, selectedDropPiece = null, legalMovesForSelection = emptyList()) }
+            _uiState.update {
+                it.copy(
+                    selectedSquare = null,
+                    selectedDropPiece = null,
+                    premoveSelectedSquare = null,
+                    queuedPremove = null,
+                    legalMovesForSelection = emptyList()
+                )
+            }
         }
     }
 
@@ -1575,18 +1597,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             st.autoFlipPassAndPlay &&
             !nextState.status.isGameOver
         _uiState.update {
-            it.copy(
+            it.clearBoardInteraction().copy(
                 gameState = nextState,
-                selectedSquare = null,
-                selectedDropPiece = null,
-                legalMovesForSelection = emptyList(),
-                pendingPromotion = null,
-                pendingConfirmMove = null,
-                hintMove = null,
-                isComputingHint = false,
-                flipped = if (shouldAutoFlip) nextState.turn == PieceColor.BLACK else it.flipped,
-                whiteTimeMs = newWhiteMs,
-                blackTimeMs = newBlackMs
+                flipped = if (shouldAutoFlip) nextState.turn == PieceColor.BLACK else it.flipped
             )
         }
         nextState.history.lastOrNull()?.let { record ->
@@ -1644,19 +1657,14 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         val detectedOpening = if (nextState.variant == ChessVariant.STANDARD) {
             OpeningBook.detect(nextState.history) ?: st.openingName
         } else null
+        val keepQueuedPremove = !nextState.status.isGameOver &&
+            st.queuedPremove != null &&
+            st.localUserColor == nextState.turn
         _uiState.update {
-            it.copy(
+            it.clearBoardInteraction(keepQueuedPremove = keepQueuedPremove).copy(
                 gameState = nextState,
                 openingName = detectedOpening,
-                selectedSquare = null,
-                legalMovesForSelection = emptyList(),
-                pendingPromotion = null,
-                pendingConfirmMove = null,
-                hintMove = null,
-                isComputingHint = false,
-                flipped = if (shouldAutoFlip) nextState.turn == PieceColor.BLACK else it.flipped,
-                whiteTimeMs = newWhiteMs,
-                blackTimeMs = newBlackMs
+                flipped = if (shouldAutoFlip) nextState.turn == PieceColor.BLACK else it.flipped
             )
         }
 
@@ -1785,22 +1793,17 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
         aiJob?.cancel()
         hintJob?.cancel()
+        cancelRatingJobs()
         val plies = when (st.config.mode) {
             GameMode.VS_AI -> if (st.gameState.turn == st.config.playerColor && st.gameState.history.size >= 2) 2 else 1
             else -> 1
         }
         val undone = ChessEngine.undoMoves(st.gameState, plies)
         _uiState.update {
-            it.copy(
+            it.clearBoardInteraction().copy(
                 gameState = undone,
                 moveRatings = it.moveRatings.filterKeys { ply -> ply < undone.history.size },
-                selectedSquare = null,
-                legalMovesForSelection = emptyList(),
-                pendingPromotion = null,
-                pendingConfirmMove = null,
-                hintMove = null,
                 isAiThinking = false,
-                isComputingHint = false,
                 flipped = if (st.config.mode == GameMode.PASS_AND_PLAY && st.autoFlipPassAndPlay) {
                     undone.turn == PieceColor.BLACK
                 } else {
@@ -1823,17 +1826,16 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun applyRemoteUndo() {
+        cancelRatingJobs()
         val undone = ChessEngine.undoMoves(_uiState.value.gameState, 1)
         _uiState.update {
-            it.copy(
+            it.clearBoardInteraction().copy(
                 gameState = undone,
-                moveRatings = it.moveRatings.filterKeys { ply -> ply < undone.history.size },
-                selectedSquare = null,
-                legalMovesForSelection = emptyList(),
-                hintMove = null
+                moveRatings = it.moveRatings.filterKeys { ply -> ply < undone.history.size }
             )
         }
         startClockLoopIfNeeded()
+        refreshLiveEval(undone)
         showBanner("Last move undone")
     }
 
@@ -1846,7 +1848,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         } else {
             clockJob?.cancel()
             aiJob?.cancel()
-            _uiState.update { it.copy(gameState = ChessEngine.agreeDraw(it.gameState)) }
+            _uiState.update { it.clearBoardInteraction().copy(gameState = ChessEngine.agreeDraw(it.gameState), isAiThinking = false) }
             recordGameOutcomeIfFinished(_uiState.value.gameState.status)
         }
     }
@@ -1856,7 +1858,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         if (accept) {
             multiplayer.send(WireMessage.DrawAcceptMsg)
             clockJob?.cancel()
-            _uiState.update { it.copy(gameState = ChessEngine.agreeDraw(it.gameState)) }
+            _uiState.update { it.clearBoardInteraction().copy(gameState = ChessEngine.agreeDraw(it.gameState)) }
             recordGameOutcomeIfFinished(_uiState.value.gameState.status)
         } else {
             multiplayer.send(WireMessage.DrawDeclineMsg)
@@ -1877,7 +1879,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             multiplayer.send(WireMessage.ResignMsg)
         }
         _uiState.update {
-            it.copy(gameState = ChessEngine.resign(it.gameState, resigningColor))
+            it.clearBoardInteraction().copy(gameState = ChessEngine.resign(it.gameState, resigningColor), isAiThinking = false)
         }
         recordGameOutcomeIfFinished(_uiState.value.gameState.status)
     }
@@ -1901,6 +1903,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun resetMultiplayerRematch() {
+        cancelGameJobs()
         val st = _uiState.value
         val swappedLocal = (st.localMultiplayerColor ?: PieceColor.WHITE).opposite()
         val tc = st.config.timeControl
@@ -1909,20 +1912,13 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
         statsRecordedForCurrentGame = false
         _uiState.update {
-            it.copy(
+            it.clearBoardInteraction().copy(
                 gameState = ChessEngine.initialState(),
                 openingName = null,
                 moveRatings = emptyMap(),
-                selectedSquare = null,
-                legalMovesForSelection = emptyList(),
-                pendingPromotion = null,
-                pendingConfirmMove = null,
-                hintMove = null,
                 localMultiplayerColor = swappedLocal,
                 config = it.config.copy(playerColor = swappedLocal),
                 flipped = swappedLocal == PieceColor.BLACK,
-                whiteTimeMs = tc.initialMillis,
-                blackTimeMs = tc.initialMillis,
                 whitePlayerName = oldBlack,
                 blackPlayerName = oldWhite,
                 incomingDrawOffer = false,
@@ -1932,6 +1928,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         }
         setClocks(tc.initialMillis, tc.initialMillis)
         startClockLoopIfNeeded()
+        refreshLiveEval(_uiState.value.gameState)
         showBanner("Rematch started — colors swapped!")
     }
 
@@ -2010,9 +2007,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         val nextB = if (timedOutColor == PieceColor.BLACK) 0L else cur.blackTimeMs
         setClocks(nextW, nextB)
         _uiState.update {
-            it.copy(
-                whiteTimeMs = nextW,
-                blackTimeMs = nextB,
+            it.clearBoardInteraction().copy(
+                isAiThinking = false,
                 gameState = ChessEngine.timeout(it.gameState, timedOutColor)
             )
         }
@@ -2025,20 +2021,21 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         val st = _uiState.value
         when (msg) {
             is WireMessage.MoveMsg -> {
+                val curClocks = _clockState.value
                 commitMove(
                     from = Square(msg.fromRank, msg.fromFile),
                     to = Square(msg.toRank, msg.toFile),
                     promotion = msg.promotion,
                     isRemote = true,
-                    syncedWhiteMs = if (st.config.timeControl.isUnlimited) st.whiteTimeMs else msg.whiteTimeMs,
-                    syncedBlackMs = if (st.config.timeControl.isUnlimited) st.blackTimeMs else msg.blackTimeMs
+                    syncedWhiteMs = if (st.config.timeControl.isUnlimited) curClocks.whiteTimeMs else msg.whiteTimeMs,
+                    syncedBlackMs = if (st.config.timeControl.isUnlimited) curClocks.blackTimeMs else msg.blackTimeMs
                 )
             }
             WireMessage.ResignMsg -> {
                 val remoteColor = st.localMultiplayerColor?.opposite() ?: return
                 clockJob?.cancel()
                 _uiState.update {
-                    it.copy(gameState = ChessEngine.resign(it.gameState, remoteColor))
+                    it.clearBoardInteraction().copy(gameState = ChessEngine.resign(it.gameState, remoteColor))
                 }
                 recordGameOutcomeIfFinished(_uiState.value.gameState.status)
                 showBanner("Opponent resigned")
@@ -2046,7 +2043,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             WireMessage.DrawOfferMsg -> _uiState.update { it.copy(incomingDrawOffer = true) }
             WireMessage.DrawAcceptMsg -> {
                 clockJob?.cancel()
-                _uiState.update { it.copy(gameState = ChessEngine.agreeDraw(it.gameState)) }
+                _uiState.update { it.clearBoardInteraction().copy(gameState = ChessEngine.agreeDraw(it.gameState)) }
+                recordGameOutcomeIfFinished(_uiState.value.gameState.status)
                 showBanner("Opponent accepted draw")
             }
             WireMessage.DrawDeclineMsg -> showBanner("Opponent declined draw offer")
@@ -2063,7 +2061,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     // --- GitHub Releases Updater ---
 
     fun checkForUpdates(silentIfUpToDate: Boolean = false) {
-        viewModelScope.launch {
+        if (updateCheckJob?.isActive == true) return
+        updateCheckJob = viewModelScope.launch {
             if (!silentIfUpToDate) {
                 _uiState.update { it.copy(updateState = UpdateState.Checking) }
             }
@@ -2079,7 +2078,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun downloadUpdate(release: ReleaseInfo) {
-        viewModelScope.launch {
+        if (updateDownloadJob?.isActive == true) return
+        updateDownloadJob = viewModelScope.launch {
             _uiState.update { it.copy(updateState = UpdateState.Downloading(release, 0)) }
             val result = GitHubUpdater.downloadApk(
                 context = getApplication(),
@@ -2114,7 +2114,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
-        multiplayer.disconnectAll()
+        cancelGameJobs()
+        multiplayer.destroy()
         feedback.release()
     }
 }

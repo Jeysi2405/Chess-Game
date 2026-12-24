@@ -149,6 +149,18 @@ class ChessFeedbackManager(context: Context) {
         if (hapticsEnabled) triggerHaptic(SoundKind.WRONG)
     }
 
+    private fun pruneOtherSoundPacksIfNeeded(activePack: SoundPack) {
+        if (loadedIds.size <= 16) return
+        val toEvict = loadedIds.entries.filter { it.key.first != activePack }
+        for ((evictKey, sampleId) in toEvict) {
+            if (loadedIds.remove(evictKey, sampleId)) {
+                readyIds.remove(sampleId)
+                pendingPlayIds.remove(sampleId)
+                runCatching { soundPool.unload(sampleId) }
+            }
+        }
+    }
+
     private fun playSound(pack: SoundPack, kind: SoundKind) {
         val key = pack to kind
         val existing = loadedIds[key]
@@ -161,6 +173,7 @@ class ChessFeedbackManager(context: Context) {
             return
         }
 
+        pruneOtherSoundPacksIfNeeded(pack)
         runCatching {
             val assetPath = "sounds/${pack.assetFolder}/${kind.fileName}"
             val afd = runCatching { appContext.assets.openFd(assetPath) }

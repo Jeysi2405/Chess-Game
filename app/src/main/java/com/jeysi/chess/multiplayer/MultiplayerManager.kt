@@ -110,4 +110,10 @@ class MultiplayerManager(context: Context) {
         activeTransport = null
         _connectionState.value = ConnectionState.Idle
     }
+
+    fun destroy() {
+        disconnectAll()
+        wifiTransport.destroy()
+        bluetoothTransport.destroy()
+    }
 }

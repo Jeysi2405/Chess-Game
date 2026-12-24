@@ -68,8 +68,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -79,6 +77,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -167,6 +166,12 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.41.0" to listOf(
+        "~ Fixed green tile marks getting stuck on empty squares after tapping during the opponent's turn.",
+        "~ Cleaned up background tasks, network connections, sockets, and sound memory so the app stays fast and leak-free.",
+        "~ Saved multiplayer draw matches to Match History and Stats, and prevented opening splash replays on config changes.",
+        "~ Improved Match Replay and Board Editor layouts so bottom controls fit cleanly on smaller screens."
+    ),
     "v1.40.0" to listOf(
         "~ Fixed the gameplay bottom toolbar getting squished on smaller screens by pinning it cleanly to the bottom bar.",
         "~ Made the Opening Name appear briefly for 3.5 seconds when detected, then fade away cleanly.",
@@ -378,12 +383,12 @@ private fun ChessAppRoot(
     uiState: ChessUiState
 ) {
     val context = LocalContext.current
-    var showSettingsScreen by remember { mutableStateOf(false) }
-    var showChangelogScreen by remember { mutableStateOf(false) }
-    var showLegalScreen by remember { mutableStateOf(false) }
-    var showLaunchReveal by remember { mutableStateOf(true) }
-    var updateDialogDismissed by remember { mutableStateOf(false) }
-    var showExitAppDialog by remember { mutableStateOf(false) }
+    var showSettingsScreen by rememberSaveable { mutableStateOf(false) }
+    var showChangelogScreen by rememberSaveable { mutableStateOf(false) }
+    var showLegalScreen by rememberSaveable { mutableStateOf(false) }
+    var showLaunchReveal by rememberSaveable { mutableStateOf(true) }
+    var updateDialogDismissed by rememberSaveable { mutableStateOf(false) }
+    var showExitAppDialog by rememberSaveable { mutableStateOf(false) }
 
     BackHandler(enabled = uiState.screen == AppScreen.HOME && !showSettingsScreen && !showChangelogScreen && !showLegalScreen) {
         showExitAppDialog = true
@@ -483,7 +488,7 @@ private fun ChessAppRoot(
                             onBack = vm::navigateBack
                         )
                     } else {
-                        vm.navigateBack()
+                        LaunchedEffect(Unit) { vm.navigateBack() }
                     }
                 }
 
@@ -731,25 +736,21 @@ private fun SettingsFullScreen(
 
     val isChecking = uiState.updateState is UpdateState.Checking
     val hasUpdate = uiState.updateState is UpdateState.UpdateAvailable
-    val infiniteTransition = rememberInfiniteTransition(label = "updateSpin")
-    val spinAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "spinAngle"
-    )
-
-    val switchColors = SwitchDefaults.colors(
-        checkedThumbColor = c.switchCheckedThumb,
-        checkedTrackColor = c.switchCheckedTrack,
-        checkedBorderColor = c.switchCheckedTrack,
-        uncheckedThumbColor = c.switchUncheckedThumb,
-        uncheckedTrackColor = c.switchUncheckedTrack,
-        uncheckedBorderColor = c.border
-    )
+    val spinAngle = if (isChecking) {
+        val infiniteTransition = rememberInfiniteTransition(label = "updateSpin")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "spinAngle"
+        )
+        animated
+    } else {
+        0f
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -1034,84 +1035,73 @@ private fun SettingsFullScreen(
                         SettingsSwitchRow(
                             title = "Coordinates",
                             checked = uiState.showCoordinates,
-                            onCheckedChange = onToggleCoordinates,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleCoordinates
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         SettingsSwitchRow(
                             title = "Legal Move Dots",
                             checked = uiState.showLegalHints,
-                            onCheckedChange = onToggleLegalHints,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleLegalHints
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         SettingsSwitchRow(
                             title = "Last Move Highlight",
                             checked = uiState.showLastMove,
-                            onCheckedChange = onToggleLastMove,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleLastMove
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         SettingsSwitchRow(
                             title = "Piece Animations",
                             subtitle = "Smooth move glide",
                             checked = uiState.animatePieces,
-                            onCheckedChange = onToggleAnimatePieces,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleAnimatePieces
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         SettingsSwitchRow(
                             title = "Auto-Flip Board",
                             subtitle = "Rotate each turn in Pass & Play",
                             checked = uiState.autoFlipPassAndPlay,
-                            onCheckedChange = onToggleAutoFlip,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleAutoFlip
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         SettingsSwitchRow(
                             title = "Move History Bar",
                             checked = uiState.showMoveHistory,
-                            onCheckedChange = onToggleMoveHistory,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleMoveHistory
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         SettingsSwitchRow(
                             title = "Captured Pieces & Score",
                             checked = uiState.showCapturedPieces,
-                            onCheckedChange = onToggleCapturedPieces,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleCapturedPieces
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         SettingsSwitchRow(
                             title = "Keep Screen Awake",
                             subtitle = "Prevent sleep while playing",
                             checked = uiState.keepScreenAwake,
-                            onCheckedChange = onToggleKeepAwake,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleKeepAwake
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         SettingsSwitchRow(
                             title = "Auto-Queen Promotion",
                             subtitle = "Promote pawns straight to Queen",
                             checked = uiState.autoQueenPromotion,
-                            onCheckedChange = onToggleAutoQueen,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleAutoQueen
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         SettingsSwitchRow(
                             title = "Live Eval Bar",
                             subtitle = "Show position advantage above board",
                             checked = uiState.showEvalBar,
-                            onCheckedChange = onToggleEvalBar,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleEvalBar
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         SettingsSwitchRow(
                             title = "Check Highlight",
                             subtitle = "Red glow on checked King",
                             checked = uiState.showCheckHighlight,
-                            onCheckedChange = onToggleCheckHighlight,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleCheckHighlight
                         )
                     }
                 }
@@ -1146,8 +1136,7 @@ private fun SettingsFullScreen(
                             title = "Confirm Moves",
                             subtitle = "Tap Confirm before committing a move",
                             checked = uiState.confirmMoves,
-                            onCheckedChange = onToggleConfirmMoves,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleConfirmMoves
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1230,8 +1219,7 @@ private fun SettingsFullScreen(
                             title = "Sound Effects",
                             subtitle = "Play sound on moves, captures & check",
                             checked = uiState.soundEnabled,
-                            onCheckedChange = onToggleSound,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleSound
                         )
                         AnimatedVisibility(
                             visible = uiState.soundEnabled,
@@ -1304,24 +1292,21 @@ private fun SettingsFullScreen(
                             title = "Haptic Feedback",
                             subtitle = "Subtle vibration on moves & check",
                             checked = uiState.hapticsEnabled,
-                            onCheckedChange = onToggleHaptics,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleHaptics
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         SettingsSwitchRow(
                             title = "Low-Time Alert",
                             subtitle = "Alert when clock drops below 30s",
                             checked = uiState.lowTimeAlert,
-                            onCheckedChange = onToggleLowTimeAlert,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleLowTimeAlert
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         SettingsSwitchRow(
                             title = "Spoken Moves",
                             subtitle = "Announce moves aloud",
                             checked = uiState.spokenMovesEnabled,
-                            onCheckedChange = onToggleSpokenMoves,
-                            switchColors = switchColors
+                            onCheckedChange = onToggleSpokenMoves
                         )
                     }
                 }
@@ -1694,7 +1679,6 @@ private fun SettingsSwitchRow(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    switchColors: androidx.compose.material3.SwitchColors,
     subtitle: String? = null
 ) {
     val c = ChessTheme.colors

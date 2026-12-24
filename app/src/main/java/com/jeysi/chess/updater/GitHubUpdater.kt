@@ -37,9 +37,10 @@ object GitHubUpdater {
         repo: String = BuildConfig.GITHUB_REPO,
         currentVersion: String = BuildConfig.VERSION_NAME
     ): UpdateState = withContext(Dispatchers.IO) {
+        var conn: HttpURLConnection? = null
         try {
             val url = URL("https://api.github.com/repos/$owner/$repo/releases/latest")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8000
                 readTimeout = 8000
@@ -56,7 +57,6 @@ object GitHubUpdater {
             }
 
             val body = conn.inputStream.bufferedReader().use { it.readText() }
-            conn.disconnect()
 
             val json = JSONObject(body)
             val tag = json.optString("tag_name", "").trim()
@@ -92,6 +92,8 @@ object GitHubUpdater {
             }
         } catch (e: Exception) {
             UpdateState.Error("Update check failed: ${e.message ?: "No internet connection"}")
+        } finally {
+            conn?.disconnect()
         }
     }
 
@@ -103,11 +105,21 @@ object GitHubUpdater {
         val downloadUrl = release.apkDownloadUrl
             ?: return@withContext Result.failure(IllegalStateException("No APK asset found in this release."))
 
+        var conn: HttpURLConnection? = null
+        var tempFile: File? = null
         try {
             val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
             val targetFile = File(updatesDir, "chess-${release.versionName}.apk")
+            // Prune stale APKs/temp files from older update attempts
+            updatesDir.listFiles()?.forEach { file ->
+                if (file.name != targetFile.name) {
+                    runCatching { file.delete() }
+                }
+            }
+            tempFile = File(updatesDir, "chess-${release.versionName}.apk.tmp")
+            if (tempFile.exists()) tempFile.delete()
 
-            val conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
+            conn = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
                 connectTimeout = 15000
                 readTimeout = 30000
@@ -120,7 +132,7 @@ object GitHubUpdater {
 
             val totalBytes = conn.contentLengthLong
             conn.inputStream.use { input ->
-                FileOutputStream(targetFile).use { output ->
+                FileOutputStream(tempFile).use { output ->
                     val buffer = ByteArray(8192)
                     var downloaded = 0L
                     var read: Int
@@ -136,13 +148,21 @@ object GitHubUpdater {
                             }
                         }
                     }
+                    output.fd.sync()
                 }
             }
-            conn.disconnect()
+            if (targetFile.exists()) targetFile.delete()
+            if (!tempFile.renameTo(targetFile)) {
+                tempFile.copyTo(targetFile, overwrite = true)
+                tempFile.delete()
+            }
             onProgress(100)
             Result.success(targetFile)
         } catch (e: Exception) {
+            runCatching { tempFile?.delete() }
             Result.failure(e)
+        } finally {
+            conn?.disconnect()
         }
     }
 

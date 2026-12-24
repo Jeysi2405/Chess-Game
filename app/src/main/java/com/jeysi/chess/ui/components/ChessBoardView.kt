@@ -482,18 +482,24 @@ fun ChessBoardView(
                         val isLight = (rank + file) % 2 != 0
                         val isLastMoveFrom = !isFogged && showLastMove && activeLastMove != null && sq == activeLastMove.from
                         val isLastMoveTo = !isFogged && showLastMove && activeLastMove != null && sq == activeLastMove.to
-                        val isSelected = !isReviewingHistory && (sq == selectedSquare || sq == premoveSelectedSquare)
-                        val isPremoveSq = !isReviewingHistory && queuedPremove != null && (sq == queuedPremove.first || sq == queuedPremove.second)
+                        val hasPiece = activeBoard[sq.index] != null
+                        val isSelected = !isReviewingHistory && isInteractive && hasPiece && sq == selectedSquare
+                        val isPremoveSelected = !isReviewingHistory && allowPremoveTap && !isInteractive && hasPiece && sq == premoveSelectedSquare
+                        val isPremoveSq = !isReviewingHistory && allowPremoveTap && queuedPremove != null &&
+                            (sq == queuedPremove.first || sq == queuedPremove.second)
 
                         var squareColor = if (isLight) boardTheme.lightSquare else boardTheme.darkSquare
                         val topLeft = Offset(col * sqSize, row * sqSize)
 
-                        if (isLastMoveFrom || isLastMoveTo || isSelected || isPremoveSq) {
+                        if (isLastMoveFrom || isLastMoveTo || isSelected || isPremoveSelected || isPremoveSq) {
                             if (isLastMoveFrom || isLastMoveTo) {
                                 squareColor = if (isLight) boardTheme.lastMoveLight else boardTheme.lastMoveDark
                             }
                             if (isSelected) {
                                 squareColor = boardTheme.selectedSquare
+                            }
+                            if (isPremoveSelected) {
+                                squareColor = Color(0xFF991B1B).copy(alpha = 0.62f)
                             }
                             if (isPremoveSq) {
                                 squareColor = Color(0xFF991B1B)

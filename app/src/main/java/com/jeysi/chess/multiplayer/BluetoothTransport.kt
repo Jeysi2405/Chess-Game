@@ -22,6 +22,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -69,6 +71,9 @@ class BluetoothTransport(
     private var connectionJob: Job? = null
     private var scanProbeJob: Job? = null
     private val writeLock = Any()
+    private val peersLock = Any()
+    @Volatile
+    private var intentionalDisconnect = false
 
     // Verified Chess hosts & eligible paired Android phones/tablets only (no earbuds, TVs, speakers, watches)
     private val eligiblePeersMap = linkedMapOf<String, DiscoveredPeer>()
@@ -112,7 +117,9 @@ class BluetoothTransport(
                     }
                     if (device != null && isCandidateForChessProbe(device)) {
                         val addr = device.address ?: return
-                        candidateDevices[addr] = device
+                        synchronized(peersLock) {
+                            candidateDevices[addr] = device
+                        }
                         if (hasChessUuid(device.uuids)) {
                             addVerifiedChessHost(device)
                         }
@@ -150,21 +157,23 @@ class BluetoothTransport(
     private fun addVerifiedChessHost(device: BluetoothDevice) {
         val addr = device.address ?: return
         val name = device.name?.takeIf { it.isNotBlank() } ?: addr
-        eligiblePeersMap[addr] = DiscoveredPeer(
-            id = addr,
-            name = name,
-            address = addr,
-            transport = MultiplayerTransportType.BLUETOOTH,
-            isPaired = device.bondState == BluetoothDevice.BOND_BONDED,
-            isChessHost = true
-        )
+        synchronized(peersLock) {
+            eligiblePeersMap[addr] = DiscoveredPeer(
+                id = addr,
+                name = name,
+                address = addr,
+                transport = MultiplayerTransportType.BLUETOOTH,
+                isPaired = device.bondState == BluetoothDevice.BOND_BONDED,
+                isChessHost = true
+            )
+        }
         emitPeers()
     }
 
     @SuppressLint("MissingPermission")
     private fun probeCandidatesForChessService() {
         scanProbeJob?.cancel()
-        val toProbe = candidateDevices.values.toList()
+        val toProbe = synchronized(peersLock) { candidateDevices.values.toList() }
         if (toProbe.isEmpty()) {
             onScanningChanged(false)
             return
@@ -190,26 +199,29 @@ class BluetoothTransport(
         registerReceiverIfNeeded()
 
         // Keep already-verified hosts; refresh paired phones/tablets only (filter out headphones/speakers/watches/TVs)
-        val existingHosts = eligiblePeersMap.values.filter { it.isChessHost }.associateBy { it.address }
-        eligiblePeersMap.clear()
-        eligiblePeersMap.putAll(existingHosts)
-        candidateDevices.clear()
+        val bonded = bt.bondedDevices.orEmpty()
+        synchronized(peersLock) {
+            val existingHosts = eligiblePeersMap.values.filter { it.isChessHost }.associateBy { it.address }
+            eligiblePeersMap.clear()
+            eligiblePeersMap.putAll(existingHosts)
+            candidateDevices.clear()
 
-        bt.bondedDevices?.forEach { device ->
-            val addr = device.address ?: return@forEach
-            val isVerified = hasChessUuid(device.uuids)
-            if (isVerified || isPhoneOrTablet(device)) {
-                val name = device.name?.takeIf { it.isNotBlank() } ?: addr
-                eligiblePeersMap[addr] = DiscoveredPeer(
-                    id = addr,
-                    name = name,
-                    address = addr,
-                    transport = MultiplayerTransportType.BLUETOOTH,
-                    isPaired = true,
-                    isChessHost = isVerified || existingHosts.containsKey(addr)
-                )
-                candidateDevices[addr] = device
-                runCatching { device.fetchUuidsWithSdp() }
+            bonded.forEach { device ->
+                val addr = device.address ?: return@forEach
+                val isVerified = hasChessUuid(device.uuids)
+                if (isVerified || isPhoneOrTablet(device)) {
+                    val name = device.name?.takeIf { it.isNotBlank() } ?: addr
+                    eligiblePeersMap[addr] = DiscoveredPeer(
+                        id = addr,
+                        name = name,
+                        address = addr,
+                        transport = MultiplayerTransportType.BLUETOOTH,
+                        isPaired = true,
+                        isChessHost = isVerified || existingHosts.containsKey(addr)
+                    )
+                    candidateDevices[addr] = device
+                    runCatching { device.fetchUuidsWithSdp() }
+                }
             }
         }
         emitPeers()
@@ -269,6 +281,7 @@ class BluetoothTransport(
             return
         }
         disconnect()
+        intentionalDisconnect = false
         val deviceName = runCatching { bt.name }.getOrNull()?.takeIf { it.isNotBlank() } ?: "This Phone"
         onStateChanged(
             ConnectionState.Hosting(
@@ -280,12 +293,14 @@ class BluetoothTransport(
         )
 
         connectionJob = scope.launch {
+            var ss: BluetoothServerSocket? = null
             try {
-                val ss = bt.listenUsingRfcommWithServiceRecord(SERVICE_NAME, APP_UUID)
+                ss = bt.listenUsingRfcommWithServiceRecord(SERVICE_NAME, APP_UUID)
                 serverSocket = ss
                 val socket = ss.accept()
                 runCatching { ss.close() }
                 serverSocket = null
+                ss = null
                 clientSocket = socket
 
                 setupStreamsAndRead(
@@ -296,11 +311,14 @@ class BluetoothTransport(
                     timeControlId = timeControlId
                 )
             } catch (e: Exception) {
-                if (isActive) {
+                if (isActive && !intentionalDisconnect) {
                     onStateChanged(
                         ConnectionState.Error("Bluetooth host stopped: ${e.message ?: "Connection cancelled"}")
                     )
                 }
+            } finally {
+                runCatching { ss?.close() }
+                if (serverSocket === ss) serverSocket = null
             }
         }
     }
@@ -317,6 +335,7 @@ class BluetoothTransport(
             return
         }
         disconnect()
+        intentionalDisconnect = false
         onStateChanged(ConnectionState.Connecting(displayName))
 
         connectionJob = scope.launch {
@@ -335,7 +354,7 @@ class BluetoothTransport(
                     timeControlId = "rapid_10_0"
                 )
             } catch (e: Exception) {
-                if (isActive) {
+                if (isActive && !intentionalDisconnect) {
                     onStateChanged(
                         ConnectionState.Error(
                             "Could not connect to $displayName. Make sure the other phone is hosting a Bluetooth match."
@@ -364,7 +383,7 @@ class BluetoothTransport(
         }
 
         try {
-            while (scope.isActive && socket.isConnected) {
+            while (currentCoroutineContext().isActive && socket.isConnected) {
                 val line = reader.readLine() ?: break
                 val msg = WireMessage.fromJsonLine(line) ?: continue
                 when (msg) {
@@ -400,7 +419,8 @@ class BluetoothTransport(
             }
         } catch (_: Exception) {
         } finally {
-            if (scope.isActive) {
+            runCatching { socket.close() }
+            if (currentCoroutineContext().isActive && !intentionalDisconnect) {
                 onStateChanged(ConnectionState.Error("Bluetooth opponent disconnected"))
             }
         }
@@ -422,6 +442,7 @@ class BluetoothTransport(
     }
 
     fun disconnect() {
+        intentionalDisconnect = true
         stopDiscovery()
         connectionJob?.cancel(); connectionJob = null
         synchronized(writeLock) {
@@ -432,12 +453,19 @@ class BluetoothTransport(
         runCatching { serverSocket?.close() }; serverSocket = null
     }
 
+    fun destroy() {
+        disconnect()
+        scope.cancel()
+    }
+
     private fun emitPeers() {
-        val sorted = eligiblePeersMap.values.sortedWith(
-            compareByDescending<DiscoveredPeer> { it.isChessHost }
-                .thenByDescending { it.isPaired }
-                .thenBy { it.name.lowercase() }
-        )
+        val sorted = synchronized(peersLock) {
+            eligiblePeersMap.values.sortedWith(
+                compareByDescending<DiscoveredPeer> { it.isChessHost }
+                    .thenByDescending { it.isPaired }
+                    .thenBy { it.name.lowercase() }
+            )
+        }
         onPeersUpdated(sorted)
     }
 

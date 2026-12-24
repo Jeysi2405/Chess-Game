@@ -179,13 +179,106 @@ fun MatchReplayScreen(
                     )
                 }
             )
+        },
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.screenBg)
+                    .navigationBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .clip(CircleShape)
+                        .background(Brush.verticalGradient(listOf(c.cardElevatedBg, c.cardBg)))
+                        .border(1.dp, c.border, CircleShape)
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ReplayControlButton(
+                        label = "Start",
+                        enabled = frameIndex > 0,
+                        onClick = {
+                            isPlaying = false
+                            frameIndex = 0
+                        }
+                    ) {
+                        Text("|◀", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
+                    }
+                    ReplayControlButton(
+                        label = "Prev",
+                        enabled = frameIndex > 0,
+                        onClick = {
+                            isPlaying = false
+                            frameIndex = (frameIndex - 1).coerceAtLeast(0)
+                        }
+                    ) {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_caret_right_regular,
+                            contentDescription = "Previous",
+                            tint = c.textPrimary,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .graphicsLayer { rotationZ = 180f }
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(c.accentBg)
+                            .clickable {
+                                if (!isPlaying && frameIndex >= frames.lastIndex) {
+                                    frameIndex = 0
+                                }
+                                isPlaying = !isPlaying
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        PhosphorIcon(
+                            resId = if (isPlaying) R.drawable.ic_ph_pause_fill else R.drawable.ic_ph_play_fill,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = c.accentFg,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    ReplayControlButton(
+                        label = "Next",
+                        enabled = frameIndex < frames.lastIndex,
+                        onClick = {
+                            isPlaying = false
+                            frameIndex = (frameIndex + 1).coerceAtMost(frames.lastIndex)
+                        }
+                    ) {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_caret_right_regular,
+                            contentDescription = "Next",
+                            tint = c.textPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    ReplayControlButton(
+                        label = "End",
+                        enabled = frameIndex < frames.lastIndex,
+                        onClick = {
+                            isPlaying = false
+                            frameIndex = frames.lastIndex
+                        }
+                    ) {
+                        Text("▶|", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
+                    }
+                }
+            }
         }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .navigationBarsPadding()
+                .padding(padding),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             if (!entry.openingName.isNullOrBlank()) {
                 Text(
@@ -278,128 +371,46 @@ fun MatchReplayScreen(
                 }
             }
 
-            Spacer(Modifier.weight(1f))
-
             ReplayPlayerStrip(
                 name = if (topColor == PieceColor.WHITE) entry.whitePlayer else entry.blackPlayer,
                 isWhite = topColor == PieceColor.WHITE,
                 isTurn = currentState.turn == topColor && frameIndex < frames.lastIndex
             )
 
-            ChessBoardView(
-                gameState = currentState,
-                selectedSquare = null,
-                legalMoves = emptyList(),
-                hintMove = null,
-                boardTheme = uiState.boardTheme,
-                pieceStyle = uiState.pieceStyle,
-                flipped = flipped,
-                showCoordinates = uiState.showCoordinates,
-                showLegalHints = false,
-                showLastMove = uiState.showLastMove,
-                showCheckHighlight = uiState.showCheckHighlight,
-                animatePieces = false,
-                isInteractive = false,
-                onSquareTap = {},
-                onDragMove = { _, _ -> },
-                overrideBoard = currentState.board,
-                overrideLastMove = currentState.lastMove,
-                modifier = Modifier.fillMaxWidth()
-            )
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                val boardSide = minOf(maxWidth, maxHeight)
+                ChessBoardView(
+                    gameState = currentState,
+                    selectedSquare = null,
+                    legalMoves = emptyList(),
+                    hintMove = null,
+                    boardTheme = uiState.boardTheme,
+                    pieceStyle = uiState.pieceStyle,
+                    flipped = flipped,
+                    showCoordinates = uiState.showCoordinates,
+                    showLegalHints = false,
+                    showLastMove = uiState.showLastMove,
+                    showCheckHighlight = uiState.showCheckHighlight,
+                    animatePieces = false,
+                    isInteractive = false,
+                    onSquareTap = {},
+                    onDragMove = { _, _ -> },
+                    overrideBoard = currentState.board,
+                    overrideLastMove = currentState.lastMove,
+                    modifier = Modifier.size(boardSide)
+                )
+            }
 
             ReplayPlayerStrip(
                 name = if (bottomColor == PieceColor.WHITE) entry.whitePlayer else entry.blackPlayer,
                 isWhite = bottomColor == PieceColor.WHITE,
                 isTurn = currentState.turn == bottomColor && frameIndex < frames.lastIndex
             )
-
-            Spacer(Modifier.weight(1f))
-
-            // Playback controls pill
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(c.cardElevatedBg, c.cardBg)))
-                    .border(1.dp, c.border, CircleShape)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ReplayControlButton(
-                    label = "Start",
-                    enabled = frameIndex > 0,
-                    onClick = {
-                        isPlaying = false
-                        frameIndex = 0
-                    }
-                ) {
-                    Text("|◀", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
-                }
-                ReplayControlButton(
-                    label = "Prev",
-                    enabled = frameIndex > 0,
-                    onClick = {
-                        isPlaying = false
-                        frameIndex = (frameIndex - 1).coerceAtLeast(0)
-                    }
-                ) {
-                    PhosphorIcon(
-                        resId = R.drawable.ic_ph_caret_right_regular,
-                        contentDescription = "Previous",
-                        tint = c.textPrimary,
-                        modifier = Modifier
-                            .size(18.dp)
-                            .graphicsLayer { rotationZ = 180f }
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(c.accentBg)
-                        .clickable {
-                            if (!isPlaying && frameIndex >= frames.lastIndex) {
-                                frameIndex = 0
-                            }
-                            isPlaying = !isPlaying
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    PhosphorIcon(
-                        resId = if (isPlaying) R.drawable.ic_ph_pause_fill else R.drawable.ic_ph_play_fill,
-                        contentDescription = if (isPlaying) "Pause" else "Play",
-                        tint = c.accentFg,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                ReplayControlButton(
-                    label = "Next",
-                    enabled = frameIndex < frames.lastIndex,
-                    onClick = {
-                        isPlaying = false
-                        frameIndex = (frameIndex + 1).coerceAtMost(frames.lastIndex)
-                    }
-                ) {
-                    PhosphorIcon(
-                        resId = R.drawable.ic_ph_caret_right_regular,
-                        contentDescription = "Next",
-                        tint = c.textPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                ReplayControlButton(
-                    label = "End",
-                    enabled = frameIndex < frames.lastIndex,
-                    onClick = {
-                        isPlaying = false
-                        frameIndex = frames.lastIndex
-                    }
-                ) {
-                    Text("▶|", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
-                }
-            }
         }
     }
 }
