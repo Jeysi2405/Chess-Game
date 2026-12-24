@@ -21,8 +21,8 @@ android {
         applicationId = "com.jeysi.chess"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "1.25.0"
+        versionCode = 28
+        versionName = "1.26.0"
 
         buildConfigField("String", "GITHUB_OWNER", "\"Jeysi2405\"")
         buildConfigField("String", "GITHUB_REPO", "\"Chess-Game\"")

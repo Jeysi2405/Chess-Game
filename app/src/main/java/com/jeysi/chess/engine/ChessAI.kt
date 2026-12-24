@@ -419,4 +419,103 @@ object ChessAI {
         }
         return score
     }
+
+    /**
+     * Classifies a played move relative to the engine's best move from [beforeState].
+     * Uses a fast shallow alpha-beta pass so every move can be rated live in the background.
+     */
+    fun rateMove(
+        beforeState: GameState,
+        afterState: GameState,
+        playedMove: Move
+    ): MoveRating {
+        val mover = beforeState.turn
+        val moverSign = if (mover == PieceColor.WHITE) 1 else -1
+
+        // Immediate winning checkmate or variant victory
+        val statusAfter = afterState.status
+        if ((statusAfter is GameStatus.Checkmate && statusAfter.winner == mover) ||
+            (statusAfter is GameStatus.VariantWin && statusAfter.winner == mover)
+        ) {
+            val isQuietFinish = beforeState.board[playedMove.to.index] == null && !playedMove.isEnPassant
+            return if (isQuietFinish && beforeState.history.size >= 6) MoveRating.BRILLIANT else MoveRating.BEST
+        }
+
+        val legal = ChessEngine.legalMoves(beforeState)
+        if (legal.size <= 1) return MoveRating.BEST
+
+        val searchDepth = when (beforeState.variant) {
+            ChessVariant.CRAZYHOUSE, ChessVariant.HORDE -> 0
+            else -> 1
+        }
+        val qDepth = when (beforeState.variant) {
+            ChessVariant.CRAZYHOUSE, ChessVariant.HORDE -> 0
+            else -> 1
+        }
+
+        fun scoreAfterState(next: GameState): Int {
+            val rawWhite = minimax(
+                state = next,
+                depth = searchDepth,
+                qDepth = qDepth,
+                alpha = -MATE_SCORE,
+                beta = MATE_SCORE,
+                maximizingWhite = next.turn == PieceColor.WHITE,
+                ply = 1
+            )
+            return rawWhite * moverSign
+        }
+
+        val playedScore = scoreAfterState(afterState)
+        val candidates = orderMoves(beforeState, legal).take(24)
+
+        var bestScore = playedScore
+        var secondBestScore = Int.MIN_VALUE / 2
+        for (cand in candidates) {
+            val score = if (cand == playedMove) {
+                playedScore
+            } else {
+                scoreAfterState(ChessEngine.applyMove(beforeState, cand))
+            }
+            if (score > bestScore) {
+                secondBestScore = bestScore
+                bestScore = score
+            } else if (cand != playedMove && score > secondBestScore) {
+                secondBestScore = score
+            }
+        }
+
+        val cpLoss = (bestScore - playedScore).coerceAtLeast(0)
+        if (cpLoss <= 15) {
+            // Check for tactical sacrifice that still maintains a strong winning edge
+            val moverMatBefore = materialCountFor(beforeState.board, mover)
+            val moverMatAfter = materialCountFor(afterState.board, mover)
+            val movedPieceVal = PIECE_VALUES[beforeState.board[playedMove.from.index]?.type] ?: 0
+            val attackedAfter = ChessEngine.isSquareAttacked(afterState.board, playedMove.to, mover.opposite())
+            val isSacrifice = (moverMatAfter < moverMatBefore || (attackedAfter && movedPieceVal >= 300)) &&
+                playedScore >= 160 &&
+                (bestScore - secondBestScore) >= 90
+            return when {
+                isSacrifice -> MoveRating.BRILLIANT
+                secondBestScore > Int.MIN_VALUE / 4 && (bestScore - secondBestScore) >= 130 -> MoveRating.GREAT
+                else -> MoveRating.BEST
+            }
+        }
+        return when {
+            cpLoss <= 45 -> MoveRating.GOOD
+            cpLoss <= 110 -> MoveRating.INACCURACY
+            cpLoss <= 240 -> MoveRating.MISTAKE
+            else -> MoveRating.BLUNDER
+        }
+    }
+
+    private fun materialCountFor(board: List<Piece?>, color: PieceColor): Int {
+        var total = 0
+        for (p in board) {
+            if (p != null && p.color == color && p.type != PieceType.KING) {
+                total += PIECE_VALUES[p.type] ?: 0
+            }
+        }
+        return total
+    }
 }

@@ -52,8 +52,10 @@ import com.jeysi.chess.ui.theme.ChessTheme
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OtherGamesScreen(
+    matchCount: Int,
     onStartVariantGame: (ChessVariant, GameMode) -> Unit,
     onOpenBoardEditor: () -> Unit,
+    onOpenMatchHistory: () -> Unit,
     onBack: () -> Unit
 ) {
     val c = ChessTheme.colors
@@ -210,43 +212,83 @@ fun OtherGamesScreen(
                     color = c.textMuted,
                     letterSpacing = 1.2.sp
                 )
-                val editorShape = RoundedCornerShape(20.dp)
-                Row(
+                val toolsShape = RoundedCornerShape(20.dp)
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(editorShape)
+                        .clip(toolsShape)
                         .background(c.cardBg)
-                        .border(1.dp, c.border, editorShape)
-                        .clickable(onClick = onOpenBoardEditor)
-                        .padding(horizontal = 16.dp, vertical = 15.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .border(1.dp, c.border, toolsShape)
                 ) {
-                    PhosphorIcon(
-                        resId = R.drawable.ic_ph_pencil_regular,
-                        contentDescription = null,
-                        tint = c.iconDefault,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Board Editor",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = c.textPrimary
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenBoardEditor)
+                            .padding(horizontal = 16.dp, vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_pencil_regular,
+                            contentDescription = null,
+                            tint = c.iconDefault,
+                            modifier = Modifier.size(20.dp)
                         )
-                        Text(
-                            text = "Build a custom position and play",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.textSecondary
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Board Editor",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = "Build a custom position and play",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textSecondary
+                            )
+                        }
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_caret_right_regular,
+                            contentDescription = null,
+                            tint = c.textMuted,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                    PhosphorIcon(
-                        resId = R.drawable.ic_ph_caret_right_regular,
-                        contentDescription = null,
-                        tint = c.textMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenMatchHistory)
+                            .padding(horizontal = 16.dp, vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_list_bullets_regular,
+                            contentDescription = null,
+                            tint = c.iconDefault,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Match History",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = if (matchCount == 0) "No finished matches yet" else "$matchCount saved ${if (matchCount == 1) "match" else "matches"}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textSecondary
+                            )
+                        }
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_caret_right_regular,
+                            contentDescription = null,
+                            tint = c.textMuted,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
             }
 

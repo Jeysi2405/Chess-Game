@@ -103,6 +103,7 @@ import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.screens.BoardEditorScreen
 import com.jeysi.chess.ui.screens.GameScreen
 import com.jeysi.chess.ui.screens.HomeScreen
+import com.jeysi.chess.ui.screens.MatchHistoryScreen
 import com.jeysi.chess.ui.screens.MultiplayerLobbyScreen
 import com.jeysi.chess.ui.screens.OtherGamesScreen
 import com.jeysi.chess.ui.screens.PuzzleScreen
@@ -150,6 +151,11 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.26.0" to listOf(
+        "+ Added live rating for every move (Brilliant, Great, Best, Good, Inaccuracy, Mistake, Blunder) in gameplay and move history.",
+        "+ Added Match History to save finished games with results, openings, and expandable move lists.",
+        "~ Separated Reset Puzzle Progress and Reset Default Settings into their own dedicated Reset section in Settings."
+    ),
     "v1.25.0" to listOf(
         "~ Made Other Chess Game a full-screen page with Chess Variants, Opponent selector, Board Editor, and a pinned Start button."
     ),
@@ -356,8 +362,17 @@ private fun ChessAppRoot(
                 )
 
                 AppScreen.OTHER_GAMES -> OtherGamesScreen(
+                    matchCount = uiState.matchHistory.size,
                     onStartVariantGame = vm::startVariantGame,
                     onOpenBoardEditor = vm::openBoardEditor,
+                    onOpenMatchHistory = vm::openMatchHistory,
+                    onBack = vm::navigateBack
+                )
+
+                AppScreen.MATCH_HISTORY -> MatchHistoryScreen(
+                    entries = uiState.matchHistory,
+                    onDeleteEntry = vm::deleteMatchHistoryEntry,
+                    onClearAll = vm::clearMatchHistory,
                     onBack = vm::navigateBack
                 )
 
@@ -447,6 +462,10 @@ private fun ChessAppRoot(
                 onResetPuzzles = vm::resetPuzzleProgress,
                 onResetStats = vm::resetPlayerStats,
                 onResetSettings = vm::resetSettingsToDefaults,
+                onOpenMatchHistory = {
+                    showSettingsScreen = false
+                    vm.openMatchHistory()
+                },
                 onOpenChangelog = { showChangelogScreen = true },
                 onCheckUpdates = {
                     if (uiState.updateState is UpdateState.UpdateAvailable) {
@@ -548,6 +567,7 @@ private fun SettingsFullScreen(
     onResetPuzzles: () -> Unit,
     onResetStats: () -> Unit,
     onResetSettings: () -> Unit,
+    onOpenMatchHistory: () -> Unit,
     onOpenChangelog: () -> Unit,
     onCheckUpdates: () -> Unit,
     onClose: () -> Unit
@@ -1159,6 +1179,34 @@ private fun SettingsFullScreen(
                                 Text("Reset", color = c.danger)
                             }
                         }
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onOpenMatchHistory)
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Match History",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = c.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${uiState.matchHistory.size} saved",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textSecondary
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            PhosphorIcon(
+                                resId = R.drawable.ic_ph_caret_right_regular,
+                                contentDescription = null,
+                                tint = c.textMuted,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                     }
                 }
 
@@ -1257,9 +1305,27 @@ private fun SettingsFullScreen(
                                 color = c.textSecondary
                             )
                         }
+                    }
+                }
 
-                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                Spacer(Modifier.height(6.dp))
 
+                // Separate Reset Section (Puzzle Progress & Default Settings)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "RESET",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textMuted,
+                        letterSpacing = 1.sp
+                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(c.cardBg)
+                            .border(1.dp, c.border, RoundedCornerShape(18.dp))
+                            .padding(horizontal = 16.dp)
+                    ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

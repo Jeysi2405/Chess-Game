@@ -321,21 +321,50 @@ fun GameScreen(
                 }
             }
 
-            // Opening Name Detector badge
-            if (uiState.openingName != null) {
-                Box(
+            // Opening Name Detector + Active Move Rating bar
+            val activePly = reviewPlyIndex ?: uiState.gameState.history.lastIndex
+            val activeRecord = uiState.gameState.history.getOrNull(activePly)
+            val activeRating = uiState.moveRatings[activePly]
+            if (uiState.openingName != null || (activeRecord != null && activeRating != null)) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.CenterStart
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
-                        text = uiState.openingName,
+                        text = uiState.openingName ?: "",
                         style = MaterialTheme.typography.labelSmall,
                         color = c.textSecondary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
+                    if (activeRecord != null && activeRating != null) {
+                        val ratingColor = Color(activeRating.colorHex)
+                        Row(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(ratingColor.copy(alpha = 0.16f))
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = activeRecord.san,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = "${activeRating.symbol} ${activeRating.label}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = ratingColor
+                            )
+                        }
+                    }
                 }
             }
 
@@ -343,7 +372,8 @@ fun GameScreen(
             if (uiState.showMoveHistory) {
                 MoveHistoryBar(
                     history = uiState.gameState.history,
-                    activePlyIndex = reviewPlyIndex ?: uiState.gameState.history.lastIndex,
+                    moveRatings = uiState.moveRatings,
+                    activePlyIndex = activePly,
                     isReviewing = reviewedBoard != null,
                     turnColor = uiState.gameState.turn,
                     listState = moveListState,
@@ -1241,6 +1271,7 @@ private fun GameOverStatCell(
 @Composable
 private fun MoveHistoryBar(
     history: List<com.jeysi.chess.engine.MoveRecord>,
+    moveRatings: Map<Int, com.jeysi.chess.engine.MoveRating>,
     activePlyIndex: Int,
     isReviewing: Boolean,
     turnColor: PieceColor,
@@ -1350,6 +1381,7 @@ private fun MoveHistoryBar(
                                 modifier = Modifier.padding(start = 4.dp, end = 2.dp)
                             )
                         }
+                        val rating = moveRatings[idx]
                         Box(
                             modifier = Modifier
                                 .clip(CircleShape)
@@ -1357,12 +1389,26 @@ private fun MoveHistoryBar(
                                 .clickable { onSelectPly(idx) }
                                 .padding(horizontal = 9.dp, vertical = 4.dp)
                         ) {
-                            Text(
-                                text = rec.san,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = chipFg
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = rec.san,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = chipFg
+                                )
+                                if (rating != null) {
+                                    Text(
+                                        text = rating.symbol,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = Color(rating.colorHex)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1456,6 +1502,7 @@ private fun MoveHistoryBar(
                             )
                             MoveHistoryCell(
                                 san = whiteRec.san,
+                                rating = moveRatings[whiteIdx],
                                 selected = whiteIdx == activePlyIndex,
                                 onClick = { onSelectPly(whiteIdx) },
                                 modifier = Modifier.weight(1f)
@@ -1464,6 +1511,7 @@ private fun MoveHistoryBar(
                             if (blackRec != null) {
                                 MoveHistoryCell(
                                     san = blackRec.san,
+                                    rating = moveRatings[blackIdx],
                                     selected = blackIdx == activePlyIndex,
                                     onClick = { onSelectPly(blackIdx) },
                                     modifier = Modifier.weight(1f)
@@ -1482,18 +1530,20 @@ private fun MoveHistoryBar(
 @Composable
 private fun MoveHistoryCell(
     san: String,
+    rating: com.jeysi.chess.engine.MoveRating?,
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val c = ChessTheme.colors
     val isCheck = san.endsWith("+") || san.endsWith("#")
-    Box(
+    Row(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
             .background(if (selected) c.accentBg else c.cardElevatedBg)
             .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 5.dp)
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             text = san,
@@ -1503,8 +1553,18 @@ private fun MoveHistoryCell(
                 selected -> c.accentFg
                 isCheck -> c.danger
                 else -> c.textPrimary
-            }
+            },
+            modifier = Modifier.weight(1f)
         )
+        if (rating != null) {
+            Text(
+                text = rating.symbol,
+                style = MaterialTheme.typography.labelSmall,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                color = Color(rating.colorHex)
+            )
+        }
     }
 }
 

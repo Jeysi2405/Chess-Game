@@ -36,6 +36,35 @@ data class PlayerStats(
     val bestStreak: Int = 0
 )
 
+enum class MoveRating(
+    val label: String,
+    val symbol: String,
+    val colorHex: Long
+) {
+    BRILLIANT("Brilliant", "!!", 0xFF14B8A6),
+    GREAT("Great", "!", 0xFF3B82F6),
+    BEST("Best", "★", 0xFF22C55E),
+    GOOD("Good", "✓", 0xFF84CC16),
+    INACCURACY("Inaccuracy", "?!", 0xFFF59E0B),
+    MISTAKE("Mistake", "?", 0xFFF97316),
+    BLUNDER("Blunder", "??", 0xFFEF4444)
+}
+
+data class MatchHistoryEntry(
+    val id: String,
+    val timestampMillis: Long,
+    val variant: ChessVariant,
+    val modeName: String,
+    val whitePlayer: String,
+    val blackPlayer: String,
+    val result: String,
+    val outcomeLabel: String,
+    val reason: String,
+    val openingName: String?,
+    val moveCount: Int,
+    val sanMoves: List<String>
+)
+
 enum class PieceColor {
     WHITE,
     BLACK;

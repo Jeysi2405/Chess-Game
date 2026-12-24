@@ -303,4 +303,21 @@ class ChessEngineTest {
         state = requireNotNull(ChessEngine.tryMakeMove(state, Square.fromAlgebraic("c7")!!, Square.fromAlgebraic("c5")!!))
         assertEquals("Sicilian Defense", OpeningBook.detect(state.history))
     }
+
+    @Test
+    fun moveRatingClassifiesCheckmateAndBlunder() {
+        // Mate in 1: Qd8#
+        val mateState = ChessEngine.fromFen("6k1/5ppp/8/8/8/8/8/3Q2K1 w - - 0 1")
+        val mateMove = Move(Square.fromAlgebraic("d1")!!, Square.fromAlgebraic("d8")!!)
+        val afterMate = ChessEngine.applyMove(mateState, mateMove)
+        val mateRating = ChessAI.rateMove(mateState, afterMate, mateMove)
+        assertTrue(mateRating == MoveRating.BEST || mateRating == MoveRating.BRILLIANT)
+
+        // Blunder: hanging Queen for free to Black Rook on d8
+        val blunderState = ChessEngine.fromFen("3r2k1/5ppp/8/8/8/8/4QPPP/6K1 w - - 0 1")
+        val blunderMove = Move(Square.fromAlgebraic("e2")!!, Square.fromAlgebraic("d2")!!)
+        val afterBlunder = ChessEngine.applyMove(blunderState, blunderMove)
+        val blunderRating = ChessAI.rateMove(blunderState, afterBlunder, blunderMove)
+        assertEquals(MoveRating.BLUNDER, blunderRating)
+    }
 }
