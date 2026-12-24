@@ -40,6 +40,11 @@ import com.jeysi.chess.ui.components.OutlineCloseButton
 import com.jeysi.chess.ui.theme.ChessTheme
 
 val APP_CHANGELOG = listOf(
+    "v1.46.0" to listOf(
+        "+ Added quick Auto-Flip toggles for Pass & Play on both the Main Screen and gameplay top bar.",
+        "~ Redesigned the bottom Nav Bar across Gameplay, Puzzles, and Match Replay into a cleaner floating pill with tactile press highlights.",
+        "~ Upgraded animations across screens, overlays, sheets, switches, accordions, and player turns with smoother deceleration and spring motion."
+    ),
     "v1.45.0" to listOf(
         "~ Redesigned Multiplayer (Hotspot/Wi-Fi & Bluetooth) with a smooth sliding switcher, cleaner Host/Join cards, and refined nearby host rows.",
         "~ Redesigned Other Chess Game with unified variant icon tiles, check circles, and matching Tool rows.",

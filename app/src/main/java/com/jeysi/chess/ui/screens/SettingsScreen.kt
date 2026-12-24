@@ -6,11 +6,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -84,6 +86,7 @@ import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.MinimalOutlinedSwitch
 import com.jeysi.chess.ui.components.OutlineCloseButton
 import com.jeysi.chess.ui.components.PhosphorIcon
+import com.jeysi.chess.ui.components.SmoothDecelEasing
 import com.jeysi.chess.ui.theme.ChessTheme
 import com.jeysi.chess.updater.UpdateState
 import kotlinx.coroutines.delay
@@ -1179,12 +1182,12 @@ private fun SettingsAccordionRow(
     val c = ChessTheme.colors
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 90f else 0f,
-        animationSpec = tween(220),
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
         label = "accordionChevron"
     )
     val rowBg by animateColorAsState(
         targetValue = if (expanded) c.cardSelectedBg.copy(alpha = 0.55f) else Color.Transparent,
-        animationSpec = tween(180),
+        animationSpec = tween(220, easing = SmoothDecelEasing),
         label = "accordionRowBg"
     )
 
@@ -1229,8 +1232,8 @@ private fun SettingsAccordionRow(
 
         AnimatedVisibility(
             visible = expanded,
-            enter = expandVertically(tween(220)) + fadeIn(tween(180)),
-            exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+            enter = expandVertically(tween(280, easing = SmoothDecelEasing)) + fadeIn(tween(220, easing = SmoothDecelEasing)),
+            exit = shrinkVertically(tween(220, easing = SmoothDecelEasing)) + fadeOut(tween(150))
         ) {
             Column(
                 modifier = Modifier

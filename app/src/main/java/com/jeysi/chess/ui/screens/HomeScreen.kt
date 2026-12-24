@@ -1,6 +1,7 @@
 package com.jeysi.chess.ui.screens
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -11,6 +12,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -67,8 +69,10 @@ import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.multiplayer.MultiplayerTransportType
 import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.AnimatedSideToggle
+import com.jeysi.chess.ui.components.MinimalOutlinedSwitch
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.SmoothBottomSheet
+import com.jeysi.chess.ui.components.SmoothDecelEasing
 import com.jeysi.chess.ui.components.TimeControlSheet
 import com.jeysi.chess.ui.components.pressBounce
 import com.jeysi.chess.ui.components.staggeredEntrance
@@ -83,6 +87,7 @@ fun HomeScreen(
     onSelectSide: (SidePreference) -> Unit,
     onSelectDifficulty: (AiDifficulty) -> Unit,
     onSelectTimeControl: (TimeControl) -> Unit,
+    onToggleAutoFlip: (Boolean) -> Unit,
     onStartLocalGame: () -> Unit,
     onOpenOtherGames: () -> Unit,
     onResumeSavedGame: () -> Unit,
@@ -244,11 +249,20 @@ fun HomeScreen(
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(9.dp))
-                        Text(
-                            text = if (isVsComputer) "Play vs Computer" else "Start Pass & Play",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        AnimatedContent(
+                            targetState = isVsComputer,
+                            transitionSpec = {
+                                fadeIn(tween(180, easing = SmoothDecelEasing))
+                                    .togetherWith(fadeOut(tween(120)))
+                            },
+                            label = "startButtonLabel"
+                        ) { vsComp ->
+                            Text(
+                                text = if (vsComp) "Play vs Computer" else "Start Pass & Play",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
@@ -379,7 +393,7 @@ fun HomeScreen(
                 ) {
                     BentoTileCard(
                         title = GameMode.PASS_AND_PLAY.title,
-                        meta = "Local 2P",
+                        meta = if (uiState.autoFlipPassAndPlay) "2P × Auto-Flip" else "Local 2P",
                         regularIcon = R.drawable.ic_ph_users_regular,
                         filledIcon = R.drawable.ic_ph_users_fill,
                         selected = uiState.config.mode == GameMode.PASS_AND_PLAY,
@@ -426,8 +440,8 @@ fun HomeScreen(
 
                     AnimatedVisibility(
                         visible = isVsComputer,
-                        enter = expandVertically(tween(200)) + fadeIn(tween(180)),
-                        exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+                        enter = expandVertically(tween(240, easing = SmoothDecelEasing)) + fadeIn(tween(200)),
+                        exit = shrinkVertically(tween(200, easing = SmoothDecelEasing)) + fadeOut(tween(150))
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             HorizontalDivider(thickness = 0.5.dp, color = c.divider)
@@ -453,6 +467,42 @@ fun HomeScreen(
                                 AnimatedSideToggle(
                                     selected = uiState.config.sidePreference,
                                     onSelect = onSelectSide
+                                )
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = !isVsComputer,
+                        enter = expandVertically(tween(240, easing = SmoothDecelEasing)) + fadeIn(tween(200)),
+                        exit = shrinkVertically(tween(200, easing = SmoothDecelEasing)) + fadeOut(tween(150))
+                    ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleAutoFlip(!uiState.autoFlipPassAndPlay) }
+                                    .padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = "Auto-Flip Board",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.Medium,
+                                        color = c.textPrimary
+                                    )
+                                    Text(
+                                        text = "Rotate view automatically on each turn",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = c.textSecondary
+                                    )
+                                }
+                                Spacer(Modifier.width(12.dp))
+                                MinimalOutlinedSwitch(
+                                    checked = uiState.autoFlipPassAndPlay,
+                                    onCheckedChange = onToggleAutoFlip
                                 )
                             }
                         }

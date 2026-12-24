@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -76,6 +77,11 @@ import com.jeysi.chess.model.TimeControlCategory
 import com.jeysi.chess.ui.theme.ChessTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+/**
+ * Shared silky deceleration easing curve used across screen transitions, sheets, and accordions.
+ */
+val SmoothDecelEasing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
 /**
  * Tactile Phosphor icon button with smooth spring press compression and click rotation/pop animation.
@@ -193,13 +199,13 @@ fun SmoothBottomSheet(
 
     val contentAlpha by animateFloatAsState(
         targetValue = if (entered) 1f else 0f,
-        animationSpec = tween(durationMillis = 220),
+        animationSpec = tween(durationMillis = 250, easing = SmoothDecelEasing),
         label = "sheetAlpha"
     )
     val contentSlide by animateDpAsState(
-        targetValue = if (entered) 0.dp else 18.dp,
+        targetValue = if (entered) 0.dp else 16.dp,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
+            dampingRatio = 0.86f,
             stiffness = Spring.StiffnessMediumLow
         ),
         label = "sheetSlide"
@@ -273,8 +279,8 @@ fun AnimatedSideToggle(
     val thumbOffset by animateDpAsState(
         targetValue = pillWidth * selectedIndex,
         animationSpec = spring(
-            dampingRatio = 0.78f,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.82f,
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "sideToggleSlide"
     )
@@ -371,8 +377,8 @@ fun AnimatedColorToggle(
     val thumbOffset by animateDpAsState(
         targetValue = if (selected == PieceColor.WHITE) 0.dp else pillWidth,
         animationSpec = spring(
-            dampingRatio = 0.78f,
-            stiffness = Spring.StiffnessMedium
+            dampingRatio = 0.82f,
+            stiffness = Spring.StiffnessMediumLow
         ),
         label = "colorToggleSlide"
     )
@@ -468,7 +474,7 @@ fun <T> AnimatedSegmentedToggle(
         val segmentWidth = maxWidth / options.size.coerceAtLeast(1)
         val thumbOffset by animateDpAsState(
             targetValue = segmentWidth * selectedIndex,
-            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+            animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow),
             label = "segmentedSlide"
         )
 
@@ -1058,8 +1064,8 @@ fun MinimalOutlinedSwitch(
  */
 fun Modifier.staggeredEntrance(
     index: Int,
-    delayStepMs: Int = 36,
-    offsetYDp: Float = 14f
+    delayStepMs: Int = 34,
+    offsetYDp: Float = 12f
 ): Modifier = composed {
     val progress = remember { Animatable(0f) }
     val offsetPx = with(LocalDensity.current) { offsetYDp.dp.toPx() }
@@ -1068,7 +1074,7 @@ fun Modifier.staggeredEntrance(
         if (waitMs > 0L) delay(waitMs)
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 260)
+            animationSpec = tween(durationMillis = 320, easing = SmoothDecelEasing)
         )
     }
     this.graphicsLayer {

@@ -24,6 +24,8 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -70,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.jeysi.chess.ui.components.SmoothDecelEasing
 import com.jeysi.chess.ui.screens.BoardEditorScreen
 import com.jeysi.chess.ui.screens.ChangelogBulletRow
 import com.jeysi.chess.ui.screens.ChangelogFullScreen
@@ -187,11 +190,21 @@ private fun ChessAppRoot(
             transitionSpec = {
                 val forward = targetState.ordinal > initialState.ordinal
                 if (forward) {
-                    (slideInHorizontally(tween(240)) { it / 5 } + fadeIn(tween(220)))
-                        .togetherWith(slideOutHorizontally(tween(200)) { -it / 8 } + fadeOut(tween(180)))
+                    (slideInHorizontally(tween(300, easing = SmoothDecelEasing)) { it / 6 } +
+                        fadeIn(tween(240, easing = SmoothDecelEasing)) +
+                        scaleIn(initialScale = 0.985f, animationSpec = tween(300, easing = SmoothDecelEasing)))
+                        .togetherWith(
+                            slideOutHorizontally(tween(240, easing = SmoothDecelEasing)) { -it / 10 } +
+                                fadeOut(tween(180))
+                        )
                 } else {
-                    (slideInHorizontally(tween(240)) { -it / 5 } + fadeIn(tween(220)))
-                        .togetherWith(slideOutHorizontally(tween(200)) { it / 8 } + fadeOut(tween(180)))
+                    (slideInHorizontally(tween(280, easing = SmoothDecelEasing)) { -it / 7 } +
+                        fadeIn(tween(220, easing = SmoothDecelEasing)) +
+                        scaleIn(initialScale = 0.99f, animationSpec = tween(280, easing = SmoothDecelEasing)))
+                        .togetherWith(
+                            slideOutHorizontally(tween(240, easing = SmoothDecelEasing)) { it / 8 } +
+                                fadeOut(tween(170))
+                        )
                 }
             },
             label = "screenTransition"
@@ -203,6 +216,7 @@ private fun ChessAppRoot(
                     onSelectSide = vm::setSidePreference,
                     onSelectDifficulty = vm::setAiDifficulty,
                     onSelectTimeControl = vm::setTimeControl,
+                    onToggleAutoFlip = vm::setAutoFlipPassAndPlay,
                     onStartLocalGame = vm::startLocalGame,
                     onOpenOtherGames = vm::openOtherGames,
                     onResumeSavedGame = vm::resumeSavedGame,
@@ -301,6 +315,7 @@ private fun ChessAppRoot(
                     onRematch = vm::requestRematch,
                     onRespondRematch = vm::respondRematchRequest,
                     onFlipBoard = vm::flipBoard,
+                    onToggleAutoFlip = vm::setAutoFlipPassAndPlay,
                     onToggleBotPaused = vm::toggleBotMatchPaused,
                     onOpenSettings = { showSettingsScreen = true },
                     onBack = vm::navigateBack
@@ -310,8 +325,12 @@ private fun ChessAppRoot(
 
         AnimatedVisibility(
             visible = showSettingsScreen,
-            enter = slideInVertically(initialOffsetY = { it / 6 }, animationSpec = tween(240)) + fadeIn(tween(200)),
-            exit = slideOutVertically(targetOffsetY = { it / 6 }, animationSpec = tween(200)) + fadeOut(tween(180))
+            enter = slideInVertically(initialOffsetY = { it / 10 }, animationSpec = tween(300, easing = SmoothDecelEasing)) +
+                fadeIn(tween(240, easing = SmoothDecelEasing)) +
+                scaleIn(initialScale = 0.98f, animationSpec = tween(300, easing = SmoothDecelEasing)),
+            exit = slideOutVertically(targetOffsetY = { it / 12 }, animationSpec = tween(220, easing = SmoothDecelEasing)) +
+                fadeOut(tween(180)) +
+                scaleOut(targetScale = 0.985f, animationSpec = tween(220))
         ) {
             SettingsFullScreen(
                 uiState = uiState,
@@ -360,16 +379,20 @@ private fun ChessAppRoot(
 
         AnimatedVisibility(
             visible = showChangelogScreen,
-            enter = slideInVertically(initialOffsetY = { it / 6 }, animationSpec = tween(240)) + fadeIn(tween(200)),
-            exit = slideOutVertically(targetOffsetY = { it / 6 }, animationSpec = tween(200)) + fadeOut(tween(180))
+            enter = slideInVertically(initialOffsetY = { it / 10 }, animationSpec = tween(300, easing = SmoothDecelEasing)) +
+                fadeIn(tween(240, easing = SmoothDecelEasing)),
+            exit = slideOutVertically(targetOffsetY = { it / 12 }, animationSpec = tween(220, easing = SmoothDecelEasing)) +
+                fadeOut(tween(180))
         ) {
             ChangelogFullScreen(onClose = { showChangelogScreen = false })
         }
 
         AnimatedVisibility(
             visible = showLegalScreen,
-            enter = slideInVertically(initialOffsetY = { it / 6 }, animationSpec = tween(240)) + fadeIn(tween(200)),
-            exit = slideOutVertically(targetOffsetY = { it / 6 }, animationSpec = tween(200)) + fadeOut(tween(180))
+            enter = slideInVertically(initialOffsetY = { it / 10 }, animationSpec = tween(300, easing = SmoothDecelEasing)) +
+                fadeIn(tween(240, easing = SmoothDecelEasing)),
+            exit = slideOutVertically(targetOffsetY = { it / 12 }, animationSpec = tween(220, easing = SmoothDecelEasing)) +
+                fadeOut(tween(180))
         ) {
             LegalFullScreen(onClose = { showLegalScreen = false })
         }

@@ -2,12 +2,22 @@ package com.jeysi.chess.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -65,6 +75,8 @@ import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.ChessBoardView
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.SmoothBottomSheet
+import com.jeysi.chess.ui.components.SmoothDecelEasing
+import com.jeysi.chess.ui.components.pressBounce
 import com.jeysi.chess.ui.theme.ChessTheme
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -277,74 +289,88 @@ fun PuzzleScreen(
             )
         },
         bottomBar = {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(c.screenBg)
                     .navigationBarsPadding()
             ) {
-                if (bannerKind == PuzzleBannerKind.SOLVED) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                puzzleIndex = (puzzleIndex + 1) % puzzles.size
-                            },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = c.accentBg,
-                                contentColor = c.accentFg
-                            ),
+                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                AnimatedContent(
+                    targetState = bannerKind == PuzzleBannerKind.SOLVED,
+                    transitionSpec = {
+                        (fadeIn(tween(220, easing = SmoothDecelEasing)) +
+                            slideInVertically(tween(220, easing = SmoothDecelEasing)) { it / 5 })
+                            .togetherWith(fadeOut(tween(150)))
+                    },
+                    label = "puzzleBottomBar"
+                ) { solved ->
+                    if (solved) {
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp)
                         ) {
-                            Text("Next Puzzle", fontWeight = FontWeight.SemiBold)
+                            val nextInteraction = remember { MutableInteractionSource() }
+                            Button(
+                                onClick = {
+                                    puzzleIndex = (puzzleIndex + 1) % puzzles.size
+                                },
+                                interactionSource = nextInteraction,
+                                shape = CircleShape,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = c.accentBg,
+                                    contentColor = c.accentFg
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(52.dp)
+                                    .pressBounce(nextInteraction)
+                            ) {
+                                Text("Next Puzzle", fontWeight = FontWeight.SemiBold)
+                            }
                         }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                            .clip(CircleShape)
-                            .background(c.cardBg)
-                            .border(1.dp, c.border, CircleShape)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        PuzzleToolbarButton(
-                            iconRes = if (hintMove != null) R.drawable.ic_ph_lightbulb_fill else R.drawable.ic_ph_lightbulb_regular,
-                            label = "Hint",
-                            onClick = {
-                                val expectedUci = puzzle.solutionUci.getOrNull(stepIndex)
-                                hintMove = expectedUci?.let { ChessPuzzles.parseUciMove(gameState, it) }
-                                showHintText = true
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                        PuzzleToolbarButton(
-                            iconRes = R.drawable.ic_ph_arrows_clockwise_regular,
-                            label = "Retry",
-                            onClick = { resetCurrentPuzzle() },
-                            modifier = Modifier.weight(1f)
-                        )
-                        PuzzleToolbarButton(
-                            iconRes = R.drawable.ic_ph_list_bullets_regular,
-                            label = "All",
-                            onClick = { showPuzzleListSheet = true },
-                            modifier = Modifier.weight(1f)
-                        )
-                        PuzzleToolbarButton(
-                            iconRes = R.drawable.ic_ph_caret_right_regular,
-                            label = "Skip",
-                            onClick = { puzzleIndex = (puzzleIndex + 1) % puzzles.size },
-                            modifier = Modifier.weight(1f)
-                        )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .clip(CircleShape)
+                                .background(c.cardBg)
+                                .border(1.dp, c.border, CircleShape)
+                                .padding(horizontal = 6.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PuzzleToolbarButton(
+                                iconRes = if (hintMove != null) R.drawable.ic_ph_lightbulb_fill else R.drawable.ic_ph_lightbulb_regular,
+                                label = "Hint",
+                                onClick = {
+                                    val expectedUci = puzzle.solutionUci.getOrNull(stepIndex)
+                                    hintMove = expectedUci?.let { ChessPuzzles.parseUciMove(gameState, it) }
+                                    showHintText = true
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            PuzzleToolbarButton(
+                                iconRes = R.drawable.ic_ph_arrows_clockwise_regular,
+                                label = "Retry",
+                                onClick = { resetCurrentPuzzle() },
+                                modifier = Modifier.weight(1f)
+                            )
+                            PuzzleToolbarButton(
+                                iconRes = R.drawable.ic_ph_list_bullets_regular,
+                                label = "All",
+                                onClick = { showPuzzleListSheet = true },
+                                modifier = Modifier.weight(1f)
+                            )
+                            PuzzleToolbarButton(
+                                iconRes = R.drawable.ic_ph_caret_right_regular,
+                                label = "Skip",
+                                onClick = { puzzleIndex = (puzzleIndex + 1) % puzzles.size },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -514,23 +540,47 @@ private fun PuzzleToolbarButton(
     modifier: Modifier = Modifier
 ) {
     val c = ChessTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
+        label = "puzzleToolPress"
+    )
+    val pressPillBg by animateColorAsState(
+        targetValue = if (pressed) c.cardElevatedBg else androidx.compose.ui.graphics.Color.Transparent,
+        animationSpec = tween(140),
+        label = "puzzlePillBg"
+    )
     Column(
         modifier = modifier
             .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .background(pressPillBg)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         PhosphorIcon(
             resId = iconRes,
             contentDescription = label,
             tint = c.textPrimary,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier
+                .size(19.dp)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
             letterSpacing = 0.sp,
             color = c.textSecondary,
             maxLines = 1

@@ -2,10 +2,15 @@ package com.jeysi.chess.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,6 +31,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -42,7 +48,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
@@ -181,21 +186,22 @@ fun MatchReplayScreen(
             )
         },
         bottomBar = {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(c.screenBg)
                     .navigationBarsPadding()
             ) {
+                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                         .clip(CircleShape)
-                        .background(Brush.verticalGradient(listOf(c.cardElevatedBg, c.cardBg)))
+                        .background(c.cardBg)
                         .border(1.dp, c.border, CircleShape)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
+                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ReplayControlButton(
@@ -204,9 +210,26 @@ fun MatchReplayScreen(
                         onClick = {
                             isPlaying = false
                             frameIndex = 0
-                        }
+                        },
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Text("|◀", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .height(12.dp)
+                                    .clip(CircleShape)
+                                    .background(c.textPrimary)
+                            )
+                            PhosphorIcon(
+                                resId = R.drawable.ic_ph_caret_right_regular,
+                                contentDescription = "Start",
+                                tint = c.textPrimary,
+                                modifier = Modifier
+                                    .size(16.dp)
+                                    .graphicsLayer { rotationZ = 180f }
+                            )
+                        }
                     }
                     ReplayControlButton(
                         label = "Prev",
@@ -214,7 +237,8 @@ fun MatchReplayScreen(
                         onClick = {
                             isPlaying = false
                             frameIndex = (frameIndex - 1).coerceAtLeast(0)
-                        }
+                        },
+                        modifier = Modifier.weight(1f)
                     ) {
                         PhosphorIcon(
                             resId = R.drawable.ic_ph_caret_right_regular,
@@ -225,12 +249,27 @@ fun MatchReplayScreen(
                                 .graphicsLayer { rotationZ = 180f }
                         )
                     }
+                    val playInteraction = remember { MutableInteractionSource() }
+                    val playPressed by playInteraction.collectIsPressedAsState()
+                    val playScale by animateFloatAsState(
+                        targetValue = if (playPressed) 0.88f else 1f,
+                        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
+                        label = "replayPlayScale"
+                    )
                     Box(
                         modifier = Modifier
+                            .padding(horizontal = 4.dp)
                             .size(44.dp)
+                            .graphicsLayer {
+                                scaleX = playScale
+                                scaleY = playScale
+                            }
                             .clip(CircleShape)
                             .background(c.accentBg)
-                            .clickable {
+                            .clickable(
+                                interactionSource = playInteraction,
+                                indication = null
+                            ) {
                                 if (!isPlaying && frameIndex >= frames.lastIndex) {
                                     frameIndex = 0
                                 }
@@ -242,7 +281,7 @@ fun MatchReplayScreen(
                             resId = if (isPlaying) R.drawable.ic_ph_pause_fill else R.drawable.ic_ph_play_fill,
                             contentDescription = if (isPlaying) "Pause" else "Play",
                             tint = c.accentFg,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
                     ReplayControlButton(
@@ -251,7 +290,8 @@ fun MatchReplayScreen(
                         onClick = {
                             isPlaying = false
                             frameIndex = (frameIndex + 1).coerceAtMost(frames.lastIndex)
-                        }
+                        },
+                        modifier = Modifier.weight(1f)
                     ) {
                         PhosphorIcon(
                             resId = R.drawable.ic_ph_caret_right_regular,
@@ -266,9 +306,24 @@ fun MatchReplayScreen(
                         onClick = {
                             isPlaying = false
                             frameIndex = frames.lastIndex
-                        }
+                        },
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Text("▶|", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = c.textPrimary)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            PhosphorIcon(
+                                resId = R.drawable.ic_ph_caret_right_regular,
+                                contentDescription = "End",
+                                tint = c.textPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(2.dp)
+                                    .height(12.dp)
+                                    .clip(CircleShape)
+                                    .background(c.textPrimary)
+                            )
+                        }
                     }
                 }
             }
@@ -459,23 +514,54 @@ private fun ReplayControlButton(
     label: String,
     enabled: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
     icon: @Composable () -> Unit
 ) {
     val c = ChessTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
+        label = "replayCtrlPress"
+    )
+    val pressPillBg by animateColorAsState(
+        targetValue = if (pressed && enabled) c.cardElevatedBg else Color.Transparent,
+        animationSpec = tween(140),
+        label = "replayPillBg"
+    )
     Column(
-        modifier = Modifier
+        modifier = modifier
             .alpha(if (enabled) 1f else 0.30f)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .clip(CircleShape)
+            .background(pressPillBg)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        icon()
+        Box(
+            modifier = Modifier
+                .height(19.dp)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            icon()
+        }
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 0.sp,
             color = c.textSecondary
         )
     }

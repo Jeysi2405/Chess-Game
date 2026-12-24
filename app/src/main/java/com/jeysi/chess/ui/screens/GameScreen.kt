@@ -2,6 +2,7 @@ package com.jeysi.chess.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -20,6 +21,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -109,6 +113,8 @@ import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.ProfileAvatarBadge
 import com.jeysi.chess.ui.components.SmoothBottomSheet
+import com.jeysi.chess.ui.components.SmoothDecelEasing
+import com.jeysi.chess.ui.components.pressBounce
 import com.jeysi.chess.ui.theme.ChessTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
@@ -142,6 +148,7 @@ fun GameScreen(
     onRematch: () -> Unit,
     onRespondRematch: (Boolean) -> Unit,
     onFlipBoard: () -> Unit,
+    onToggleAutoFlip: (Boolean) -> Unit,
     onToggleBotPaused: () -> Unit,
     onOpenSettings: () -> Unit,
     onBack: () -> Unit
@@ -262,12 +269,22 @@ fun GameScreen(
                             overflow = TextOverflow.Ellipsis
                         )
                         if (!uiState.gameState.status.isGameOver) {
-                            Text(
-                                text = "${if (uiState.gameState.turn == PieceColor.WHITE) "White" else "Black"} to move",
-                                style = MaterialTheme.typography.labelSmall,
-                                letterSpacing = 0.2.sp,
-                                color = c.textSecondary
-                            )
+                            AnimatedContent(
+                                targetState = uiState.gameState.turn,
+                                transitionSpec = {
+                                    (fadeIn(tween(200, easing = SmoothDecelEasing)) +
+                                        slideInVertically(tween(200, easing = SmoothDecelEasing)) { it / 3 })
+                                        .togetherWith(fadeOut(tween(130)))
+                                },
+                                label = "turnSubtitle"
+                            ) { turn ->
+                                Text(
+                                    text = "${if (turn == PieceColor.WHITE) "White" else "Black"} to move",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    letterSpacing = 0.2.sp,
+                                    color = c.textSecondary
+                                )
+                            }
                         }
                     }
                 },
@@ -282,14 +299,57 @@ fun GameScreen(
                     )
                 },
                 actions = {
-                    AnimatedIconButton(
-                        resId = R.drawable.ic_ph_arrows_down_up_regular,
-                        contentDescription = "Flip board",
-                        onClick = onFlipBoard,
-                        tint = c.iconDefault,
-                        iconSize = 20.dp,
-                        clickRotationDelta = 180f
-                    )
+                    if (uiState.config.mode == GameMode.PASS_AND_PLAY) {
+                        val autoBg by animateColorAsState(
+                            targetValue = if (uiState.autoFlipPassAndPlay) c.accentBg else c.cardBg,
+                            animationSpec = tween(200, easing = SmoothDecelEasing),
+                            label = "autoFlipPillBg"
+                        )
+                        val autoFg by animateColorAsState(
+                            targetValue = if (uiState.autoFlipPassAndPlay) c.accentFg else c.textSecondary,
+                            animationSpec = tween(200, easing = SmoothDecelEasing),
+                            label = "autoFlipPillFg"
+                        )
+                        val autoBorder by animateColorAsState(
+                            targetValue = if (uiState.autoFlipPassAndPlay) c.accentBg else c.border,
+                            animationSpec = tween(200, easing = SmoothDecelEasing),
+                            label = "autoFlipPillBorder"
+                        )
+                        Row(
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .clip(CircleShape)
+                                .background(autoBg)
+                                .border(1.dp, autoBorder, CircleShape)
+                                .clickable { onToggleAutoFlip(!uiState.autoFlipPassAndPlay) }
+                                .padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            PhosphorIcon(
+                                resId = R.drawable.ic_ph_arrows_down_up_regular,
+                                contentDescription = null,
+                                tint = autoFg,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = "Auto",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.sp,
+                                color = autoFg
+                            )
+                        }
+                    } else {
+                        AnimatedIconButton(
+                            resId = R.drawable.ic_ph_arrows_down_up_regular,
+                            contentDescription = "Flip board",
+                            onClick = onFlipBoard,
+                            tint = c.iconDefault,
+                            iconSize = 20.dp,
+                            clickRotationDelta = 180f
+                        )
+                    }
                     AnimatedIconButton(
                         resId = R.drawable.ic_ph_gear_six_regular,
                         contentDescription = "Settings",
@@ -303,165 +363,203 @@ fun GameScreen(
             )
         },
         bottomBar = {
-            Box(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(c.screenBg)
                     .navigationBarsPadding()
             ) {
-                if (uiState.gameState.status.isGameOver) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                    ) {
-                        Button(
-                            onClick = {
-                                dismissedGameOverKey = null
-                                onRematch()
-                            },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = c.accentBg,
-                                contentColor = c.accentFg
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(50.dp)
-                        ) {
-                            PhosphorIcon(
-                                resId = R.drawable.ic_ph_arrows_clockwise_regular,
-                                contentDescription = null,
-                                tint = c.accentFg,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(if (uiState.isMultiplayer) "Rematch" else "New Game")
+                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                val barMode = when {
+                    uiState.gameState.status.isGameOver -> 0
+                    uiState.pendingConfirmMove != null -> 1
+                    uiState.config.mode == GameMode.COMPUTER_VS_COMPUTER -> 2
+                    else -> 3
+                }
+                AnimatedContent(
+                    targetState = barMode,
+                    transitionSpec = {
+                        (fadeIn(tween(220, easing = SmoothDecelEasing)) +
+                            slideInVertically(tween(220, easing = SmoothDecelEasing)) { it / 5 })
+                            .togetherWith(fadeOut(tween(150)))
+                    },
+                    label = "gameBottomBar"
+                ) { mode ->
+                    when (mode) {
+                        0 -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                            ) {
+                                val rematchInteraction = remember { MutableInteractionSource() }
+                                Button(
+                                    onClick = {
+                                        dismissedGameOverKey = null
+                                        onRematch()
+                                    },
+                                    interactionSource = rematchInteraction,
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = c.accentBg,
+                                        contentColor = c.accentFg
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(52.dp)
+                                        .pressBounce(rematchInteraction)
+                                ) {
+                                    PhosphorIcon(
+                                        resId = R.drawable.ic_ph_arrows_clockwise_regular,
+                                        contentDescription = null,
+                                        tint = c.accentFg,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = if (uiState.isMultiplayer) "Rematch" else "New Game",
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
                         }
-                    }
-                } else if (uiState.pendingConfirmMove != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedButton(
-                            onClick = onCancelPendingMove,
-                            shape = CircleShape,
-                            border = BorderStroke(1.dp, c.border),
-                            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                        ) {
-                            Text("Cancel", fontWeight = FontWeight.Medium)
+
+                        1 -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                OutlinedButton(
+                                    onClick = onCancelPendingMove,
+                                    shape = CircleShape,
+                                    border = BorderStroke(1.dp, c.border),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(50.dp)
+                                ) {
+                                    Text("Cancel", fontWeight = FontWeight.Medium)
+                                }
+                                val confirmInteraction = remember { MutableInteractionSource() }
+                                Button(
+                                    onClick = onConfirmPendingMove,
+                                    interactionSource = confirmInteraction,
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = c.accentBg,
+                                        contentColor = c.accentFg
+                                    ),
+                                    modifier = Modifier
+                                        .weight(1.3f)
+                                        .height(50.dp)
+                                        .pressBounce(confirmInteraction)
+                                ) {
+                                    PhosphorIcon(
+                                        resId = R.drawable.ic_ph_check_regular,
+                                        contentDescription = null,
+                                        tint = c.accentFg,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Confirm Move", fontWeight = FontWeight.SemiBold)
+                                }
+                            }
                         }
-                        Button(
-                            onClick = onConfirmPendingMove,
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = c.accentBg,
-                                contentColor = c.accentFg
-                            ),
-                            modifier = Modifier
-                                .weight(1.3f)
-                                .height(48.dp)
-                        ) {
-                            PhosphorIcon(
-                                resId = R.drawable.ic_ph_check_regular,
-                                contentDescription = null,
-                                tint = c.accentFg,
-                                modifier = Modifier.size(17.dp)
-                            )
-                            Spacer(Modifier.width(6.dp))
-                            Text("Confirm Move", fontWeight = FontWeight.SemiBold)
+
+                        2 -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                            ) {
+                                val pauseInteraction = remember { MutableInteractionSource() }
+                                Button(
+                                    onClick = onToggleBotPaused,
+                                    interactionSource = pauseInteraction,
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = c.accentBg,
+                                        contentColor = c.accentFg
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(50.dp)
+                                        .pressBounce(pauseInteraction)
+                                ) {
+                                    PhosphorIcon(
+                                        resId = if (uiState.isBotMatchPaused) R.drawable.ic_ph_play_fill else R.drawable.ic_ph_pause_fill,
+                                        contentDescription = null,
+                                        tint = c.accentFg,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = if (uiState.isBotMatchPaused) "Resume Match" else "Pause Match",
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
                         }
-                    }
-                } else if (uiState.config.mode == GameMode.COMPUTER_VS_COMPUTER) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                    ) {
-                        Button(
-                            onClick = onToggleBotPaused,
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = c.accentBg,
-                                contentColor = c.accentFg
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                        ) {
-                            PhosphorIcon(
-                                resId = if (uiState.isBotMatchPaused) R.drawable.ic_ph_play_fill else R.drawable.ic_ph_pause_fill,
-                                contentDescription = null,
-                                tint = c.accentFg,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = if (uiState.isBotMatchPaused) "Resume Match" else "Pause Match",
-                                fontWeight = FontWeight.SemiBold
-                            )
+
+                        else -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                                    .clip(CircleShape)
+                                    .background(c.cardBg)
+                                    .border(1.dp, c.border, CircleShape)
+                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val hintColor = Color(0xFFF59E0B)
+                                val drawColor = Color(0xFF3B82F6)
+                                val resignColor = c.danger
+                                FlatToolbarAction(
+                                    iconRes = R.drawable.ic_ph_arrow_u_up_left_regular,
+                                    label = "Undo",
+                                    enabled = uiState.gameState.history.isNotEmpty() && !uiState.isAiThinking,
+                                    clickTiltDegrees = -22f,
+                                    onClick = onRequestUndo,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FlatToolbarAction(
+                                    iconRes = if (uiState.hintMove != null) R.drawable.ic_ph_lightbulb_fill else R.drawable.ic_ph_lightbulb_regular,
+                                    label = "Hint",
+                                    enabled = uiState.canLocalUserMove && !uiState.isComputingHint,
+                                    loading = uiState.isComputingHint,
+                                    iconTint = hintColor,
+                                    labelColor = hintColor.copy(alpha = 0.90f),
+                                    clickTiltDegrees = 14f,
+                                    onClick = onRequestHint,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FlatToolbarAction(
+                                    iconRes = R.drawable.ic_ph_handshake_regular,
+                                    label = "Draw",
+                                    enabled = true,
+                                    iconTint = drawColor,
+                                    labelColor = drawColor.copy(alpha = 0.90f),
+                                    clickTiltDegrees = -10f,
+                                    onClick = onOfferDraw,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                FlatToolbarAction(
+                                    iconRes = R.drawable.ic_ph_flag_regular,
+                                    label = "Resign",
+                                    enabled = true,
+                                    iconTint = resignColor,
+                                    labelColor = resignColor.copy(alpha = 0.90f),
+                                    clickTiltDegrees = 12f,
+                                    onClick = { showResignConfirm = true },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                            .clip(CircleShape)
-                            .background(Brush.verticalGradient(listOf(c.cardElevatedBg, c.cardBg)))
-                            .border(1.dp, c.border, CircleShape)
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        val hintColor = Color(0xFFF59E0B)
-                        val drawColor = Color(0xFF3B82F6)
-                        val resignColor = c.danger
-                        FlatToolbarAction(
-                            iconRes = R.drawable.ic_ph_arrow_u_up_left_regular,
-                            label = "Undo",
-                            enabled = uiState.gameState.history.isNotEmpty() && !uiState.isAiThinking,
-                            clickTiltDegrees = -22f,
-                            onClick = onRequestUndo,
-                            modifier = Modifier.weight(1f)
-                        )
-                        FlatToolbarAction(
-                            iconRes = if (uiState.hintMove != null) R.drawable.ic_ph_lightbulb_fill else R.drawable.ic_ph_lightbulb_regular,
-                            label = "Hint",
-                            enabled = uiState.canLocalUserMove && !uiState.isComputingHint,
-                            loading = uiState.isComputingHint,
-                            iconTint = hintColor,
-                            labelColor = hintColor.copy(alpha = 0.90f),
-                            clickTiltDegrees = 14f,
-                            onClick = onRequestHint,
-                            modifier = Modifier.weight(1f)
-                        )
-                        FlatToolbarAction(
-                            iconRes = R.drawable.ic_ph_handshake_regular,
-                            label = "Draw",
-                            enabled = true,
-                            iconTint = drawColor,
-                            labelColor = drawColor.copy(alpha = 0.90f),
-                            clickTiltDegrees = -10f,
-                            onClick = onOfferDraw,
-                            modifier = Modifier.weight(1f)
-                        )
-                        FlatToolbarAction(
-                            iconRes = R.drawable.ic_ph_flag_regular,
-                            label = "Resign",
-                            enabled = true,
-                            iconTint = resignColor,
-                            labelColor = resignColor.copy(alpha = 0.90f),
-                            clickTiltDegrees = 12f,
-                            onClick = { showResignConfirm = true },
-                            modifier = Modifier.weight(1f)
-                        )
                     }
                 }
             }
@@ -561,6 +659,7 @@ fun GameScreen(
                 pieceStyle = uiState.pieceStyle,
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == topColor,
                 isThinking = topThinking,
+                isPassAndPlay = uiState.config.mode == GameMode.PASS_AND_PLAY,
                 profileAvatar = if (topIsLocalUser) uiState.localPlayerAvatar else null,
                 isComputer = topIsComputer,
                 captured = if (topColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
@@ -656,6 +755,7 @@ fun GameScreen(
                 pieceStyle = uiState.pieceStyle,
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == bottomColor,
                 isThinking = bottomThinking,
+                isPassAndPlay = uiState.config.mode == GameMode.PASS_AND_PLAY,
                 profileAvatar = if (bottomIsLocalUser) uiState.localPlayerAvatar else null,
                 isComputer = bottomIsComputer,
                 captured = if (bottomColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
@@ -1719,13 +1819,19 @@ private fun FlatToolbarAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val c = ChessTheme.colors
     val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.84f else 1f,
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow),
+        targetValue = if (pressed && enabled) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMediumLow),
         label = "toolbarPress"
+    )
+    val pressPillBg by animateColorAsState(
+        targetValue = if (pressed && enabled) c.cardElevatedBg else Color.Transparent,
+        animationSpec = tween(140),
+        label = "toolbarPillBg"
     )
     val popScale = remember { Animatable(1f) }
     val iconTilt = remember { Animatable(0f) }
@@ -1733,30 +1839,32 @@ private fun FlatToolbarAction(
     Column(
         modifier = modifier
             .alpha(if (enabled) 1f else 0.32f)
+            .clip(CircleShape)
+            .background(pressPillBg)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null
             ) {
                 scope.launch {
-                    popScale.snapTo(0.84f)
-                    popScale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium))
+                    popScale.snapTo(0.86f)
+                    popScale.animateTo(1f, spring(dampingRatio = 0.50f, stiffness = Spring.StiffnessMedium))
                 }
                 if (clickTiltDegrees != 0f) {
                     scope.launch {
                         iconTilt.snapTo(clickTiltDegrees)
-                        iconTilt.animateTo(0f, spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMediumLow))
+                        iconTilt.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMediumLow))
                     }
                 }
                 onClick()
             }
             .padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         if (loading) {
             CircularProgressIndicator(
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(19.dp),
                 strokeWidth = 2.dp,
                 color = iconTint
             )
@@ -1766,7 +1874,7 @@ private fun FlatToolbarAction(
                 contentDescription = label,
                 tint = iconTint,
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(19.dp)
                     .graphicsLayer {
                         val s = pressScale * popScale.value
                         scaleX = s
@@ -1778,6 +1886,8 @@ private fun FlatToolbarAction(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Medium,
             letterSpacing = 0.sp,
             color = labelColor,
             maxLines = 1
@@ -1798,12 +1908,12 @@ private fun LiveEvalBar(
     }
     val whiteFraction by animateFloatAsState(
         targetValue = targetFraction,
-        animationSpec = tween(durationMillis = 360),
+        animationSpec = tween(durationMillis = 440, easing = SmoothDecelEasing),
         label = "evalBarFill"
     )
     val animatedEvalCp by animateFloatAsState(
         targetValue = evalCentipawns.coerceIn(-9900, 9900).toFloat(),
-        animationSpec = tween(durationMillis = 360),
+        animationSpec = tween(durationMillis = 440, easing = SmoothDecelEasing),
         label = "evalDigits"
     )
     val label = when {
@@ -1936,6 +2046,7 @@ private fun PlayerStrip(
     pieceStyle: PieceStyle,
     isActiveTurn: Boolean,
     isThinking: Boolean = false,
+    isPassAndPlay: Boolean = false,
     profileAvatar: ProfileAvatar? = null,
     isComputer: Boolean = false,
     captured: List<PieceType>,
@@ -1946,47 +2057,70 @@ private fun PlayerStrip(
     isUnlimited: Boolean
 ) {
     val c = ChessTheme.colors
-    val pulseTransition = rememberInfiniteTransition(label = "turnPulse")
-    val pulseAlpha by pulseTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 850),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "pulseAlpha"
-    )
+    val showTurnBadge = isActiveTurn && !isThinking
+    val pulseAlpha = if (showTurnBadge) {
+        val pulseTransition = rememberInfiniteTransition(label = "turnPulse")
+        val animated by pulseTransition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = SmoothDecelEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "pulseAlpha"
+        )
+        animated
+    } else {
+        1f
+    }
     val stripBg by animateColorAsState(
         targetValue = if (isActiveTurn) c.cardBg else Color.Transparent,
-        animationSpec = tween(220),
+        animationSpec = tween(240, easing = SmoothDecelEasing),
         label = "stripBg"
     )
     val stripBorder by animateColorAsState(
-        targetValue = if (isActiveTurn) c.border else Color.Transparent,
-        animationSpec = tween(220),
+        targetValue = when {
+            isActiveTurn && isPassAndPlay -> c.borderSelected.copy(alpha = 0.40f)
+            isActiveTurn -> c.border
+            else -> Color.Transparent
+        },
+        animationSpec = tween(240, easing = SmoothDecelEasing),
         label = "stripBorder"
+    )
+    val avatarScale by animateFloatAsState(
+        targetValue = if (isActiveTurn) 1.04f else 0.96f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
+        label = "playerAvatarScale"
     )
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(16.dp))
+            .padding(horizontal = 12.dp, vertical = 5.dp)
+            .clip(RoundedCornerShape(18.dp))
             .background(stripBg)
-            .border(1.dp, stripBorder, RoundedCornerShape(16.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .border(if (isActiveTurn && isPassAndPlay) 1.25.dp else 1.dp, stripBorder, RoundedCornerShape(18.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val isWhitePlayer = color == PieceColor.WHITE
         if (profileAvatar != null) {
             ProfileAvatarBadge(
                 avatar = profileAvatar,
-                sizeDp = 28.dp
+                sizeDp = 30.dp,
+                modifier = Modifier.graphicsLayer {
+                    scaleX = avatarScale
+                    scaleY = avatarScale
+                }
             )
         } else {
             Box(
                 modifier = Modifier
-                    .size(28.dp)
+                    .size(30.dp)
+                    .graphicsLayer {
+                        scaleX = avatarScale
+                        scaleY = avatarScale
+                    }
                     .clip(CircleShape)
                     .background(if (isWhitePlayer) c.whitePieceBadgeBg else c.blackPieceBadgeBg),
                 contentAlignment = Alignment.Center
@@ -2014,23 +2148,29 @@ private fun PlayerStrip(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (isActiveTurn && !isThinking) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(c.turnBadgeBg)
-                            .padding(horizontal = 8.dp, vertical = 2.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "TURN",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontSize = 9.sp,
-                            letterSpacing = 0.6.sp,
-                            color = c.turnBadgeText,
-                            modifier = Modifier.alpha(0.65f + 0.35f * pulseAlpha)
-                        )
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showTurnBadge,
+                    enter = fadeIn(tween(200, easing = SmoothDecelEasing)) + scaleIn(initialScale = 0.88f, animationSpec = tween(200, easing = SmoothDecelEasing)),
+                    exit = fadeOut(tween(140)) + scaleOut(targetScale = 0.88f, animationSpec = tween(140))
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(Modifier.width(8.dp))
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(c.turnBadgeBg)
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "TURN",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontSize = 9.sp,
+                                letterSpacing = 0.6.sp,
+                                color = c.turnBadgeText,
+                                modifier = Modifier.alpha(0.65f + 0.35f * pulseAlpha)
+                            )
+                        }
                     }
                 }
                 if (checksGiven != null) {
@@ -2160,16 +2300,21 @@ private fun PlayerClockPill(
     val clocks by clockStateFlow.collectAsStateWithLifecycle()
     val timeMs = if (color == PieceColor.WHITE) clocks.whiteTimeMs else clocks.blackTimeMs
     val isLowTime = timeMs in 1..30_000L
-    val lowPulseTransition = rememberInfiniteTransition(label = "lowClockPulse")
-    val lowPulseAlpha by lowPulseTransition.animateFloat(
-        initialValue = 0.35f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 520),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "lowPulseAlpha"
-    )
+    val lowPulseAlpha = if (isLowTime && isActiveTurn) {
+        val lowPulseTransition = rememberInfiniteTransition(label = "lowClockPulse")
+        val animated by lowPulseTransition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 520),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "lowPulseAlpha"
+        )
+        animated
+    } else {
+        1f
+    }
     val clockAlpha by animateFloatAsState(
         targetValue = if (isActiveTurn) 1f else 0.62f,
         animationSpec = tween(220),
