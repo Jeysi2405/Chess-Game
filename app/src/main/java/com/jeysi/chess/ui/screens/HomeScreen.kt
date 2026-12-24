@@ -12,6 +12,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,9 @@ import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.SmoothBottomSheet
 import com.jeysi.chess.ui.components.TimeControlSheet
+import com.jeysi.chess.ui.components.pressBounce
+import com.jeysi.chess.ui.components.staggeredEntrance
+import com.jeysi.chess.ui.components.tactilePressScale
 import com.jeysi.chess.ui.theme.ChessTheme
 import com.jeysi.chess.updater.UpdateState
 
@@ -190,15 +194,18 @@ fun HomeScreen(
                     .navigationBarsPadding()
                     .padding(horizontal = 20.dp, vertical = 16.dp)
             ) {
+                val startInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = onStartLocalGame,
+                    interactionSource = startInteraction,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = c.accentBg,
                         contentColor = c.accentFg
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp),
+                        .height(54.dp)
+                        .pressBounce(startInteraction),
                     shape = CircleShape
                 ) {
                     Text(
@@ -224,10 +231,11 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 16.dp)
+                        .staggeredEntrance(0)
                         .clip(shape)
                         .background(c.cardSelectedBg)
                         .border(1.25.dp, c.borderSelected.copy(alpha = 0.55f), shape)
-                        .clickable(onClick = onResumeSavedGame)
+                        .tactilePressScale(onClick = onResumeSavedGame)
                         .padding(horizontal = 16.dp, vertical = 13.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -274,14 +282,16 @@ fun HomeScreen(
                     regularIcon = R.drawable.ic_ph_robot_regular,
                     filledIcon = R.drawable.ic_ph_robot_fill,
                     selected = uiState.config.mode == GameMode.VS_AI,
-                    onClick = { onSelectMode(GameMode.VS_AI) }
+                    onClick = { onSelectMode(GameMode.VS_AI) },
+                    modifier = Modifier.staggeredEntrance(1)
                 )
 
                 // Other Chess Game + Built-in Puzzles row right under vs Computer
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(104.dp),
+                        .height(104.dp)
+                        .staggeredEntrance(2),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     BentoTallCard(
@@ -314,7 +324,8 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(132.dp),
+                        .height(132.dp)
+                        .staggeredEntrance(3),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     BentoTallCard(
@@ -354,6 +365,7 @@ fun HomeScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .staggeredEntrance(4)
                     .clip(RoundedCornerShape(20.dp))
                     .background(c.cardBg)
                     .border(1.dp, c.border, RoundedCornerShape(20.dp))
@@ -522,7 +534,8 @@ private fun BentoHeroCard(
     @DrawableRes regularIcon: Int,
     @DrawableRes filledIcon: Int,
     selected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val c = ChessTheme.colors
     val shape = RoundedCornerShape(22.dp)
@@ -539,14 +552,14 @@ private fun BentoHeroCard(
     val topSheen = if (selected) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.02f)
 
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .height(112.dp)
+            .tactilePressScale(onClick = onClick)
             .clip(shape)
             .background(bg)
             .background(Brush.verticalGradient(listOf(topSheen, Color.Transparent)))
             .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
-            .clickable(onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
@@ -612,11 +625,11 @@ private fun BentoTallCard(
 
     Column(
         modifier = modifier
+            .tactilePressScale(onClick = onClick)
             .clip(shape)
             .background(bg)
             .background(Brush.verticalGradient(listOf(topSheen, Color.Transparent)))
             .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
-            .clickable(onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {

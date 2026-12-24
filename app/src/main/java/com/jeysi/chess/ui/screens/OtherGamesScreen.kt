@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +48,8 @@ import com.jeysi.chess.model.GameMode
 import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.AnimatedSegmentedToggle
 import com.jeysi.chess.ui.components.PhosphorIcon
+import com.jeysi.chess.ui.components.pressBounce
+import com.jeysi.chess.ui.components.staggeredEntrance
 import com.jeysi.chess.ui.theme.ChessTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,8 +105,10 @@ fun OtherGamesScreen(
                     .navigationBarsPadding()
             ) {
                 HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                val startInteraction = remember { MutableInteractionSource() }
                 Button(
                     onClick = { onStartVariantGame(pickedVariant, pickedMode) },
+                    interactionSource = startInteraction,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = c.accentBg,
@@ -113,6 +118,7 @@ fun OtherGamesScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 20.dp, vertical = 14.dp)
                         .height(52.dp)
+                        .pressBounce(startInteraction)
                 ) {
                     Text(
                         text = "Start ${pickedVariant.displayName}",
@@ -131,7 +137,10 @@ fun OtherGamesScreen(
                 .padding(horizontal = 20.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.staggeredEntrance(0),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     text = "OPPONENT",
                     style = MaterialTheme.typography.labelSmall,
@@ -146,7 +155,10 @@ fun OtherGamesScreen(
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.staggeredEntrance(1),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     text = "CHESS VARIANTS",
                     style = MaterialTheme.typography.labelSmall,
@@ -205,7 +217,10 @@ fun OtherGamesScreen(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.staggeredEntrance(2),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Text(
                     text = "TOOLS",
                     style = MaterialTheme.typography.labelSmall,

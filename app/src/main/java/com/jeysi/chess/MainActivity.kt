@@ -151,6 +151,12 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.31.0" to listOf(
+        "+ Added tactile press-bounce springs across Bento cards, buttons, and Match History cards.",
+        "+ Added smooth staggered entrance animations on Home, Other Chess Game, and Match History screens.",
+        "+ Added spring pop-in animation for the move-rating badge on the chessboard.",
+        "+ Added capture impact burst and fiery Atomic Chess explosion shockwave animations on the board."
+    ),
     "v1.30.0" to listOf(
         "+ Added Match History icon right beside the Settings icon on the home screen.",
         "- Removed the left and right step arrows from the gameplay move history bar."

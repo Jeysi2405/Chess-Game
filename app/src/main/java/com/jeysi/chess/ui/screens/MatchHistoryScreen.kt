@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -58,6 +58,8 @@ import com.jeysi.chess.R
 import com.jeysi.chess.engine.MatchHistoryEntry
 import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.PhosphorIcon
+import com.jeysi.chess.ui.components.staggeredEntrance
+import com.jeysi.chess.ui.components.tactilePressScale
 import com.jeysi.chess.ui.theme.ChessTheme
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -175,9 +177,10 @@ fun MatchHistoryScreen(
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                items(entries, key = { it.id }) { entry ->
+                itemsIndexed(entries, key = { _, e -> e.id }) { idx, entry ->
                     MatchHistoryCard(
                         entry = entry,
+                        index = idx,
                         expanded = expandedId == entry.id,
                         onToggle = {
                             expandedId = if (expandedId == entry.id) null else entry.id
@@ -220,6 +223,7 @@ fun MatchHistoryScreen(
 @Composable
 private fun MatchHistoryCard(
     entry: MatchHistoryEntry,
+    index: Int,
     expanded: Boolean,
     onToggle: () -> Unit,
     onDelete: () -> Unit
@@ -249,6 +253,7 @@ private fun MatchHistoryCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .staggeredEntrance(index.coerceAtMost(8), delayStepMs = 30)
             .clip(shape)
             .background(c.cardBg)
             .border(if (expanded) 1.25.dp else 1.dp, borderColor, shape)
@@ -256,7 +261,7 @@ private fun MatchHistoryCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onToggle)
+                .tactilePressScale(pressedScale = 0.985f, onClick = onToggle)
                 .padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {

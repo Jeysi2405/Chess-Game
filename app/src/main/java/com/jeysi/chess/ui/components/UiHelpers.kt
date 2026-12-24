@@ -52,10 +52,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -65,6 +67,7 @@ import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.model.TimeControlCategory
 import com.jeysi.chess.ui.theme.ChessTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -627,5 +630,76 @@ private fun StepperCircleButton(
             fontWeight = FontWeight.SemiBold,
             color = c.textPrimary
         )
+    }
+}
+
+/**
+ * Tactile spring press-down + bounce-back clickable modifier (no default ripple).
+ */
+fun Modifier.tactilePressScale(
+    pressedScale: Float = 0.97f,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+): Modifier = composed {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) pressedScale else 1f,
+        animationSpec = spring(dampingRatio = 0.60f, stiffness = Spring.StiffnessMedium),
+        label = "tactilePressScale"
+    )
+    this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+        }
+        .clickable(
+            enabled = enabled,
+            interactionSource = interactionSource,
+            indication = null,
+            onClick = onClick
+        )
+}
+
+/**
+ * Press-bounce transform paired with an existing Material Button's [interactionSource].
+ */
+fun Modifier.pressBounce(
+    interactionSource: MutableInteractionSource,
+    pressedScale: Float = 0.97f
+): Modifier = composed {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) pressedScale else 1f,
+        animationSpec = spring(dampingRatio = 0.60f, stiffness = Spring.StiffnessMedium),
+        label = "pressBounce"
+    )
+    this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/**
+ * Gentle one-shot staggered fade + slide-up entrance animation via GPU graphicsLayer.
+ */
+fun Modifier.staggeredEntrance(
+    index: Int,
+    delayStepMs: Int = 36,
+    offsetYDp: Float = 14f
+): Modifier = composed {
+    val progress = remember { Animatable(0f) }
+    val offsetPx = with(LocalDensity.current) { offsetYDp.dp.toPx() }
+    LaunchedEffect(Unit) {
+        val waitMs = (index.coerceIn(0, 10) * delayStepMs).toLong()
+        if (waitMs > 0L) delay(waitMs)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 260)
+        )
+    }
+    this.graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * offsetPx
     }
 }

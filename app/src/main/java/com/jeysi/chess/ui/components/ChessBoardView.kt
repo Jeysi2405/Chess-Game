@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -69,6 +70,7 @@ import com.jeysi.chess.model.PieceStyle
 import com.jeysi.chess.ui.theme.ChessTheme
 import com.jeysi.chess.ui.theme.GoogleSansFamily
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -127,7 +129,11 @@ fun ChessBoardView(
     var lastSeenHistorySize by remember { mutableIntStateOf(gameState.history.size) }
     var animatingMove by remember { mutableStateOf<Move?>(null) }
     var animatingCaptured by remember { mutableStateOf<Pair<Square, Piece>?>(null) }
+    var impactSquare by remember { mutableStateOf<Square?>(null) }
+    var impactIsAtomic by remember { mutableStateOf(false) }
     val moveProgress = remember { Animatable(1f) }
+    val impactProgress = remember { Animatable(1f) }
+    val badgePopScale = remember { Animatable(1f) }
     val legalDotsScale = remember { Animatable(0f) }
 
     LaunchedEffect(selectedSquare, legalTargets, animatePieces) {
@@ -178,11 +184,43 @@ fun ChessBoardView(
                 animatingMove = null
                 animatingCaptured = null
             }
+            if (animatePieces && latestRecord.captured != null) {
+                impactSquare = latest.to
+                impactIsAtomic = gameState.variant == ChessVariant.ATOMIC
+                impactProgress.snapTo(0f)
+                impactProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = if (impactIsAtomic) 380 else 260,
+                        easing = CubicBezierEasing(0.16f, 1.0f, 0.3f, 1.0f)
+                    )
+                )
+                impactSquare = null
+            }
         } else {
             lastSeenHistorySize = currentSize
             animatingMove = null
             animatingCaptured = null
+            impactSquare = null
             moveProgress.snapTo(1f)
+            impactProgress.snapTo(1f)
+        }
+    }
+
+    val badgeReady = activeLastMove != null &&
+        activeMoveRating != null &&
+        (animatingMove == null || moveProgress.value >= 0.95f)
+    LaunchedEffect(activeLastMove, activeMoveRating, badgeReady, animatePieces) {
+        if (badgeReady) {
+            if (animatePieces) {
+                badgePopScale.snapTo(0.35f)
+                badgePopScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow)
+                )
+            } else {
+                badgePopScale.snapTo(1f)
+            }
         }
     }
 
@@ -554,6 +592,76 @@ fun ChessBoardView(
                     }
                 }
 
+                // Pass 3b: Capture Impact burst & Atomic Chess Shockwave
+                val impSq = if (isReviewingHistory) null else impactSquare
+                val impT = impactProgress.value
+                if (impSq != null && impT < 1f) {
+                    val (ic, ir) = squareToColRow(impSq)
+                    val center = Offset((ic + 0.5f) * sqSize, (ir + 0.5f) * sqSize)
+                    val fade = (1f - impT).coerceIn(0f, 1f)
+                    if (impactIsAtomic) {
+                        // Fiery expanding double shockwave spanning the 3x3 blast radius
+                        val outerR = sqSize * (0.35f + 1.45f * impT)
+                        val innerR = sqSize * (0.15f + 0.95f * impT)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFFFACC15).copy(alpha = 0.55f * fade),
+                                    Color(0xFFF97316).copy(alpha = 0.35f * fade),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = outerR.coerceAtLeast(1f)
+                            ),
+                            radius = outerR,
+                            center = center
+                        )
+                        drawCircle(
+                            color = Color(0xFFEF4444).copy(alpha = 0.78f * fade),
+                            radius = outerR,
+                            center = center,
+                            style = Stroke(width = (sqSize * 0.11f * fade).coerceAtLeast(1.5f))
+                        )
+                        drawCircle(
+                            color = Color(0xFFFDE047).copy(alpha = 0.82f * fade),
+                            radius = innerR,
+                            center = center,
+                            style = Stroke(width = (sqSize * 0.08f * fade).coerceAtLeast(1.2f))
+                        )
+                        for (k in 0 until 10) {
+                            val angle = (k * 36.0 + 18.0) * (PI / 180.0)
+                            val dist = sqSize * (0.28f + 1.25f * impT)
+                            val px = center.x + cos(angle).toFloat() * dist
+                            val py = center.y + sin(angle).toFloat() * dist
+                            drawCircle(
+                                color = (if (k % 2 == 0) Color(0xFFFACC15) else Color(0xFFF97316)).copy(alpha = 0.9f * fade),
+                                radius = (sqSize * 0.065f * fade).coerceAtLeast(1.2f),
+                                center = Offset(px, py)
+                            )
+                        }
+                    } else {
+                        // Clean subtle expanding capture ring + 6 dust sparks
+                        val ringR = sqSize * (0.22f + 0.44f * impT)
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.52f * fade),
+                            radius = ringR,
+                            center = center,
+                            style = Stroke(width = (sqSize * 0.065f * fade).coerceAtLeast(1.2f))
+                        )
+                        for (k in 0 until 6) {
+                            val angle = (k * 60.0 + 30.0) * (PI / 180.0)
+                            val dist = sqSize * (0.18f + 0.38f * impT)
+                            val px = center.x + cos(angle).toFloat() * dist
+                            val py = center.y + sin(angle).toFloat() * dist
+                            drawCircle(
+                                color = Color.White.copy(alpha = 0.65f * fade),
+                                radius = (sqSize * 0.042f * fade).coerceAtLeast(1f),
+                                center = Offset(px, py)
+                            )
+                        }
+                    }
+                }
+
                 // Pass 4: Fog of War shroud over hidden squares
                 if (!isReviewingHistory && fogVisibleSquares != null) {
                     for (row in 0..7) {
@@ -643,8 +751,8 @@ fun ChessBoardView(
                 }
             }
 
-            // Floating move-rating badge on the destination square of the active move
-            if (activeLastMove != null && activeMoveRating != null && (animatingMove == null || moveProgress.value >= 0.95f)) {
+            // Floating move-rating badge with spring pop-in on the destination square
+            if (badgeReady && activeLastMove != null && activeMoveRating != null) {
                 val destSq = activeLastMove.to
                 val destFogged = !isReviewingHistory && fogVisibleSquares != null && destSq.index !in fogVisibleSquares
                 if (!destFogged) {
@@ -658,6 +766,10 @@ fun ChessBoardView(
                                 y = squareDp * dr + 1.5.dp
                             )
                             .size(badgeSize)
+                            .graphicsLayer {
+                                scaleX = badgePopScale.value
+                                scaleY = badgePopScale.value
+                            }
                             .clip(CircleShape)
                             .background(badgeColor)
                             .border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape),
