@@ -52,6 +52,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +65,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -107,9 +109,24 @@ fun GameScreen(
     onBack: () -> Unit
 ) {
     val c = ChessTheme.colors
+    val view = LocalView.current
     var showResignConfirm by remember { mutableStateOf(false) }
     var dismissedGameOverKey by remember { mutableStateOf<Int?>(null) }
     var reviewPlyIndex by remember { mutableStateOf<Int?>(null) }
+
+    DisposableEffect(view, uiState.keepScreenAwake) {
+        val previous = view.keepScreenOn
+        view.keepScreenOn = uiState.keepScreenAwake
+        onDispose {
+            view.keepScreenOn = previous
+        }
+    }
+
+    LaunchedEffect(uiState.showMoveHistory) {
+        if (!uiState.showMoveHistory) {
+            reviewPlyIndex = null
+        }
+    }
 
     val (capturedByWhite, capturedByBlack, materialDiff) = remember(uiState.gameState) {
         ChessEngine.capturedAndAdvantage(uiState.gameState)
@@ -265,29 +282,31 @@ fun GameScreen(
             }
 
             // Interactive Move History Timeline Bar
-            MoveHistoryBar(
-                history = uiState.gameState.history,
-                activePlyIndex = reviewPlyIndex ?: uiState.gameState.history.lastIndex,
-                isReviewing = reviewedBoard != null,
-                turnColor = uiState.gameState.turn,
-                listState = moveListState,
-                onSelectPly = { idx ->
-                    reviewPlyIndex = if (idx == uiState.gameState.history.lastIndex) null else idx
-                },
-                onStepPrev = {
-                    val hist = uiState.gameState.history
-                    if (hist.isNotEmpty()) {
-                        val cur = reviewPlyIndex ?: hist.lastIndex
-                        reviewPlyIndex = (cur - 1).coerceAtLeast(0)
-                    }
-                },
-                onStepNext = {
-                    val hist = uiState.gameState.history
-                    val cur = reviewPlyIndex ?: return@MoveHistoryBar
-                    reviewPlyIndex = if (cur + 1 >= hist.lastIndex) null else cur + 1
-                },
-                onJumpLive = { reviewPlyIndex = null }
-            )
+            if (uiState.showMoveHistory) {
+                MoveHistoryBar(
+                    history = uiState.gameState.history,
+                    activePlyIndex = reviewPlyIndex ?: uiState.gameState.history.lastIndex,
+                    isReviewing = reviewedBoard != null,
+                    turnColor = uiState.gameState.turn,
+                    listState = moveListState,
+                    onSelectPly = { idx ->
+                        reviewPlyIndex = if (idx == uiState.gameState.history.lastIndex) null else idx
+                    },
+                    onStepPrev = {
+                        val hist = uiState.gameState.history
+                        if (hist.isNotEmpty()) {
+                            val cur = reviewPlyIndex ?: hist.lastIndex
+                            reviewPlyIndex = (cur - 1).coerceAtLeast(0)
+                        }
+                    },
+                    onStepNext = {
+                        val hist = uiState.gameState.history
+                        val cur = reviewPlyIndex ?: return@MoveHistoryBar
+                        reviewPlyIndex = if (cur + 1 >= hist.lastIndex) null else cur + 1
+                    },
+                    onJumpLive = { reviewPlyIndex = null }
+                )
+            }
 
             Spacer(Modifier.weight(1f))
 
@@ -298,6 +317,7 @@ fun GameScreen(
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == topColor,
                 captured = if (topColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (topColor == PieceColor.WHITE) materialDiff else -materialDiff,
+                showCaptured = uiState.showCapturedPieces,
                 timeMs = if (topColor == PieceColor.WHITE) uiState.whiteTimeMs else uiState.blackTimeMs,
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
@@ -312,6 +332,8 @@ fun GameScreen(
                 flipped = uiState.flipped,
                 showCoordinates = uiState.showCoordinates,
                 showLegalHints = uiState.showLegalHints,
+                showLastMove = uiState.showLastMove,
+                animatePieces = uiState.animatePieces,
                 isInteractive = uiState.canLocalUserMove && reviewedBoard == null,
                 onSquareTap = onSquareTap,
                 onDragMove = onDragMove,
@@ -327,6 +349,7 @@ fun GameScreen(
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == bottomColor,
                 captured = if (bottomColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (bottomColor == PieceColor.WHITE) materialDiff else -materialDiff,
+                showCaptured = uiState.showCapturedPieces,
                 timeMs = if (bottomColor == PieceColor.WHITE) uiState.whiteTimeMs else uiState.blackTimeMs,
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
@@ -821,6 +844,7 @@ private fun PlayerStrip(
     isActiveTurn: Boolean,
     captured: List<PieceType>,
     advantage: Int,
+    showCaptured: Boolean,
     timeMs: Long,
     isUnlimited: Boolean
 ) {
@@ -919,7 +943,7 @@ private fun PlayerStrip(
                         )
                     }
                 }
-                if (advantage > 0) {
+                if (showCaptured && advantage > 0) {
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = "+$advantage",
@@ -929,7 +953,7 @@ private fun PlayerStrip(
                     )
                 }
             }
-            if (captured.isNotEmpty()) {
+            if (showCaptured && captured.isNotEmpty()) {
                 Row(
                     modifier = Modifier
                         .padding(top = 2.dp)

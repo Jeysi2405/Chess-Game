@@ -139,6 +139,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.14.0" to listOf(
+        "Added 7 new Display settings: Last Move Highlight, Piece Animations, Auto-Flip Board (Pass & Play), Move History Bar, Captured Pieces & Score, Keep Screen Awake, and Auto-Queen Promotion."
+    ),
     "v1.13.0" to listOf(
         "Unified Wi-Fi/Hotspot and Bluetooth into one Multiplayer card that opens the lobby directly.",
         "Added customizable match time controls directly inside the Multiplayer lobby (presets plus custom minutes and increment).",
@@ -328,6 +331,13 @@ private fun ChessAppRoot(
                 onSelectPieceStyle = vm::setPieceStyle,
                 onToggleCoordinates = vm::setShowCoordinates,
                 onToggleLegalHints = vm::setShowLegalHints,
+                onToggleLastMove = vm::setShowLastMove,
+                onToggleAnimatePieces = vm::setAnimatePieces,
+                onToggleAutoFlip = vm::setAutoFlipPassAndPlay,
+                onToggleMoveHistory = vm::setShowMoveHistory,
+                onToggleCapturedPieces = vm::setShowCapturedPieces,
+                onToggleKeepAwake = vm::setKeepScreenAwake,
+                onToggleAutoQueen = vm::setAutoQueenPromotion,
                 onOpenChangelog = { showChangelogScreen = true },
                 onCheckUpdates = {
                     if (uiState.updateState is UpdateState.UpdateAvailable) {
@@ -372,6 +382,13 @@ private fun SettingsFullScreen(
     onSelectPieceStyle: (PieceStyle) -> Unit,
     onToggleCoordinates: (Boolean) -> Unit,
     onToggleLegalHints: (Boolean) -> Unit,
+    onToggleLastMove: (Boolean) -> Unit,
+    onToggleAnimatePieces: (Boolean) -> Unit,
+    onToggleAutoFlip: (Boolean) -> Unit,
+    onToggleMoveHistory: (Boolean) -> Unit,
+    onToggleCapturedPieces: (Boolean) -> Unit,
+    onToggleKeepAwake: (Boolean) -> Unit,
+    onToggleAutoQueen: (Boolean) -> Unit,
     onOpenChangelog: () -> Unit,
     onCheckUpdates: () -> Unit,
     onClose: () -> Unit
@@ -438,12 +455,13 @@ private fun SettingsFullScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
-                // Live interactive preview reflecting current Board Theme, Piece Style, Coordinates & Dots
+                // Live interactive preview reflecting current Board Theme, Piece Style, Coordinates, Dots & Last Move
                 SettingsBoardPreview(
                     boardTheme = uiState.boardTheme,
                     pieceStyle = uiState.pieceStyle,
                     showCoordinates = uiState.showCoordinates,
-                    showLegalHints = uiState.showLegalHints
+                    showLegalHints = uiState.showLegalHints,
+                    showLastMove = uiState.showLastMove
                 )
 
                 // App Appearance (Auto / Light / Dark)
@@ -601,45 +619,72 @@ private fun SettingsFullScreen(
                             .border(1.dp, c.border, RoundedCornerShape(18.dp))
                             .padding(horizontal = 16.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Coordinates",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = c.textPrimary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = uiState.showCoordinates,
-                                onCheckedChange = onToggleCoordinates,
-                                colors = switchColors
-                            )
-                        }
-
+                        SettingsSwitchRow(
+                            title = "Coordinates",
+                            checked = uiState.showCoordinates,
+                            onCheckedChange = onToggleCoordinates,
+                            switchColors = switchColors
+                        )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Legal Move Dots",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = c.textPrimary,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = uiState.showLegalHints,
-                                onCheckedChange = onToggleLegalHints,
-                                colors = switchColors
-                            )
-                        }
+                        SettingsSwitchRow(
+                            title = "Legal Move Dots",
+                            checked = uiState.showLegalHints,
+                            onCheckedChange = onToggleLegalHints,
+                            switchColors = switchColors
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        SettingsSwitchRow(
+                            title = "Last Move Highlight",
+                            checked = uiState.showLastMove,
+                            onCheckedChange = onToggleLastMove,
+                            switchColors = switchColors
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        SettingsSwitchRow(
+                            title = "Piece Animations",
+                            subtitle = "Smooth move glide",
+                            checked = uiState.animatePieces,
+                            onCheckedChange = onToggleAnimatePieces,
+                            switchColors = switchColors
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        SettingsSwitchRow(
+                            title = "Auto-Flip Board",
+                            subtitle = "Rotate each turn in Pass & Play",
+                            checked = uiState.autoFlipPassAndPlay,
+                            onCheckedChange = onToggleAutoFlip,
+                            switchColors = switchColors
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        SettingsSwitchRow(
+                            title = "Move History Bar",
+                            checked = uiState.showMoveHistory,
+                            onCheckedChange = onToggleMoveHistory,
+                            switchColors = switchColors
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        SettingsSwitchRow(
+                            title = "Captured Pieces & Score",
+                            checked = uiState.showCapturedPieces,
+                            onCheckedChange = onToggleCapturedPieces,
+                            switchColors = switchColors
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        SettingsSwitchRow(
+                            title = "Keep Screen Awake",
+                            subtitle = "Prevent sleep while playing",
+                            checked = uiState.keepScreenAwake,
+                            onCheckedChange = onToggleKeepAwake,
+                            switchColors = switchColors
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        SettingsSwitchRow(
+                            title = "Auto-Queen Promotion",
+                            subtitle = "Promote pawns straight to Queen",
+                            checked = uiState.autoQueenPromotion,
+                            onCheckedChange = onToggleAutoQueen,
+                            switchColors = switchColors
+                        )
                     }
                 }
 
@@ -746,6 +791,45 @@ private fun SettingsFullScreen(
 }
 
 @Composable
+private fun SettingsSwitchRow(
+    title: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    switchColors: androidx.compose.material3.SwitchColors,
+    subtitle: String? = null
+) {
+    val c = ChessTheme.colors
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = c.textPrimary
+            )
+            if (subtitle != null) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            colors = switchColors
+        )
+    }
+}
+
+@Composable
 private fun CollapsibleSettingsMenu(
     title: String,
     subtitle: String,
@@ -819,7 +903,8 @@ private fun SettingsBoardPreview(
     boardTheme: BoardTheme,
     pieceStyle: PieceStyle,
     showCoordinates: Boolean,
-    showLegalHints: Boolean
+    showLegalHints: Boolean,
+    showLastMove: Boolean
 ) {
     val c = ChessTheme.colors
     val previewRows = listOf(
@@ -850,7 +935,7 @@ private fun SettingsBoardPreview(
                 rowPieces.forEachIndexed { col, piece ->
                     val isLight = (r + col) % 2 == 0
                     val sqColor by animateColorAsState(
-                        targetValue = if (r == 1 && col == 2) {
+                        targetValue = if (showLastMove && r == 1 && col == 2) {
                             boardTheme.lastMoveLight
                         } else if (isLight) {
                             boardTheme.lightSquare

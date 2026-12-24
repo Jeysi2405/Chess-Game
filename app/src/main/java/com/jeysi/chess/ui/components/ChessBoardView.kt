@@ -70,6 +70,8 @@ fun ChessBoardView(
     flipped: Boolean,
     showCoordinates: Boolean,
     showLegalHints: Boolean,
+    showLastMove: Boolean = true,
+    animatePieces: Boolean = true,
     isInteractive: Boolean,
     onSquareTap: (Square) -> Unit,
     onDragMove: (from: Square, to: Square) -> Unit,
@@ -105,25 +107,29 @@ fun ChessBoardView(
     val moveProgress = remember { Animatable(1f) }
     val legalDotsScale = remember { Animatable(0f) }
 
-    LaunchedEffect(selectedSquare, legalTargets) {
+    LaunchedEffect(selectedSquare, legalTargets, animatePieces) {
         if (selectedSquare != null && legalTargets.isNotEmpty()) {
-            legalDotsScale.snapTo(0.25f)
-            legalDotsScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium)
-            )
+            if (animatePieces) {
+                legalDotsScale.snapTo(0.25f)
+                legalDotsScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium)
+                )
+            } else {
+                legalDotsScale.snapTo(1f)
+            }
         } else {
             legalDotsScale.snapTo(0f)
         }
     }
 
-    LaunchedEffect(gameState.history.size, gameState.lastMove, isReviewingHistory) {
+    LaunchedEffect(gameState.history.size, gameState.lastMove, isReviewingHistory, animatePieces) {
         val currentSize = gameState.history.size
         val latestRecord = gameState.history.lastOrNull()
         val latest = latestRecord?.move
         if (!isReviewingHistory && currentSize > lastSeenHistorySize && latest != null) {
             lastSeenHistorySize = currentSize
-            if (skipNextMoveAnimation) {
+            if (skipNextMoveAnimation || !animatePieces) {
                 skipNextMoveAnimation = false
                 animatingMove = null
                 animatingCaptured = null
@@ -250,8 +256,8 @@ fun ChessBoardView(
                         val rank = if (flipped) row else 7 - row
                         val sq = Square(rank, file)
                         val isLight = (rank + file) % 2 != 0
-                        val isLastMoveFrom = activeLastMove != null && sq == activeLastMove.from
-                        val isLastMoveTo = activeLastMove != null && sq == activeLastMove.to
+                        val isLastMoveFrom = showLastMove && activeLastMove != null && sq == activeLastMove.from
+                        val isLastMoveTo = showLastMove && activeLastMove != null && sq == activeLastMove.to
 
                         var squareColor = if (isLight) boardTheme.lightSquare else boardTheme.darkSquare
                         if (isLastMoveFrom || isLastMoveTo) {

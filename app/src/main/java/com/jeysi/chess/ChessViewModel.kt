@@ -55,6 +55,13 @@ data class ChessUiState(
     val pieceStyle: PieceStyle = PieceStyle.STAUNTY,
     val showCoordinates: Boolean = true,
     val showLegalHints: Boolean = true,
+    val showLastMove: Boolean = true,
+    val animatePieces: Boolean = true,
+    val autoFlipPassAndPlay: Boolean = false,
+    val showMoveHistory: Boolean = true,
+    val showCapturedPieces: Boolean = true,
+    val keepScreenAwake: Boolean = true,
+    val autoQueenPromotion: Boolean = false,
     val gameState: GameState = ChessEngine.initialState(),
     val selectedSquare: Square? = null,
     val legalMovesForSelection: List<Move> = emptyList(),
@@ -119,6 +126,13 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             }.getOrDefault(PieceStyle.STAUNTY),
             showCoordinates = prefs.getBoolean("show_coords", true),
             showLegalHints = prefs.getBoolean("show_legal_hints", true),
+            showLastMove = prefs.getBoolean("show_last_move", true),
+            animatePieces = prefs.getBoolean("animate_pieces", true),
+            autoFlipPassAndPlay = prefs.getBoolean("auto_flip_pass_and_play", false),
+            showMoveHistory = prefs.getBoolean("show_move_history", true),
+            showCapturedPieces = prefs.getBoolean("show_captured_pieces", true),
+            keepScreenAwake = prefs.getBoolean("keep_screen_awake", true),
+            autoQueenPromotion = prefs.getBoolean("auto_queen_promotion", false),
             localPlayerName = prefs.getString("player_name", multiplayer.defaultPlayerName)
                 ?: multiplayer.defaultPlayerName
         )
@@ -214,6 +228,50 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     fun setShowLegalHints(show: Boolean) {
         prefs.edit().putBoolean("show_legal_hints", show).apply()
         _uiState.update { it.copy(showLegalHints = show) }
+    }
+
+    fun setShowLastMove(show: Boolean) {
+        prefs.edit().putBoolean("show_last_move", show).apply()
+        _uiState.update { it.copy(showLastMove = show) }
+    }
+
+    fun setAnimatePieces(animate: Boolean) {
+        prefs.edit().putBoolean("animate_pieces", animate).apply()
+        _uiState.update { it.copy(animatePieces = animate) }
+    }
+
+    fun setAutoFlipPassAndPlay(autoFlip: Boolean) {
+        prefs.edit().putBoolean("auto_flip_pass_and_play", autoFlip).apply()
+        _uiState.update { st ->
+            st.copy(
+                autoFlipPassAndPlay = autoFlip,
+                flipped = if (autoFlip && st.screen == AppScreen.GAME && st.config.mode == GameMode.PASS_AND_PLAY) {
+                    st.gameState.turn == PieceColor.BLACK
+                } else {
+                    st.flipped
+                }
+            )
+        }
+    }
+
+    fun setShowMoveHistory(show: Boolean) {
+        prefs.edit().putBoolean("show_move_history", show).apply()
+        _uiState.update { it.copy(showMoveHistory = show) }
+    }
+
+    fun setShowCapturedPieces(show: Boolean) {
+        prefs.edit().putBoolean("show_captured_pieces", show).apply()
+        _uiState.update { it.copy(showCapturedPieces = show) }
+    }
+
+    fun setKeepScreenAwake(keepAwake: Boolean) {
+        prefs.edit().putBoolean("keep_screen_awake", keepAwake).apply()
+        _uiState.update { it.copy(keepScreenAwake = keepAwake) }
+    }
+
+    fun setAutoQueenPromotion(autoQueen: Boolean) {
+        prefs.edit().putBoolean("auto_queen_promotion", autoQueen).apply()
+        _uiState.update { it.copy(autoQueenPromotion = autoQueen) }
     }
 
     fun setLocalPlayerName(name: String) {
@@ -470,6 +528,10 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     private fun attemptLocalMove(from: Square, to: Square) {
         val st = _uiState.value
         if (ChessEngine.isPromotionMove(st.gameState, from, to)) {
+            if (st.autoQueenPromotion) {
+                commitMove(from, to, promotion = PieceType.QUEEN, isRemote = false)
+                return
+            }
             _uiState.update {
                 it.copy(
                     pendingPromotion = from to to,
@@ -517,6 +579,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         hintJob?.cancel()
+        val shouldAutoFlip = st.config.mode == GameMode.PASS_AND_PLAY &&
+            st.autoFlipPassAndPlay &&
+            !nextState.status.isGameOver
         _uiState.update {
             it.copy(
                 gameState = nextState,
@@ -525,6 +590,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 pendingPromotion = null,
                 hintMove = null,
                 isComputingHint = false,
+                flipped = if (shouldAutoFlip) nextState.turn == PieceColor.BLACK else it.flipped,
                 whiteTimeMs = newWhiteMs,
                 blackTimeMs = newBlackMs
             )
@@ -614,7 +680,12 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 pendingPromotion = null,
                 hintMove = null,
                 isAiThinking = false,
-                isComputingHint = false
+                isComputingHint = false,
+                flipped = if (st.config.mode == GameMode.PASS_AND_PLAY && st.autoFlipPassAndPlay) {
+                    undone.turn == PieceColor.BLACK
+                } else {
+                    it.flipped
+                }
             )
         }
         startClockLoopIfNeeded()
