@@ -3,6 +3,7 @@ package com.jeysi.chess.multiplayer
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothServerSocket
@@ -13,12 +14,15 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.ParcelUuid
+import android.os.Parcelable
 import androidx.core.content.ContextCompat
 import com.jeysi.chess.engine.PieceColor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.io.BufferedReader
@@ -63,14 +67,41 @@ class BluetoothTransport(
     private var clientSocket: BluetoothSocket? = null
     private var writer: BufferedWriter? = null
     private var connectionJob: Job? = null
+    private var scanProbeJob: Job? = null
     private val writeLock = Any()
 
-    private val discoveredMap = linkedMapOf<String, DiscoveredPeer>()
+    // Verified Chess hosts & eligible paired Android phones/tablets only (no earbuds, TVs, speakers, watches)
+    private val eligiblePeersMap = linkedMapOf<String, DiscoveredPeer>()
+    private val candidateDevices = linkedMapOf<String, BluetoothDevice>()
     private var receiverRegistered = false
+
+    @SuppressLint("MissingPermission")
+    private fun isPhoneOrTablet(device: BluetoothDevice): Boolean {
+        val major = device.bluetoothClass?.majorDeviceClass ?: return false
+        return major == BluetoothClass.Device.Major.PHONE ||
+            major == BluetoothClass.Device.Major.COMPUTER
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun isCandidateForChessProbe(device: BluetoothDevice): Boolean {
+        val name = device.name?.trim()
+        if (name.isNullOrBlank()) return false
+        val major = device.bluetoothClass?.majorDeviceClass
+        return major == BluetoothClass.Device.Major.PHONE ||
+            major == BluetoothClass.Device.Major.COMPUTER ||
+            major == BluetoothClass.Device.Major.UNCATEGORIZED
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun hasChessUuid(uuids: Array<ParcelUuid>?): Boolean {
+        if (uuids == null) return false
+        return uuids.any { it.uuid == APP_UUID }
+    }
 
     private val discoveryReceiver = object : BroadcastReceiver() {
         @SuppressLint("MissingPermission")
         override fun onReceive(ctx: Context?, intent: Intent?) {
+            if (!hasPermissions(context)) return
             when (intent?.action) {
                 BluetoothDevice.ACTION_FOUND -> {
                     val device: BluetoothDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -79,23 +110,73 @@ class BluetoothTransport(
                         @Suppress("DEPRECATION")
                         intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
                     }
-                    if (device != null && hasPermissions(context)) {
+                    if (device != null && isCandidateForChessProbe(device)) {
                         val addr = device.address ?: return
-                        val name = device.name?.takeIf { it.isNotBlank() } ?: "Bluetooth Device"
-                        discoveredMap[addr] = DiscoveredPeer(
-                            id = addr,
-                            name = name,
-                            address = addr,
-                            transport = MultiplayerTransportType.BLUETOOTH,
-                            isPaired = device.bondState == BluetoothDevice.BOND_BONDED
-                        )
-                        emitPeers()
+                        candidateDevices[addr] = device
+                        if (hasChessUuid(device.uuids)) {
+                            addVerifiedChessHost(device)
+                        }
                     }
                 }
+
+                BluetoothDevice.ACTION_UUID -> {
+                    val device: BluetoothDevice? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+                    }
+                    val parsed: Array<ParcelUuid>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        intent.getParcelableArrayExtra(BluetoothDevice.EXTRA_UUID, ParcelUuid::class.java)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        intent.getParcelableArrayExtra(BluetoothDevice.EXTRA_UUID)
+                            ?.mapNotNull { it as? ParcelUuid }
+                            ?.toTypedArray()
+                    }
+                    if (device != null && hasChessUuid(parsed)) {
+                        addVerifiedChessHost(device)
+                    }
+                }
+
                 BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
-                    onScanningChanged(false)
+                    probeCandidatesForChessService()
                 }
             }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun addVerifiedChessHost(device: BluetoothDevice) {
+        val addr = device.address ?: return
+        val name = device.name?.takeIf { it.isNotBlank() } ?: addr
+        eligiblePeersMap[addr] = DiscoveredPeer(
+            id = addr,
+            name = name,
+            address = addr,
+            transport = MultiplayerTransportType.BLUETOOTH,
+            isPaired = device.bondState == BluetoothDevice.BOND_BONDED,
+            isChessHost = true
+        )
+        emitPeers()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun probeCandidatesForChessService() {
+        scanProbeJob?.cancel()
+        val toProbe = candidateDevices.values.toList()
+        if (toProbe.isEmpty()) {
+            onScanningChanged(false)
+            return
+        }
+        scanProbeJob = scope.launch {
+            for (device in toProbe) {
+                if (!isActive) break
+                runCatching { device.fetchUuidsWithSdp() }
+                delay(220L)
+            }
+            delay(1800L)
+            onScanningChanged(false)
         }
     }
 
@@ -106,17 +187,30 @@ class BluetoothTransport(
     fun refreshPairedDevices() {
         if (!hasPermissions(context)) return
         val bt = adapter ?: return
-        discoveredMap.clear()
+        registerReceiverIfNeeded()
+
+        // Keep already-verified hosts; refresh paired phones/tablets only (filter out headphones/speakers/watches/TVs)
+        val existingHosts = eligiblePeersMap.values.filter { it.isChessHost }.associateBy { it.address }
+        eligiblePeersMap.clear()
+        eligiblePeersMap.putAll(existingHosts)
+        candidateDevices.clear()
+
         bt.bondedDevices?.forEach { device ->
             val addr = device.address ?: return@forEach
-            val name = device.name?.takeIf { it.isNotBlank() } ?: addr
-            discoveredMap[addr] = DiscoveredPeer(
-                id = addr,
-                name = name,
-                address = addr,
-                transport = MultiplayerTransportType.BLUETOOTH,
-                isPaired = true
-            )
+            val isVerified = hasChessUuid(device.uuids)
+            if (isVerified || isPhoneOrTablet(device)) {
+                val name = device.name?.takeIf { it.isNotBlank() } ?: addr
+                eligiblePeersMap[addr] = DiscoveredPeer(
+                    id = addr,
+                    name = name,
+                    address = addr,
+                    transport = MultiplayerTransportType.BLUETOOTH,
+                    isPaired = true,
+                    isChessHost = isVerified || existingHosts.containsKey(addr)
+                )
+                candidateDevices[addr] = device
+                runCatching { device.fetchUuidsWithSdp() }
+            }
         }
         emitPeers()
     }
@@ -132,15 +226,28 @@ class BluetoothTransport(
             onStateChanged(ConnectionState.Error("Turn on Bluetooth first"))
             return
         }
+        scanProbeJob?.cancel()
         refreshPairedDevices()
         registerReceiverIfNeeded()
         if (bt.isDiscovering) bt.cancelDiscovery()
         val started = bt.startDiscovery()
         onScanningChanged(started)
+
+        // Cap inquiry scan at 6 seconds then immediately SDP-probe candidates for active Chess hosts
+        if (started) {
+            scanProbeJob = scope.launch {
+                delay(6_000L)
+                runCatching {
+                    if (bt.isDiscovering) bt.cancelDiscovery()
+                }
+            }
+        }
     }
 
     @SuppressLint("MissingPermission")
     fun stopDiscovery() {
+        scanProbeJob?.cancel()
+        scanProbeJob = null
         if (hasPermissions(context)) {
             runCatching {
                 if (adapter?.isDiscovering == true) adapter?.cancelDiscovery()
@@ -166,7 +273,7 @@ class BluetoothTransport(
         onStateChanged(
             ConnectionState.Hosting(
                 transport = MultiplayerTransportType.BLUETOOTH,
-                localInfo = "Bluetooth: $deviceName",
+                localInfo = "Bluetooth × $deviceName",
                 hostColor = hostColor,
                 timeControlId = timeControlId
             )
@@ -326,8 +433,10 @@ class BluetoothTransport(
     }
 
     private fun emitPeers() {
-        val sorted = discoveredMap.values.sortedWith(
-            compareByDescending<DiscoveredPeer> { it.isPaired }.thenBy { it.name.lowercase() }
+        val sorted = eligiblePeersMap.values.sortedWith(
+            compareByDescending<DiscoveredPeer> { it.isChessHost }
+                .thenByDescending { it.isPaired }
+                .thenBy { it.name.lowercase() }
         )
         onPeersUpdated(sorted)
     }
@@ -336,6 +445,7 @@ class BluetoothTransport(
         if (receiverRegistered) return
         val filter = IntentFilter().apply {
             addAction(BluetoothDevice.ACTION_FOUND)
+            addAction(BluetoothDevice.ACTION_UUID)
             addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

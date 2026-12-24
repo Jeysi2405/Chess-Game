@@ -756,7 +756,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         aiJob = viewModelScope.launch {
             _uiState.update { it.copy(isAiThinking = true) }
             val start = SystemClock.elapsedRealtime()
-            val minThinkMs = (800L..1250L).random()
+            val minThinkMs = if ((0..3).random() == 0) {
+                (3000L..4600L).random()
+            } else {
+                (1300L..2900L).random()
+            }
             val bestMove = withContext(Dispatchers.Default) {
                 ChessAI.findBestMove(st.gameState, st.config.aiDifficulty)
             }
@@ -898,7 +902,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         multiplayer.send(WireMessage.RematchRequestMsg)
-        showBanner("Rematch request sent...")
+        showBanner("Rematch request sent")
     }
 
     fun respondRematchRequest(accept: Boolean) {

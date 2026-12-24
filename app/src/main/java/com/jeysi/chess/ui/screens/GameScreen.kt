@@ -5,6 +5,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
@@ -16,8 +17,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,10 +74,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -95,6 +103,10 @@ import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.theme.ChessTheme
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.random.Random
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -183,7 +195,7 @@ fun GameScreen(
     val topTitle = when {
         uiState.gameState.status is GameStatus.Check -> "Check"
         uiState.gameState.status.isGameOver -> uiState.gameState.status.pgnResult()
-        uiState.isAiThinking -> "Thinking…"
+        uiState.isAiThinking -> "Thinking"
         uiState.gameState.variant != ChessVariant.STANDARD -> {
             val modeLabel = if (uiState.config.mode == GameMode.VS_AI) {
                 "Computer"
@@ -196,7 +208,11 @@ fun GameScreen(
         else -> uiState.config.mode.title
     }
 
-    Scaffold(
+    val gameOverHash = uiState.gameState.history.size * 31 + uiState.gameState.status.hashCode()
+    val showGameOverOverlay = uiState.gameState.status.isGameOver && dismissedGameOverKey != gameOverHash
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
         containerColor = c.screenBg,
         contentColor = c.textPrimary,
         topBar = {
@@ -210,27 +226,12 @@ fun GameScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (!uiState.gameState.status.isGameOver) {
-                            if (uiState.isAiThinking) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(13.dp),
-                                    strokeWidth = 2.dp,
-                                    color = c.accentBg
-                                )
-                            } else {
-                                val isWhiteTurn = uiState.gameState.turn == PieceColor.WHITE
-                                Box(
-                                    modifier = Modifier
-                                        .size(11.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isWhiteTurn) c.whitePieceBadgeBg else c.blackPieceBadgeBg)
-                                        .border(
-                                            1.dp,
-                                            if (isWhiteTurn) c.whitePieceBadgeBorder else c.blackPieceBadgeBorder,
-                                            CircleShape
-                                        )
-                                )
-                            }
+                        if (!uiState.gameState.status.isGameOver && uiState.isAiThinking) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(13.dp),
+                                strokeWidth = 2.dp,
+                                color = c.accentBg
+                            )
                         }
                         Column {
                             Text(
@@ -244,7 +245,7 @@ fun GameScreen(
                             if (!uiState.gameState.status.isGameOver) {
                                 Text(
                                     text = if (uiState.isAiThinking) {
-                                        "Computer is thinking…"
+                                        "Computer is thinking"
                                     } else {
                                         "${if (uiState.gameState.turn == PieceColor.WHITE) "White" else "Black"} to move"
                                     },
@@ -681,30 +682,437 @@ fun GameScreen(
         )
     }
 
-    val gameOverHash = uiState.gameState.history.size * 31 + uiState.gameState.status.hashCode()
     if (uiState.gameState.status.isGameOver && dismissedGameOverKey != gameOverHash) {
-        AlertDialog(
-            onDismissRequest = { dismissedGameOverKey = gameOverHash },
-            containerColor = c.cardBg,
-            titleContentColor = c.textPrimary,
-            textContentColor = c.textSecondary,
-            title = { Text(uiState.gameState.status.pgnResult()) },
-            text = { Text(uiState.gameState.status.headline()) },
-            confirmButton = {
-                Button(
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
-                    onClick = {
-                        dismissedGameOverKey = gameOverHash
-                        onRematch()
+        // Rendered by GameOverCelebrationOverlay below
+    }
+
+    GameOverCelebrationOverlay(
+        visible = showGameOverOverlay,
+        uiState = uiState,
+        onNewGame = {
+            dismissedGameOverKey = gameOverHash
+            onRematch()
+        },
+        onReview = { dismissedGameOverKey = gameOverHash },
+        onQuit = {
+            dismissedGameOverKey = gameOverHash
+            onBack()
+        }
+    )
+    }
+}
+
+private data class ConfettiParticle(
+    val xFraction: Float,
+    val startOffset: Float,
+    val speed: Float,
+    val sizeDp: Float,
+    val driftAmplitude: Float,
+    val driftFreq: Float,
+    val spinSpeed: Float,
+    val colorIndex: Int,
+    val isDiamond: Boolean
+)
+
+@Composable
+private fun GameOverCelebrationOverlay(
+    visible: Boolean,
+    uiState: ChessUiState,
+    onNewGame: () -> Unit,
+    onReview: () -> Unit,
+    onQuit: () -> Unit
+) {
+    val c = ChessTheme.colors
+    val status = uiState.gameState.status
+
+    val winnerColor: PieceColor? = when (status) {
+        is GameStatus.Checkmate -> status.winner
+        is GameStatus.VariantWin -> status.winner
+        is GameStatus.Resigned -> status.winner
+        is GameStatus.Timeout -> status.winner
+        else -> null
+    }
+    val isDraw = winnerColor == null
+    val isLocalLoss = when {
+        winnerColor == null -> false
+        uiState.isMultiplayer -> uiState.localMultiplayerColor != null && winnerColor != uiState.localMultiplayerColor
+        uiState.config.mode == GameMode.VS_AI -> winnerColor != uiState.config.playerColor
+        else -> false
+    }
+    val showCelebration = !isDraw && !isLocalLoss
+
+    val badgeLabel = when {
+        isDraw -> "DRAW"
+        isLocalLoss -> "DEFEAT"
+        status is GameStatus.Checkmate -> "CHECKMATE"
+        status is GameStatus.VariantWin -> uiState.gameState.variant.displayName.uppercase()
+        else -> "VICTORY"
+    }
+    val winnerHeadline = when (winnerColor) {
+        PieceColor.WHITE -> "White Wins"
+        PieceColor.BLACK -> "Black Wins"
+        null -> "Draw"
+    }
+    val reasonSubtitle = when (status) {
+        is GameStatus.Checkmate -> "By Checkmate"
+        is GameStatus.VariantWin -> status.reason.substringAfter("— ").ifBlank { status.reason }
+        is GameStatus.Resigned -> "By Resignation"
+        is GameStatus.Timeout -> "On Time"
+        GameStatus.Stalemate -> "Stalemate"
+        GameStatus.DrawInsufficientMaterial -> "Insufficient Material"
+        GameStatus.DrawThreefoldRepetition -> "Threefold Repetition"
+        GameStatus.DrawFiftyMoveRule -> "50-Move Rule"
+        GameStatus.DrawAgreement -> "By Agreement"
+        GameStatus.DrawTimeoutInsufficientMaterial -> "Timeout × Insufficient Material"
+        else -> ""
+    }
+    val scoreText = when (winnerColor) {
+        PieceColor.WHITE -> "1 – 0"
+        PieceColor.BLACK -> "0 – 1"
+        null -> "½ – ½"
+    }
+    val fullMoves = ((uiState.gameState.history.size + 1) / 2).coerceAtLeast(1)
+    val shortVariant = when (uiState.gameState.variant) {
+        ChessVariant.STANDARD -> "Standard"
+        ChessVariant.CRAZYHOUSE -> "Crazyhouse"
+        ChessVariant.SUICIDE -> "Suicide"
+        ChessVariant.LOSERS -> "Losers"
+        ChessVariant.KING_OF_THE_HILL -> "KOTH"
+        ChessVariant.THREE_CHECK -> "3-Check"
+    }
+
+    val particles = remember {
+        val rng = Random(2026)
+        List(38) {
+            ConfettiParticle(
+                xFraction = rng.nextFloat(),
+                startOffset = rng.nextFloat(),
+                speed = 0.55f + rng.nextFloat() * 0.65f,
+                sizeDp = 5f + rng.nextFloat() * 6f,
+                driftAmplitude = 18f + rng.nextFloat() * 34f,
+                driftFreq = 1.5f + rng.nextFloat() * 2.5f,
+                spinSpeed = (if (rng.nextBoolean()) 1f else -1f) * (120f + rng.nextFloat() * 220f),
+                colorIndex = rng.nextInt(5),
+                isDiamond = rng.nextBoolean()
+            )
+        }
+    }
+
+    val infiniteTransition = rememberInfiniteTransition(label = "winCelebration")
+    val confettiPhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "confettiPhase"
+    )
+    val haloScale by infiniteTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1500),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "haloScale"
+    )
+
+    val emblemBounce = remember { Animatable(0.4f) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            emblemBounce.snapTo(0.4f)
+            emblemBounce.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMediumLow)
+            )
+        }
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(240)),
+        exit = fadeOut(tween(180))
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.64f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            // Celebratory floating confetti particles on victory
+            if (showCelebration) {
+                val confettiPalette = listOf(
+                    Color(0xFFFACC15),
+                    Color(0xFFF59E0B),
+                    Color(0xFF22C55E),
+                    Color(0xFFFAFAFA),
+                    Color(0xFFA1A1AA)
+                )
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    for (p in particles) {
+                        val t = (p.startOffset + confettiPhase * p.speed) % 1f
+                        val y = -30f + t * (h + 60f)
+                        val x = p.xFraction * w + sin(t * PI * 2.0 * p.driftFreq).toFloat() * p.driftAmplitude
+                        val alpha = when {
+                            t < 0.08f -> t / 0.08f
+                            t > 0.80f -> ((1f - t) / 0.20f).coerceIn(0f, 1f)
+                            else -> 0.88f
+                        }
+                        val col = confettiPalette[p.colorIndex].copy(alpha = alpha)
+                        val px = p.sizeDp.dp.toPx()
+                        val angle = t * p.spinSpeed
+                        rotate(degrees = angle, pivot = Offset(x, y)) {
+                            if (p.isDiamond) {
+                                drawRect(
+                                    color = col,
+                                    topLeft = Offset(x - px / 2f, y - px / 2f),
+                                    size = Size(px, px * 0.65f)
+                                )
+                            } else {
+                                drawCircle(
+                                    color = col,
+                                    radius = px * 0.36f,
+                                    center = Offset(x, y)
+                                )
+                            }
+                        }
                     }
-                ) { Text(if (uiState.isMultiplayer) "Rematch" else "Play Again") }
-            },
-            dismissButton = {
-                TextButton(shape = CircleShape, onClick = { dismissedGameOverKey = gameOverHash }) {
-                    Text("Review", color = c.textSecondary)
                 }
             }
+
+            // Custom Animated Bento Victory / Game Over Card
+            AnimatedVisibility(
+                visible = visible,
+                enter = scaleIn(
+                    initialScale = 0.88f,
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
+                ) + fadeIn(tween(200)),
+                exit = scaleOut(targetScale = 0.92f, animationSpec = tween(150)) + fadeOut(tween(150))
+            ) {
+                val cardShape = RoundedCornerShape(28.dp)
+                val emblemAccent = when {
+                    showCelebration -> Color(0xFFF59E0B)
+                    isDraw -> c.textSecondary
+                    else -> c.danger
+                }
+                val emblemIcon = when {
+                    showCelebration && uiState.gameState.variant == ChessVariant.KING_OF_THE_HILL ->
+                        R.drawable.ic_ph_crown_fill
+                    showCelebration -> R.drawable.ic_ph_trophy_fill
+                    isDraw -> R.drawable.ic_ph_handshake_regular
+                    else -> R.drawable.ic_ph_flag_fill
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp)
+                        .clip(cardShape)
+                        .background(c.cardBg)
+                        .border(1.dp, c.border, cardShape)
+                        .padding(horizontal = 22.dp, vertical = 26.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // Animated Halo + Emblem
+                    Box(
+                        modifier = Modifier.size(86.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (showCelebration) {
+                            Box(
+                                modifier = Modifier
+                                    .size(82.dp)
+                                    .graphicsLayer {
+                                        scaleX = haloScale
+                                        scaleY = haloScale
+                                    }
+                                    .clip(CircleShape)
+                                    .background(emblemAccent.copy(alpha = 0.14f))
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .graphicsLayer {
+                                    scaleX = emblemBounce.value
+                                    scaleY = emblemBounce.value
+                                }
+                                .clip(CircleShape)
+                                .background(
+                                    if (showCelebration) emblemAccent.copy(alpha = 0.20f)
+                                    else c.cardElevatedBg
+                                )
+                                .border(
+                                    1.5.dp,
+                                    if (showCelebration) emblemAccent.copy(alpha = 0.65f) else c.border,
+                                    CircleShape
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            PhosphorIcon(
+                                resId = emblemIcon,
+                                contentDescription = null,
+                                tint = emblemAccent,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(14.dp))
+
+                    // Uppercase Badge
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(if (showCelebration) c.turnBadgeBg else c.cardElevatedBg)
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.2.sp,
+                            color = if (showCelebration) c.turnBadgeText else c.textSecondary
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Text(
+                        text = winnerHeadline,
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = c.textPrimary,
+                        textAlign = TextAlign.Center
+                    )
+
+                    if (reasonSubtitle.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = reasonSubtitle,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = c.textSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    Spacer(Modifier.height(18.dp))
+
+                    // Match Stats Strip
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(c.screenBg)
+                            .border(1.dp, c.border, RoundedCornerShape(16.dp))
+                            .padding(vertical = 11.dp, horizontal = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        GameOverStatCell(label = "SCORE", value = scoreText, modifier = Modifier.weight(1f))
+                        Box(modifier = Modifier.width(1.dp).height(26.dp).background(c.divider))
+                        GameOverStatCell(label = "MOVES", value = fullMoves.toString(), modifier = Modifier.weight(1f))
+                        Box(modifier = Modifier.width(1.dp).height(26.dp).background(c.divider))
+                        GameOverStatCell(label = "MODE", value = shortVariant, modifier = Modifier.weight(1f))
+                    }
+
+                    Spacer(Modifier.height(20.dp))
+
+                    // Primary CTA: New Game / Rematch
+                    Button(
+                        onClick = onNewGame,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.accentBg,
+                            contentColor = c.accentFg
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                    ) {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_arrows_clockwise_regular,
+                            contentDescription = null,
+                            tint = c.accentFg,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = if (uiState.isMultiplayer) "Rematch" else "New Game",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // Secondary Actions: Review | Quit
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onReview,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, c.border),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                        ) {
+                            Text("Review", fontWeight = FontWeight.Medium)
+                        }
+                        OutlinedButton(
+                            onClick = onQuit,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, c.border),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textSecondary),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(46.dp)
+                        ) {
+                            Text("Quit", fontWeight = FontWeight.Medium)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameOverStatCell(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    val c = ChessTheme.colors
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 9.sp,
+            color = c.textMuted,
+            letterSpacing = 0.8.sp
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = c.textPrimary,
+            maxLines = 1
         )
     }
 }
@@ -1218,27 +1626,20 @@ private fun PlayerStrip(
                 )
                 if (isActiveTurn) {
                     Spacer(Modifier.width(8.dp))
-                    Row(
+                    Box(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(c.turnBadgeBg)
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .alpha(pulseAlpha)
-                                .clip(CircleShape)
-                                .background(c.turnDot)
-                        )
                         Text(
                             text = "TURN",
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 9.sp,
                             letterSpacing = 0.6.sp,
-                            color = c.turnBadgeText
+                            color = c.turnBadgeText,
+                            modifier = Modifier.alpha(0.65f + 0.35f * pulseAlpha)
                         )
                     }
                 }

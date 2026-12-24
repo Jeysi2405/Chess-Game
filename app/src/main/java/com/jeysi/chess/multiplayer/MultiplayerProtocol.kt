@@ -22,6 +22,7 @@ data class DiscoveredPeer(
     val timeControlId: String? = null,
     val hostColor: PieceColor? = null,
     val isPaired: Boolean = false,
+    val isChessHost: Boolean = false,
     val lastSeenMs: Long = System.currentTimeMillis()
 )
 

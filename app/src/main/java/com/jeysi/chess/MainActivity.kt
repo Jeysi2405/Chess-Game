@@ -143,6 +143,13 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.21.0" to listOf(
+        "+ Added custom animated victory celebration & redesigned Game Over prompt screen with Review, New Game, and Quit actions.",
+        "~ Filtered Bluetooth scan to display only eligible Chess hosts (plus optional paired phones) instead of unrelated Bluetooth devices.",
+        "~ Updated Other Chess Game card to use a Chess Knight icon.",
+        "~ Made Computer thinking time longer and more varied randomly for a natural pace.",
+        "- Removed decorative status dots and trailing ellipsis dots across the UI."
+    ),
     "v1.20.0" to listOf(
         "+ Added 3 new chess variants under Other Chess Game: Losers Chess, King of the Hill, and Three-Check.",
         "+ Added synthesized wooden Sound Effects and crisp Haptic Feedback for moves, captures, castling, check, and game over.",
@@ -955,7 +962,7 @@ private fun SettingsFullScreen(
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 text = when {
-                                    isChecking -> "Checking for Updates…"
+                                    isChecking -> "Checking for Updates"
                                     hasUpdate -> "Update Available"
                                     else -> "Check for Updates"
                                 },

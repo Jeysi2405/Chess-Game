@@ -229,7 +229,7 @@ fun MultiplayerLobbyScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Waiting for opponent…",
+                                    text = "Waiting for opponent",
                                     style = MaterialTheme.typography.bodyMedium,
                                     fontWeight = FontWeight.Medium,
                                     color = c.textPrimary
@@ -265,7 +265,7 @@ fun MultiplayerLobbyScreen(
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
-                                text = "Connecting to ${conn.targetName}…",
+                                text = "Connecting to ${conn.targetName}",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = c.textPrimary,
                                 modifier = Modifier.weight(1f)
@@ -491,7 +491,7 @@ private fun HotspotWifiBentoSection(
 
         if (discoveredPeers.isEmpty()) {
             Text(
-                text = "Listening on local Wi-Fi / hotspot…",
+                text = "Listening on local Wi-Fi / hotspot",
                 style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary
             )
@@ -658,6 +658,10 @@ private fun BluetoothBentoSection(
         }
     }
 
+    val chessHosts = remember(peers) { peers.filter { it.isChessHost } }
+    val pairedPhones = remember(peers) { peers.filter { !it.isChessHost && it.isPaired } }
+    var showPairedPhones by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -665,14 +669,19 @@ private fun BluetoothBentoSection(
             .background(c.cardBg)
             .border(1.dp, c.border, RoundedCornerShape(20.dp))
             .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(Modifier.weight(1f)) {
-                LobbySectionLabel("DEVICES")
+            Column(modifier = Modifier.weight(1f)) {
+                LobbySectionLabel("ELIGIBLE CHESS HOSTS")
+                Text(
+                    text = "Only devices hosting Chess appear here",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
+                )
             }
             OutlinedButton(
                 onClick = onScanBluetooth,
@@ -695,14 +704,18 @@ private fun BluetoothBentoSection(
             }
         }
 
-        if (peers.isEmpty()) {
+        if (chessHosts.isEmpty()) {
             Text(
-                text = "No paired or nearby devices yet.",
+                text = if (isScanning) {
+                    "Searching for nearby Chess hosts"
+                } else {
+                    "No active Chess hosts found yet. Tap Host Match on the other phone, then Scan."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary
             )
         } else {
-            peers.forEachIndexed { idx, peer ->
+            chessHosts.forEachIndexed { idx, peer ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -713,26 +726,86 @@ private fun BluetoothBentoSection(
                         Text(
                             text = peer.name,
                             style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
+                            fontWeight = FontWeight.SemiBold,
                             color = c.textPrimary
                         )
                         Text(
-                            text = if (peer.isPaired) "Paired × ${peer.address}" else peer.address,
+                            text = "Hosting Chess × ${peer.address}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = c.textSecondary
+                            color = c.turnBadgeText
                         )
                     }
-                    OutlinedButton(
+                    Button(
                         shape = CircleShape,
-                        border = BorderStroke(1.dp, c.border),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.accentBg,
+                            contentColor = c.accentFg
+                        ),
                         onClick = { onJoinBluetooth(peer) }
                     ) {
-                        Text("Join")
+                        Text("Join", fontWeight = FontWeight.SemiBold)
                     }
                 }
-                if (idx < peers.lastIndex) {
+                if (idx < chessHosts.lastIndex) {
                     HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                }
+            }
+        }
+
+        if (pairedPhones.isNotEmpty()) {
+            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { showPairedPhones = !showPairedPhones }
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Paired phones (${pairedPhones.size})",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = c.textSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = if (showPairedPhones) "Hide" else "Show",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.textPrimary
+                )
+            }
+            if (showPairedPhones) {
+                pairedPhones.forEachIndexed { idx, peer ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = peer.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = "Paired × ${peer.address}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.textSecondary
+                            )
+                        }
+                        OutlinedButton(
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, c.border),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                            onClick = { onJoinBluetooth(peer) }
+                        ) {
+                            Text("Join")
+                        }
+                    }
+                    if (idx < pairedPhones.lastIndex) {
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                    }
                 }
             }
         }

@@ -224,7 +224,7 @@ fun HomeScreen(
                 BentoActionRowCard(
                     title = "Other Chess Game",
                     meta = "Crazyhouse × Suicide × Losers × +2",
-                    iconRes = R.drawable.ic_ph_list_bullets_regular,
+                    iconRes = R.drawable.ic_ph_chess_knight_regular,
                     onClick = { showOtherGamesSheet = true }
                 )
 
