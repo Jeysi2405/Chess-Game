@@ -30,6 +30,17 @@ enum class ComputerPace(val label: String) {
     THOUGHTFUL("Deep")
 }
 
+enum class SoundPack(val displayName: String, val subtitle: String) {
+    WOOD("Classic Wood", "Warm rosewood thock"),
+    MARBLE("Marble", "Crisp resonant stone"),
+    GLASS("Crystal Glass", "Bright delicate chime"),
+    TOURNAMENT("Tournament", "Weighted club felt"),
+    BAMBOO("Bamboo", "Hollow zen woodblock"),
+    MECHANICAL("Mechanical", "Tactile switch click"),
+    RETRO("Retro 8-Bit", "Arcade square synth"),
+    MINIMAL("Minimal Soft", "Quiet muted tap")
+}
+
 enum class GameMode(val title: String) {
     VS_AI("vs Computer"),
     PASS_AND_PLAY("Pass & Play"),

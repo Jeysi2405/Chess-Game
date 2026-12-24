@@ -131,10 +131,62 @@ fun ChessBoardView(
     var animatingCaptured by remember { mutableStateOf<Pair<Square, Piece>?>(null) }
     var impactSquare by remember { mutableStateOf<Square?>(null) }
     var impactIsAtomic by remember { mutableStateOf(false) }
+    var lastFlipped by remember { mutableStateOf(flipped) }
     val moveProgress = remember { Animatable(1f) }
     val impactProgress = remember { Animatable(1f) }
     val badgePopScale = remember { Animatable(1f) }
     val legalDotsScale = remember { Animatable(0f) }
+    val kingShakePx = remember { Animatable(0f) }
+    val flipDip = remember { Animatable(0f) }
+    val hintArrowProgress = remember { Animatable(0f) }
+
+    // #5 King Check micro-shake when checked
+    LaunchedEffect(checkedKingSquare, gameState.history.size, animatePieces, isReviewingHistory) {
+        if (checkedKingSquare != null && !isReviewingHistory && animatePieces) {
+            val steps = listOf(-6.5f, 5.5f, -4f, 2.5f, -1.2f, 0f)
+            for (target in steps) {
+                kingShakePx.animateTo(target, animationSpec = tween(durationMillis = 34))
+            }
+        } else {
+            kingShakePx.snapTo(0f)
+        }
+    }
+
+    // #6 Smooth Board Flip 3D dip transition
+    LaunchedEffect(flipped, animatePieces) {
+        if (flipped != lastFlipped) {
+            lastFlipped = flipped
+            if (animatePieces) {
+                flipDip.snapTo(1f)
+                flipDip.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMediumLow)
+                )
+            } else {
+                flipDip.snapTo(0f)
+            }
+        }
+    }
+
+    // #7 Hint Arrow smooth draw-in
+    LaunchedEffect(hintMove, animatePieces, isReviewingHistory) {
+        if (hintMove != null && !isReviewingHistory) {
+            if (animatePieces) {
+                hintArrowProgress.snapTo(0f)
+                hintArrowProgress.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(
+                        durationMillis = 260,
+                        easing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+                    )
+                )
+            } else {
+                hintArrowProgress.snapTo(1f)
+            }
+        } else {
+            hintArrowProgress.snapTo(0f)
+        }
+    }
 
     LaunchedEffect(selectedSquare, legalTargets, animatePieces) {
         if (selectedSquare != null && legalTargets.isNotEmpty()) {
@@ -236,6 +288,13 @@ fun ChessBoardView(
     BoxWithConstraints(
         modifier = modifier
             .aspectRatio(1f)
+            .graphicsLayer {
+                val dip = flipDip.value
+                scaleX = 1f - 0.03f * dip
+                scaleY = 1f - 0.08f * dip
+                rotationX = 12f * dip
+                cameraDistance = 14f * density
+            }
             .shadow(elevation = 4.dp, shape = boardFrameShape, clip = false)
             .clip(boardFrameShape)
             .border(1.dp, frameBorderColor, boardFrameShape)
@@ -504,11 +563,12 @@ fun ChessBoardView(
                         if (sq == draggingFrom || isHiddenForAnim) continue
 
                         val scale = if (!isReviewingHistory && sq == selectedSquare) selectedScale else 1f
+                        val shakeDx = if (!isReviewingHistory && sq == checkedKingSquare) kingShakePx.value else 0f
                         drawBoardPiece(
                             piece = piece,
                             pieceStyle = pieceStyle,
                             bitmaps = pieceBitmaps,
-                            squareLeft = col * sqSize,
+                            squareLeft = col * sqSize + shakeDx,
                             squareTop = row * sqSize,
                             sqSize = sqSize,
                             scale = scale,
@@ -681,12 +741,18 @@ fun ChessBoardView(
                     }
                 }
 
-                if (!isReviewingHistory && hintMove != null) {
+                if (!isReviewingHistory && hintMove != null && hintArrowProgress.value > 0.02f) {
                     val (fc, fr) = squareToColRow(hintMove.from)
                     val (tc, tr) = squareToColRow(hintMove.to)
                     val start = Offset((fc + 0.5f) * sqSize, (fr + 0.5f) * sqSize)
                     val end = Offset((tc + 0.5f) * sqSize, (tr + 0.5f) * sqSize)
-                    drawHintArrow(start, end, sqSize, boardTheme.hintHighlight.copy(alpha = 0.88f))
+                    drawHintArrow(
+                        start = start,
+                        end = end,
+                        sqSize = sqSize,
+                        color = boardTheme.hintHighlight.copy(alpha = 0.88f),
+                        progress = hintArrowProgress.value
+                    )
                 }
 
                 if (!isReviewingHistory && pendingConfirmMove != null) {
@@ -752,12 +818,13 @@ fun ChessBoardView(
             }
 
             // Floating move-rating badge with spring pop-in on the destination square
-            if (badgeReady && activeLastMove != null && activeMoveRating != null) {
-                val destSq = activeLastMove.to
+            if (badgeReady) {
+                val rating = activeMoveRating!!
+                val destSq = activeLastMove!!.to
                 val destFogged = !isReviewingHistory && fogVisibleSquares != null && destSq.index !in fogVisibleSquares
                 if (!destFogged) {
                     val (dc, dr) = squareToColRow(destSq)
-                    val badgeColor = Color(activeMoveRating.colorHex)
+                    val badgeColor = Color(rating.colorHex)
                     val badgeSize = (squareDp * 0.36f).coerceIn(15.dp, 20.dp)
                     Box(
                         modifier = Modifier
@@ -776,10 +843,10 @@ fun ChessBoardView(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = activeMoveRating.symbol,
+                            text = rating.symbol,
                             fontFamily = GoogleSansFamily,
                             color = Color.White,
-                            fontSize = if (activeMoveRating.symbol.length > 1) 8.sp else 9.sp,
+                            fontSize = if (rating.symbol.length > 1) 8.sp else 9.sp,
                             fontWeight = FontWeight.Bold,
                             lineHeight = 9.sp
                         )
@@ -873,21 +940,25 @@ private fun DrawScope.drawHintArrow(
     start: Offset,
     end: Offset,
     sqSize: Float,
-    color: Color
+    color: Color,
+    progress: Float = 1f
 ) {
+    val p = progress.coerceIn(0f, 1f)
     val dx = end.x - start.x
     val dy = end.y - start.y
     val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat()
-    if (dist < 1f) return
+    if (dist < 1f || p <= 0.01f) return
 
     val ux = dx / dist
     val uy = dy / dist
     val px = -uy
     val py = ux
 
-    val headLen = sqSize * 0.34f
-    val headHalfW = sqSize * 0.21f
-    val shaftEnd = Offset(end.x - ux * (headLen * 0.72f), end.y - uy * (headLen * 0.72f))
+    val currentTip = Offset(start.x + dx * p, start.y + dy * p)
+    val headScale = ((p - 0.55f) / 0.45f).coerceIn(0f, 1f)
+    val headLen = sqSize * 0.34f * headScale
+    val headHalfW = sqSize * 0.21f * headScale
+    val shaftEnd = Offset(currentTip.x - ux * (headLen * 0.72f), currentTip.y - uy * (headLen * 0.72f))
 
     drawLine(
         color = color,
@@ -897,12 +968,14 @@ private fun DrawScope.drawHintArrow(
         cap = StrokeCap.Round
     )
 
-    val headBase = Offset(end.x - ux * headLen, end.y - uy * headLen)
-    val headPath = Path().apply {
-        moveTo(end.x, end.y)
-        lineTo(headBase.x + px * headHalfW, headBase.y + py * headHalfW)
-        lineTo(headBase.x - px * headHalfW, headBase.y - py * headHalfW)
-        close()
+    if (headScale > 0.05f) {
+        val headBase = Offset(currentTip.x - ux * headLen, currentTip.y - uy * headLen)
+        val headPath = Path().apply {
+            moveTo(currentTip.x, currentTip.y)
+            lineTo(headBase.x + px * headHalfW, headBase.y + py * headHalfW)
+            lineTo(headBase.x - px * headHalfW, headBase.y - py * headHalfW)
+            close()
+        }
+        drawPath(headPath, color = color, style = Fill)
     }
-    drawPath(headPath, color = color, style = Fill)
 }

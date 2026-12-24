@@ -205,7 +205,6 @@ fun GameScreen(
     val topTitle = when {
         uiState.gameState.status is GameStatus.Check -> "Check"
         uiState.gameState.status.isGameOver -> uiState.gameState.status.pgnResult()
-        uiState.isAiThinking -> "Thinking"
         uiState.gameState.variant != ChessVariant.STANDARD -> {
             val modeLabel = if (uiState.config.mode == GameMode.VS_AI) {
                 "Computer"
@@ -232,38 +231,22 @@ fun GameScreen(
                     titleContentColor = c.textPrimary
                 ),
                 title = {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        if (!uiState.gameState.status.isGameOver && uiState.isAiThinking) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(13.dp),
-                                strokeWidth = 2.dp,
-                                color = c.accentBg
-                            )
-                        }
-                        Column {
+                    Column {
+                        Text(
+                            text = topTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (uiState.gameState.status is GameStatus.Check) c.danger else c.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (!uiState.gameState.status.isGameOver) {
                             Text(
-                                text = topTitle,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (uiState.gameState.status is GameStatus.Check) c.danger else c.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = "${if (uiState.gameState.turn == PieceColor.WHITE) "White" else "Black"} to move",
+                                style = MaterialTheme.typography.labelSmall,
+                                letterSpacing = 0.2.sp,
+                                color = c.textSecondary
                             )
-                            if (!uiState.gameState.status.isGameOver) {
-                                Text(
-                                    text = if (uiState.isAiThinking) {
-                                        "Computer is thinking"
-                                    } else {
-                                        "${if (uiState.gameState.turn == PieceColor.WHITE) "White" else "Black"} to move"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    letterSpacing = 0.2.sp,
-                                    color = c.textSecondary
-                                )
-                            }
                         }
                     }
                 },
@@ -369,6 +352,7 @@ fun GameScreen(
                 color = topColor,
                 pieceStyle = uiState.pieceStyle,
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == topColor,
+                isThinking = !uiState.gameState.status.isGameOver && uiState.isAiThinking && uiState.gameState.turn == topColor,
                 captured = if (topColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (topColor == PieceColor.WHITE) materialDiff else -materialDiff,
                 showCaptured = uiState.showCapturedPieces && uiState.gameState.variant != ChessVariant.CRAZYHOUSE,
@@ -455,6 +439,7 @@ fun GameScreen(
                 color = bottomColor,
                 pieceStyle = uiState.pieceStyle,
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == bottomColor,
+                isThinking = !uiState.gameState.status.isGameOver && uiState.isAiThinking && uiState.gameState.turn == bottomColor,
                 captured = if (bottomColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (bottomColor == PieceColor.WHITE) materialDiff else -materialDiff,
                 showCaptured = uiState.showCapturedPieces && uiState.gameState.variant != ChessVariant.CRAZYHOUSE,
@@ -1602,12 +1587,17 @@ private fun LiveEvalBar(
         animationSpec = tween(durationMillis = 360),
         label = "evalBarFill"
     )
+    val animatedEvalCp by animateFloatAsState(
+        targetValue = evalCentipawns.coerceIn(-9900, 9900).toFloat(),
+        animationSpec = tween(durationMillis = 360),
+        label = "evalDigits"
+    )
     val label = when {
         status is GameStatus.Checkmate -> if (status.winner == PieceColor.WHITE) "M" else "-M"
         status is GameStatus.VariantWin -> if (status.winner == PieceColor.WHITE) "W" else "B"
         abs(evalCentipawns) >= 9000 -> if (evalCentipawns > 0) "+M" else "-M"
         else -> {
-            val pawns = evalCentipawns / 100.0
+            val pawns = animatedEvalCp / 100.0
             if (pawns > 0.05) String.format(Locale.US, "+%.1f", pawns)
             else if (pawns < -0.05) String.format(Locale.US, "%.1f", pawns)
             else "0.0"
@@ -1731,6 +1721,7 @@ private fun PlayerStrip(
     color: PieceColor,
     pieceStyle: PieceStyle,
     isActiveTurn: Boolean,
+    isThinking: Boolean = false,
     captured: List<PieceType>,
     advantage: Int,
     showCaptured: Boolean,
@@ -1806,7 +1797,10 @@ private fun PlayerStrip(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (isActiveTurn) {
+                if (isThinking) {
+                    Spacer(Modifier.width(8.dp))
+                    ThinkingDotsBadge()
+                } else if (isActiveTurn) {
                     Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier
@@ -1886,6 +1880,58 @@ private fun PlayerStrip(
                 isActiveTurn = isActiveTurn,
                 clockStateFlow = clockStateFlow
             )
+        }
+    }
+}
+
+@Composable
+private fun ThinkingDotsBadge() {
+    val c = ChessTheme.colors
+    val transition = rememberInfiniteTransition(label = "thinkingDots")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 3f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1050, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "thinkingPhase"
+    )
+    Row(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(c.turnBadgeBg)
+            .padding(horizontal = 8.dp, vertical = 2.5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(
+            text = "Thinking",
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.4.sp,
+            color = c.turnBadgeText
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+            modifier = Modifier.padding(start = 1.dp)
+        ) {
+            for (i in 0..2) {
+                val dist = abs(((phase - i + 3f) % 3f) - 0.5f)
+                val bounce = (1f - (dist * 1.4f)).coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .size(3.5.dp)
+                        .graphicsLayer {
+                            translationY = -2.2f * density * bounce
+                            alpha = 0.40f + 0.60f * bounce
+                        }
+                        .clip(CircleShape)
+                        .background(c.turnBadgeText)
+                )
+            }
         }
     }
 }

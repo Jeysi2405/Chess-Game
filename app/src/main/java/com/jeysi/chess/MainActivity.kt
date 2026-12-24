@@ -22,6 +22,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -96,6 +97,7 @@ import com.jeysi.chess.model.BoardTheme
 import com.jeysi.chess.model.ComputerPace
 import com.jeysi.chess.model.MoveInputMode
 import com.jeysi.chess.model.PieceStyle
+import com.jeysi.chess.model.SoundPack
 import com.jeysi.chess.ui.components.AnimatedSegmentedToggle
 import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.OutlineCloseButton
@@ -151,6 +153,12 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.32.0" to listOf(
+        "+ Added 8 selectable Sound Effect packs in Settings (Classic Wood, Marble, Crystal Glass, Tournament, Bamboo, Mechanical, Retro 8-Bit, Minimal Soft) with live audio preview.",
+        "+ Added King check micro-shake, smooth 3D board flip dip, animated hint arrow draw-in, and rolling stat & eval numbers.",
+        "~ Moved the Computer thinking indicator beside the opponent's name with an animated 3-dot wave.",
+        "- Removed the loading spinner from the top bar when the Computer is thinking."
+    ),
     "v1.31.0" to listOf(
         "+ Added tactile press-bounce springs across Bento cards, buttons, and Match History cards.",
         "+ Added smooth staggered entrance animations on Home, Other Chess Game, and Match History screens.",
@@ -487,6 +495,7 @@ private fun ChessAppRoot(
                 onSelectComputerPace = vm::setComputerPace,
                 onToggleLowTimeAlert = vm::setLowTimeAlert,
                 onToggleSound = vm::setSoundEnabled,
+                onSelectSoundPack = vm::setSoundPack,
                 onToggleHaptics = vm::setHapticsEnabled,
                 onToggleSpokenMoves = vm::setSpokenMovesEnabled,
                 onResetPuzzles = vm::resetPuzzleProgress,
@@ -592,6 +601,7 @@ private fun SettingsFullScreen(
     onSelectComputerPace: (ComputerPace) -> Unit,
     onToggleLowTimeAlert: (Boolean) -> Unit,
     onToggleSound: (Boolean) -> Unit,
+    onSelectSoundPack: (SoundPack) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onToggleSpokenMoves: (Boolean) -> Unit,
     onResetPuzzles: () -> Unit,
@@ -1097,7 +1107,7 @@ private fun SettingsFullScreen(
 
                 CollapsibleSettingsMenu(
                     title = "Sound & Haptics",
-                    subtitle = "$enabledAudioCount of 4 on",
+                    subtitle = "${uiState.soundPack.displayName} × $enabledAudioCount/4",
                     expanded = expandedSection == SettingsSection.AUDIO,
                     onToggle = {
                         expandedSection = if (expandedSection == SettingsSection.AUDIO) null else SettingsSection.AUDIO
@@ -1121,11 +1131,77 @@ private fun SettingsFullScreen(
                     ) {
                         SettingsSwitchRow(
                             title = "Sound Effects",
-                            subtitle = "Wooden move, capture & check sounds",
+                            subtitle = "Play sound on moves, captures & check",
                             checked = uiState.soundEnabled,
                             onCheckedChange = onToggleSound,
                             switchColors = switchColors
                         )
+                        AnimatedVisibility(
+                            visible = uiState.soundEnabled,
+                            enter = expandVertically(tween(200)) + fadeIn(tween(160)),
+                            exit = shrinkVertically(tween(160)) + fadeOut(tween(120))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(bottom = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = "SOUND THEME (TAP TO PREVIEW)",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    color = c.textMuted,
+                                    letterSpacing = 0.8.sp
+                                )
+                                SoundPack.entries.chunked(2).forEach { pair ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        pair.forEach { pack ->
+                                            val isSel = uiState.soundPack == pack
+                                            val chipBg by animateColorAsState(
+                                                targetValue = if (isSel) c.cardSelectedBg else c.screenBg,
+                                                animationSpec = tween(160),
+                                                label = "soundPackBg"
+                                            )
+                                            val chipBorder by animateColorAsState(
+                                                targetValue = if (isSel) c.borderSelected else c.border,
+                                                animationSpec = tween(160),
+                                                label = "soundPackBorder"
+                                            )
+                                            Column(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .background(chipBg)
+                                                    .border(if (isSel) 1.5.dp else 1.dp, chipBorder, RoundedCornerShape(12.dp))
+                                                    .clickable { onSelectSoundPack(pack) }
+                                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                Text(
+                                                    text = pack.displayName,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                                                    color = c.textPrimary,
+                                                    maxLines = 1
+                                                )
+                                                Text(
+                                                    text = pack.subtitle,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontSize = 10.sp,
+                                                    color = c.textSecondary,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
+                                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         SettingsSwitchRow(
                             title = "Haptic Feedback",
@@ -1183,10 +1259,10 @@ private fun SettingsFullScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            StatPillCell("GAMES", uiState.stats.gamesPlayed.toString(), Modifier.weight(1f))
-                            StatPillCell("WINS", uiState.stats.wins.toString(), Modifier.weight(1f))
-                            StatPillCell("DRAWS", uiState.stats.draws.toString(), Modifier.weight(1f))
-                            StatPillCell("LOSSES", uiState.stats.losses.toString(), Modifier.weight(1f))
+                            StatPillCell("GAMES", uiState.stats.gamesPlayed, Modifier.weight(1f))
+                            StatPillCell("WINS", uiState.stats.wins, Modifier.weight(1f))
+                            StatPillCell("DRAWS", uiState.stats.draws, Modifier.weight(1f))
+                            StatPillCell("LOSSES", uiState.stats.losses, Modifier.weight(1f))
                         }
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         Row(
@@ -1456,17 +1532,22 @@ private fun SettingsFullScreen(
 @Composable
 private fun StatPillCell(
     label: String,
-    value: String,
+    value: Int,
     modifier: Modifier = Modifier
 ) {
     val c = ChessTheme.colors
+    val animatedVal by animateIntAsState(
+        targetValue = value,
+        animationSpec = tween(durationMillis = 360),
+        label = "statRoll"
+    )
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
-            text = value,
+            text = animatedVal.toString(),
             style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Bold,
             color = c.textPrimary

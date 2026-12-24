@@ -31,6 +31,7 @@ import com.jeysi.chess.model.GameMode
 import com.jeysi.chess.model.MoveInputMode
 import com.jeysi.chess.model.NewGameConfig
 import com.jeysi.chess.model.PieceStyle
+import com.jeysi.chess.model.SoundPack
 import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.multiplayer.ConnectionState
 import com.jeysi.chess.multiplayer.DiscoveredPeer
@@ -101,6 +102,7 @@ data class ChessUiState(
     val computerPace: ComputerPace = ComputerPace.NATURAL,
     val lowTimeAlert: Boolean = true,
     val soundEnabled: Boolean = true,
+    val soundPack: SoundPack = SoundPack.WOOD,
     val hapticsEnabled: Boolean = true,
     val spokenMovesEnabled: Boolean = false,
     val gameState: GameState = ChessEngine.initialState(),
@@ -215,6 +217,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             }.getOrDefault(ComputerPace.NATURAL),
             lowTimeAlert = prefs.getBoolean("low_time_alert", true),
             soundEnabled = prefs.getBoolean("sound_enabled", true),
+            soundPack = runCatching {
+                SoundPack.valueOf(prefs.getString("sound_pack", SoundPack.WOOD.name)!!)
+            }.getOrDefault(SoundPack.WOOD),
             hapticsEnabled = prefs.getBoolean("haptics_enabled", true),
             spokenMovesEnabled = prefs.getBoolean("spoken_moves_enabled", false),
             solvedPuzzleIds = prefs.getStringSet("solved_puzzles", emptySet())?.toSet() ?: emptySet(),
@@ -449,6 +454,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             .remove("computer_pace")
             .remove("low_time_alert")
             .remove("sound_enabled")
+            .remove("sound_pack")
             .remove("haptics_enabled")
             .remove("spoken_moves_enabled")
             .apply()
@@ -474,6 +480,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 computerPace = ComputerPace.NATURAL,
                 lowTimeAlert = true,
                 soundEnabled = true,
+                soundPack = SoundPack.WOOD,
                 hapticsEnabled = true,
                 spokenMovesEnabled = false,
                 pendingConfirmMove = null
@@ -936,7 +943,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             nextStatus = nextStatus,
             soundEnabled = st.soundEnabled,
             hapticsEnabled = st.hapticsEnabled,
-            spokenEnabled = st.spokenMovesEnabled
+            spokenEnabled = st.spokenMovesEnabled,
+            soundPack = st.soundPack
         )
     }
 
@@ -957,6 +965,14 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     fun setSoundEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("sound_enabled", enabled).apply()
         _uiState.update { it.copy(soundEnabled = enabled) }
+    }
+
+    fun setSoundPack(pack: SoundPack) {
+        prefs.edit().putString("sound_pack", pack.name).apply()
+        _uiState.update { it.copy(soundPack = pack) }
+        if (_uiState.value.soundEnabled) {
+            feedback.previewSoundPack(pack)
+        }
     }
 
     fun setHapticsEnabled(enabled: Boolean) {
@@ -1407,7 +1423,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 nextStatus = nextState.status,
                 soundEnabled = st.soundEnabled,
                 hapticsEnabled = st.hapticsEnabled,
-                spokenEnabled = st.spokenMovesEnabled
+                spokenEnabled = st.spokenMovesEnabled,
+                soundPack = st.soundPack
             )
             rateMoveAsync(st.gameState, nextState, record.move, nextState.history.lastIndex)
         }
@@ -1476,7 +1493,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 nextStatus = nextState.status,
                 soundEnabled = st.soundEnabled,
                 hapticsEnabled = st.hapticsEnabled,
-                spokenEnabled = st.spokenMovesEnabled
+                spokenEnabled = st.spokenMovesEnabled,
+                soundPack = st.soundPack
             )
             rateMoveAsync(st.gameState, nextState, record.move, nextState.history.lastIndex)
         }
@@ -1777,7 +1795,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                     if (!whiteLowAlerted && remaining in 1L..30_000L) {
                         whiteLowAlerted = true
                         if (st.lowTimeAlert) {
-                            feedback.playLowTimeAlert(st.soundEnabled, st.hapticsEnabled)
+                            feedback.playLowTimeAlert(st.soundEnabled, st.hapticsEnabled, st.soundPack)
                         }
                     }
                     if (remaining == 0L) {
@@ -1791,7 +1809,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                     if (!blackLowAlerted && remaining in 1L..30_000L) {
                         blackLowAlerted = true
                         if (st.lowTimeAlert) {
-                            feedback.playLowTimeAlert(st.soundEnabled, st.hapticsEnabled)
+                            feedback.playLowTimeAlert(st.soundEnabled, st.hapticsEnabled, st.soundPack)
                         }
                     }
                     if (remaining == 0L) {
