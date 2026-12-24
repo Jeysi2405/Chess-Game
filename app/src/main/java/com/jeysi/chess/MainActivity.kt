@@ -151,6 +151,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.29.0" to listOf(
+        "~ Added distinct accent colors for Hint (amber), Draw (blue), and Resign (red) buttons in the gameplay toolbar.",
+        "- Removed the move rating pill from the top bar (ratings remain on the board and move history)."
+    ),
     "v1.28.0" to listOf(
         "+ Added floating move-rating badge on the chessboard's last-move square.",
         "~ Added a subtle rounded frame, elevation, and inner bevel highlight to the chessboard.",

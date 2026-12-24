@@ -326,50 +326,23 @@ fun GameScreen(
                 }
             }
 
-            // Opening Name Detector + Active Move Rating bar
+            // Opening Name Detector badge
             val activePly = reviewPlyIndex ?: uiState.gameState.history.lastIndex
-            val activeRecord = uiState.gameState.history.getOrNull(activePly)
             val activeRating = uiState.moveRatings[activePly]
-            if (uiState.openingName != null || (activeRecord != null && activeRating != null)) {
-                Row(
+            if (uiState.openingName != null) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    contentAlignment = Alignment.CenterStart
                 ) {
                     Text(
-                        text = uiState.openingName ?: "",
+                        text = uiState.openingName,
                         style = MaterialTheme.typography.labelSmall,
                         color = c.textSecondary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (activeRecord != null && activeRating != null) {
-                        val ratingColor = Color(activeRating.colorHex)
-                        Row(
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(ratingColor.copy(alpha = 0.16f))
-                                .padding(horizontal = 8.dp, vertical = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = activeRecord.san,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = c.textPrimary
-                            )
-                            Text(
-                                text = "${activeRating.symbol} ${activeRating.label}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = ratingColor
-                            )
-                        }
-                    }
                 }
             }
 
@@ -617,6 +590,9 @@ fun GameScreen(
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
+                    val hintColor = Color(0xFFF59E0B)
+                    val drawColor = Color(0xFF3B82F6)
+                    val resignColor = c.danger
                     FlatToolbarAction(
                         iconRes = R.drawable.ic_ph_arrow_u_up_left_regular,
                         label = "Undo",
@@ -630,6 +606,8 @@ fun GameScreen(
                         label = "Hint",
                         enabled = uiState.canLocalUserMove && !uiState.isComputingHint,
                         loading = uiState.isComputingHint,
+                        iconTint = hintColor,
+                        labelColor = hintColor.copy(alpha = 0.90f),
                         clickTiltDegrees = 14f,
                         onClick = onRequestHint,
                         modifier = Modifier.weight(1f)
@@ -638,6 +616,8 @@ fun GameScreen(
                         iconRes = R.drawable.ic_ph_handshake_regular,
                         label = "Draw",
                         enabled = true,
+                        iconTint = drawColor,
+                        labelColor = drawColor.copy(alpha = 0.90f),
                         clickTiltDegrees = -10f,
                         onClick = onOfferDraw,
                         modifier = Modifier.weight(1f)
@@ -646,6 +626,8 @@ fun GameScreen(
                         iconRes = R.drawable.ic_ph_flag_regular,
                         label = "Resign",
                         enabled = true,
+                        iconTint = resignColor,
+                        labelColor = resignColor.copy(alpha = 0.90f),
                         clickTiltDegrees = 12f,
                         onClick = { showResignConfirm = true },
                         modifier = Modifier.weight(1f)
@@ -1582,11 +1564,12 @@ private fun FlatToolbarAction(
     label: String,
     enabled: Boolean,
     loading: Boolean = false,
+    iconTint: Color = ChessTheme.colors.textPrimary,
+    labelColor: Color = ChessTheme.colors.textSecondary,
     clickTiltDegrees: Float = 0f,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val c = ChessTheme.colors
     val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -1626,13 +1609,13 @@ private fun FlatToolbarAction(
             CircularProgressIndicator(
                 modifier = Modifier.size(20.dp),
                 strokeWidth = 2.dp,
-                color = c.accentBg
+                color = iconTint
             )
         } else {
             PhosphorIcon(
                 resId = iconRes,
                 contentDescription = label,
-                tint = c.textPrimary,
+                tint = iconTint,
                 modifier = Modifier
                     .size(20.dp)
                     .graphicsLayer {
@@ -1647,7 +1630,7 @@ private fun FlatToolbarAction(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             letterSpacing = 0.sp,
-            color = c.textSecondary,
+            color = labelColor,
             maxLines = 1
         )
     }
