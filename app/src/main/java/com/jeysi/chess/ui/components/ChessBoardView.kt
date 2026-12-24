@@ -529,22 +529,22 @@ private fun DrawScope.drawBoardPiece(
     if (drawShadow) {
         drawOval(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0x3D000000), Color.Transparent),
-                center = Offset(squareLeft + sqSize * 0.52f, squareTop + sqSize * 0.87f),
-                radius = sqSize * 0.36f
+                colors = listOf(Color(0x32000000), Color.Transparent),
+                center = Offset(squareLeft + sqSize * 0.51f, squareTop + sqSize * 0.875f),
+                radius = sqSize * 0.33f
             ),
-            topLeft = Offset(squareLeft + sqSize * 0.16f, squareTop + sqSize * 0.77f),
-            size = Size(sqSize * 0.72f, sqSize * 0.18f)
+            topLeft = Offset(squareLeft + sqSize * 0.18f, squareTop + sqSize * 0.785f),
+            size = Size(sqSize * 0.66f, sqSize * 0.165f)
         )
     }
-    val drawSize = sqSize * 0.90f * scale
+    val drawSize = sqSize * 0.88f * scale
     val adj = (sqSize - drawSize) / 2f
     drawImage(
         image = bmp,
         dstOffset = IntOffset((squareLeft + adj).roundToInt(), (squareTop + adj).roundToInt()),
         dstSize = IntSize(drawSize.roundToInt().coerceAtLeast(1), drawSize.roundToInt().coerceAtLeast(1)),
         alpha = alpha,
-        filterQuality = FilterQuality.High
+        filterQuality = if (pieceStyle == PieceStyle.PIXEL) FilterQuality.None else FilterQuality.High
     )
 }
 

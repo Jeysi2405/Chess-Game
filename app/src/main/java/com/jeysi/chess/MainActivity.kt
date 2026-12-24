@@ -139,6 +139,11 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.15.0" to listOf(
+        "Added 18 more open-source chess piece sets (8 sculpted 3D sets: Gioco, Spatial, Tatiana, Companion, Monarchy, Fantasy, Anarcandy, Shahi Ivory; 10 crisp 2D sets: Alpha, California, Chessnut, Cooke, Leipzig, Pirouetti, Warmth, Kiwen Suwi, Reilly, Horsey) for 30 total piece sets.",
+        "Upgraded piece rendering to 320px high-DPI bitmaps with aspect-ratio fitting, clean board margins, crisp pixel art scaling, and subtle 3D shadows.",
+        "Made Display settings a clean collapsible menu inside Settings."
+    ),
     "v1.14.0" to listOf(
         "Added 7 new Display settings: Last Move Highlight, Piece Animations, Auto-Flip Board (Pass & Play), Move History Bar, Captured Pieces & Score, Keep Screen Awake, and Auto-Queen Promotion."
     ),
@@ -399,6 +404,9 @@ private fun SettingsFullScreen(
     var boardExpanded by remember { mutableStateOf(false) }
     var pieces3dExpanded by remember { mutableStateOf(false) }
     var pieces2dExpanded by remember { mutableStateOf(false) }
+    var displayExpanded by remember { mutableStateOf(false) }
+    val styles3d = remember { PieceStyle.entries.filter { it.is3D } }
+    val styles2d = remember { PieceStyle.entries.filter { !it.is3D } }
 
     val isChecking = uiState.updateState is UpdateState.Checking
     val hasUpdate = uiState.updateState is UpdateState.UpdateAvailable
@@ -538,7 +546,7 @@ private fun SettingsFullScreen(
                     val active3dStyle = if (uiState.pieceStyle.is3D) uiState.pieceStyle else PieceStyle.STAUNTY
                     CollapsibleSettingsMenu(
                         title = "3D Chess Pieces",
-                        subtitle = if (uiState.pieceStyle.is3D) uiState.pieceStyle.displayName else "6 sets",
+                        subtitle = if (uiState.pieceStyle.is3D) uiState.pieceStyle.displayName else "${styles3d.size} sets",
                         expanded = pieces3dExpanded,
                         onToggle = { pieces3dExpanded = !pieces3dExpanded },
                         leadingPreview = {
@@ -553,7 +561,7 @@ private fun SettingsFullScreen(
                             modifier = Modifier.padding(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            PieceStyle.entries.filter { it.is3D }.chunked(3).forEach { rowStyles ->
+                            styles3d.chunked(3).forEach { rowStyles ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     rowStyles.forEach { style ->
                                         PieceStyleSwatch(
@@ -562,6 +570,9 @@ private fun SettingsFullScreen(
                                             onClick = { onSelectPieceStyle(style) },
                                             modifier = Modifier.weight(1f)
                                         )
+                                    }
+                                    repeat(3 - rowStyles.size) {
+                                        Spacer(Modifier.weight(1f))
                                     }
                                 }
                             }
@@ -572,7 +583,7 @@ private fun SettingsFullScreen(
                     val active2dStyle = if (!uiState.pieceStyle.is3D) uiState.pieceStyle else PieceStyle.CBURNETT
                     CollapsibleSettingsMenu(
                         title = "2D Chess Pieces",
-                        subtitle = if (!uiState.pieceStyle.is3D) uiState.pieceStyle.displayName else "6 sets",
+                        subtitle = if (!uiState.pieceStyle.is3D) uiState.pieceStyle.displayName else "${styles2d.size} sets",
                         expanded = pieces2dExpanded,
                         onToggle = { pieces2dExpanded = !pieces2dExpanded },
                         leadingPreview = {
@@ -587,7 +598,7 @@ private fun SettingsFullScreen(
                             modifier = Modifier.padding(6.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            PieceStyle.entries.filter { !it.is3D }.chunked(3).forEach { rowStyles ->
+                            styles2d.chunked(3).forEach { rowStyles ->
                                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                     rowStyles.forEach { style ->
                                         PieceStyleSwatch(
@@ -597,13 +608,16 @@ private fun SettingsFullScreen(
                                             modifier = Modifier.weight(1f)
                                         )
                                     }
+                                    repeat(3 - rowStyles.size) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
                                 }
                             }
                         }
                     }
                 }
 
-                // Gameplay Display Options (unified single outline)
+                // Collapsible Gameplay Display Options
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
                         text = "DISPLAY",
@@ -611,80 +625,113 @@ private fun SettingsFullScreen(
                         color = c.textMuted,
                         letterSpacing = 1.sp
                     )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(c.cardBg)
-                            .border(1.dp, c.border, RoundedCornerShape(18.dp))
-                            .padding(horizontal = 16.dp)
+                    val enabledDisplayCount = listOf(
+                        uiState.showCoordinates,
+                        uiState.showLegalHints,
+                        uiState.showLastMove,
+                        uiState.animatePieces,
+                        uiState.autoFlipPassAndPlay,
+                        uiState.showMoveHistory,
+                        uiState.showCapturedPieces,
+                        uiState.keepScreenAwake,
+                        uiState.autoQueenPromotion
+                    ).count { it }
+
+                    CollapsibleSettingsMenu(
+                        title = "Display Options",
+                        subtitle = "$enabledDisplayCount of 9 on",
+                        expanded = displayExpanded,
+                        onToggle = { displayExpanded = !displayExpanded },
+                        leadingPreview = {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(c.cardElevatedBg)
+                                    .border(0.75.dp, c.border, RoundedCornerShape(8.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                PhosphorIcon(
+                                    resId = R.drawable.ic_ph_gear_six_regular,
+                                    contentDescription = null,
+                                    tint = c.iconDefault,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
                     ) {
-                        SettingsSwitchRow(
-                            title = "Coordinates",
-                            checked = uiState.showCoordinates,
-                            onCheckedChange = onToggleCoordinates,
-                            switchColors = switchColors
-                        )
-                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-                        SettingsSwitchRow(
-                            title = "Legal Move Dots",
-                            checked = uiState.showLegalHints,
-                            onCheckedChange = onToggleLegalHints,
-                            switchColors = switchColors
-                        )
-                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-                        SettingsSwitchRow(
-                            title = "Last Move Highlight",
-                            checked = uiState.showLastMove,
-                            onCheckedChange = onToggleLastMove,
-                            switchColors = switchColors
-                        )
-                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-                        SettingsSwitchRow(
-                            title = "Piece Animations",
-                            subtitle = "Smooth move glide",
-                            checked = uiState.animatePieces,
-                            onCheckedChange = onToggleAnimatePieces,
-                            switchColors = switchColors
-                        )
-                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-                        SettingsSwitchRow(
-                            title = "Auto-Flip Board",
-                            subtitle = "Rotate each turn in Pass & Play",
-                            checked = uiState.autoFlipPassAndPlay,
-                            onCheckedChange = onToggleAutoFlip,
-                            switchColors = switchColors
-                        )
-                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-                        SettingsSwitchRow(
-                            title = "Move History Bar",
-                            checked = uiState.showMoveHistory,
-                            onCheckedChange = onToggleMoveHistory,
-                            switchColors = switchColors
-                        )
-                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-                        SettingsSwitchRow(
-                            title = "Captured Pieces & Score",
-                            checked = uiState.showCapturedPieces,
-                            onCheckedChange = onToggleCapturedPieces,
-                            switchColors = switchColors
-                        )
-                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-                        SettingsSwitchRow(
-                            title = "Keep Screen Awake",
-                            subtitle = "Prevent sleep while playing",
-                            checked = uiState.keepScreenAwake,
-                            onCheckedChange = onToggleKeepAwake,
-                            switchColors = switchColors
-                        )
-                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-                        SettingsSwitchRow(
-                            title = "Auto-Queen Promotion",
-                            subtitle = "Promote pawns straight to Queen",
-                            checked = uiState.autoQueenPromotion,
-                            onCheckedChange = onToggleAutoQueen,
-                            switchColors = switchColors
-                        )
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                        ) {
+                            SettingsSwitchRow(
+                                title = "Coordinates",
+                                checked = uiState.showCoordinates,
+                                onCheckedChange = onToggleCoordinates,
+                                switchColors = switchColors
+                            )
+                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                            SettingsSwitchRow(
+                                title = "Legal Move Dots",
+                                checked = uiState.showLegalHints,
+                                onCheckedChange = onToggleLegalHints,
+                                switchColors = switchColors
+                            )
+                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                            SettingsSwitchRow(
+                                title = "Last Move Highlight",
+                                checked = uiState.showLastMove,
+                                onCheckedChange = onToggleLastMove,
+                                switchColors = switchColors
+                            )
+                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                            SettingsSwitchRow(
+                                title = "Piece Animations",
+                                subtitle = "Smooth move glide",
+                                checked = uiState.animatePieces,
+                                onCheckedChange = onToggleAnimatePieces,
+                                switchColors = switchColors
+                            )
+                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                            SettingsSwitchRow(
+                                title = "Auto-Flip Board",
+                                subtitle = "Rotate each turn in Pass & Play",
+                                checked = uiState.autoFlipPassAndPlay,
+                                onCheckedChange = onToggleAutoFlip,
+                                switchColors = switchColors
+                            )
+                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                            SettingsSwitchRow(
+                                title = "Move History Bar",
+                                checked = uiState.showMoveHistory,
+                                onCheckedChange = onToggleMoveHistory,
+                                switchColors = switchColors
+                            )
+                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                            SettingsSwitchRow(
+                                title = "Captured Pieces & Score",
+                                checked = uiState.showCapturedPieces,
+                                onCheckedChange = onToggleCapturedPieces,
+                                switchColors = switchColors
+                            )
+                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                            SettingsSwitchRow(
+                                title = "Keep Screen Awake",
+                                subtitle = "Prevent sleep while playing",
+                                checked = uiState.keepScreenAwake,
+                                onCheckedChange = onToggleKeepAwake,
+                                switchColors = switchColors
+                            )
+                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                            SettingsSwitchRow(
+                                title = "Auto-Queen Promotion",
+                                subtitle = "Promote pawns straight to Queen",
+                                checked = uiState.autoQueenPromotion,
+                                onCheckedChange = onToggleAutoQueen,
+                                switchColors = switchColors
+                            )
+                        }
                     }
                 }
 

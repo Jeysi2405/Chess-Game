@@ -2,15 +2,19 @@ package com.jeysi.chess.ui.components
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas as AndroidCanvas
+import android.util.LruCache
 import androidx.compose.foundation.Image
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import com.caverock.androidsvg.PreserveAspectRatio
 import com.caverock.androidsvg.SVG
 import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.PieceColor
@@ -18,29 +22,38 @@ import com.jeysi.chess.engine.PieceType
 import com.jeysi.chess.model.PieceStyle
 
 private object SvgPieceBitmapCache {
-    private val cache = mutableMapOf<String, ImageBitmap>()
+    private val cache = object : LruCache<String, ImageBitmap>(160) {}
 
-    fun get(context: Context, style: PieceStyle, piece: Piece, sizePx: Int = 256): ImageBitmap? {
+    fun get(context: Context, style: PieceStyle, piece: Piece, sizePx: Int = 320): ImageBitmap? {
         val code = pieceFileCode(piece)
         val key = "${style.assetFolder}/$code/$sizePx"
-        cache[key]?.let { return it }
+        cache.get(key)?.let { return it }
 
         return try {
-            val assetPath = "pieces/${style.assetFolder}/$code.svg"
-            val svg = context.assets.open(assetPath).use { SVG.getFromInputStream(it) }
-            val vb = svg.documentViewBox
-            val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
-            val canvas = AndroidCanvas(bmp)
-            if (vb != null && vb.width() > 0f && vb.height() > 0f) {
-                svg.setDocumentWidth(sizePx.toFloat())
-                svg.setDocumentHeight(sizePx.toFloat())
+            val bitmap = if (style.isWebp) {
+                val assetPath = "pieces/${style.assetFolder}/$code.webp"
+                context.assets.open(assetPath).use { stream ->
+                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                }
             } else {
-                svg.setDocumentViewBox(0f, 0f, 45f, 45f)
+                val assetPath = "pieces/${style.assetFolder}/$code.svg"
+                val svg = context.assets.open(assetPath).use { SVG.getFromInputStream(it) }
+                val vb = svg.documentViewBox
+                if (vb == null || vb.width() <= 0f || vb.height() <= 0f) {
+                    val docW = svg.documentWidth.takeIf { it > 0f } ?: 45f
+                    val docH = svg.documentHeight.takeIf { it > 0f } ?: 45f
+                    svg.setDocumentViewBox(0f, 0f, docW, docH)
+                }
+                svg.setDocumentPreserveAspectRatio(PreserveAspectRatio.LETTERBOX)
                 svg.setDocumentWidth(sizePx.toFloat())
                 svg.setDocumentHeight(sizePx.toFloat())
+
+                val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+                val canvas = AndroidCanvas(bmp)
+                svg.renderToCanvas(canvas)
+                bmp.asImageBitmap()
             }
-            svg.renderToCanvas(canvas)
-            bmp.asImageBitmap().also { cache[key] = it }
+            bitmap?.also { cache.put(key, it) }
         } catch (_: Exception) {
             null
         }
@@ -61,7 +74,7 @@ private object SvgPieceBitmapCache {
 }
 
 @Composable
-fun rememberPieceBitmaps(style: PieceStyle, sizePx: Int = 256): Map<Piece, ImageBitmap> {
+fun rememberPieceBitmaps(style: PieceStyle, sizePx: Int = 320): Map<Piece, ImageBitmap> {
     val context = LocalContext.current.applicationContext
     return remember(style, sizePx) {
         buildMap {
@@ -85,13 +98,14 @@ fun ChessPieceGraphic(
 ) {
     val context = LocalContext.current.applicationContext
     val bitmap = remember(piece, style) {
-        SvgPieceBitmapCache.get(context, style, piece, sizePx = 192)
+        SvgPieceBitmapCache.get(context, style, piece, sizePx = 128)
     }
     if (bitmap != null) {
         Image(
             bitmap = bitmap,
             contentDescription = "${piece.color.name} ${piece.type.name}",
             contentScale = ContentScale.Fit,
+            filterQuality = if (style == PieceStyle.PIXEL) FilterQuality.None else FilterQuality.High,
             modifier = modifier
         )
     }

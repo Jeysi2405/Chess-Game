@@ -236,23 +236,42 @@ enum class BoardTheme(
 enum class PieceStyle(
     val displayName: String,
     val assetFolder: String,
-    val is3D: Boolean
+    val is3D: Boolean,
+    val isWebp: Boolean = false
 ) {
-    // Front-facing 3D sculpted sets (not top-down)
+    // Front-facing 3D sculpted & shaded sets (14)
     STAUNTY("Staunty", "staunty", true),
     MAESTRO("Maestro", "maestro", true),
     GOVERNOR("Governor", "governor", true),
     DUBROVNY("Dubrovny", "dubrovny", true),
     FRESCA("Fresca", "fresca", true),
     CALIENTE("Caliente", "caliente", true),
+    GIOCO("Gioco", "gioco", true),
+    SPATIAL("Spatial", "spatial", true),
+    TATIANA("Tatiana", "tatiana", true),
+    COMPANION("Companion", "companion", true),
+    MONARCHY("Monarchy", "monarchy", true, isWebp = true),
+    FANTASY("Fantasy", "fantasy", true),
+    ANARCANDY("Anarcandy", "anarcandy", true),
+    SHAHI_IVORY("Shahi Ivory", "shahi-ivory-brown", true),
 
-    // Crisp 2D classic & modern sets
+    // Crisp 2D classic & minimal sets (16)
     CBURNETT("Classic 2D", "cburnett", false),
     MERIDA("Merida", "merida", false),
     CARDINAL("Cardinal", "cardinal", false),
     KOSAL("Kosal", "kosal", false),
     CELTIC("Celtic", "celtic", false),
-    PIXEL("Pixel", "pixel", false)
+    PIXEL("Pixel", "pixel", false),
+    ALPHA("Alpha", "alpha", false),
+    CALIFORNIA("California", "california", false),
+    CHESSNUT("Chessnut", "chessnut", false),
+    COOKE("Cooke", "cooke", false),
+    LEIPZIG("Leipzig", "leipzig", false),
+    PIROUETTI("Pirouetti", "pirouetti", false),
+    MINIMAL_WARMTH("Warmth", "minimal-warmth", false),
+    KIWEN_SUWI("Kiwen Suwi", "kiwen-suwi", false),
+    REILLYCRAIG("Reilly", "reillycraig", false),
+    HORSEY("Horsey", "horsey", false)
 }
 
 data class NewGameConfig(
