@@ -1,16 +1,20 @@
 package com.jeysi.chess.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -40,11 +45,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.jeysi.chess.ChessUiState
 import com.jeysi.chess.R
 import com.jeysi.chess.engine.ChessEngine
@@ -53,10 +60,12 @@ import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.engine.PieceType
 import com.jeysi.chess.engine.Square
 import com.jeysi.chess.model.GameMode
+import com.jeysi.chess.model.PieceStyle
 import com.jeysi.chess.ui.components.AnimatedColorToggle
 import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.PhosphorIcon
+import com.jeysi.chess.ui.components.pressBounce
 import com.jeysi.chess.ui.theme.ChessTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,73 +99,171 @@ fun BoardEditorScreen(
         containerColor = c.screenBg,
         contentColor = c.textPrimary,
         topBar = {
-            TopAppBar(
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = c.screenBg,
-                    titleContentColor = c.textPrimary
-                ),
-                title = {
-                    Text(
-                        text = "Board Editor",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = c.textPrimary
-                    )
-                },
-                navigationIcon = {
-                    AnimatedIconButton(
-                        resId = R.drawable.ic_ph_arrow_left_regular,
-                        contentDescription = "Back",
-                        onClick = onBack,
-                        tint = c.iconDefault,
-                        iconSize = 21.dp,
-                        modifier = Modifier.padding(start = 4.dp)
-                    )
-                },
-                actions = {
-                    OutlinedButton(
-                        onClick = {
-                            board = List(64) { null }
-                            errorMessage = null
-                        },
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, c.border),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textSecondary),
-                        modifier = Modifier.padding(end = 6.dp).height(34.dp)
-                    ) {
-                        Text("Clear", style = MaterialTheme.typography.labelMedium)
+            Column(modifier = Modifier.fillMaxWidth().background(c.screenBg)) {
+                TopAppBar(
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = c.screenBg,
+                        titleContentColor = c.textPrimary
+                    ),
+                    title = {
+                        Column {
+                            Text(
+                                text = "Board Editor",
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = c.textPrimary
+                            )
+                            Text(
+                                text = "Tap or drag to place or erase",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.textSecondary,
+                                letterSpacing = 0.2.sp
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        AnimatedIconButton(
+                            resId = R.drawable.ic_ph_arrow_left_regular,
+                            contentDescription = "Back",
+                            onClick = onBack,
+                            tint = c.iconDefault,
+                            iconSize = 21.dp,
+                            modifier = Modifier.padding(start = 4.dp)
+                        )
+                    },
+                    actions = {
+                        OutlinedButton(
+                            onClick = {
+                                board = List(64) { null }
+                                errorMessage = null
+                            },
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, c.border),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textSecondary),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier.padding(end = 6.dp).height(32.dp)
+                        ) {
+                            Text("Clear", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                board = ChessEngine.initialState().board
+                                errorMessage = null
+                            },
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, c.border),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            modifier = Modifier.padding(end = 12.dp).height(32.dp)
+                        ) {
+                            Text("Reset", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        }
                     }
-                    OutlinedButton(
-                        onClick = {
-                            board = ChessEngine.initialState().board
-                            errorMessage = null
-                        },
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, c.border),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
-                        modifier = Modifier.padding(end = 10.dp).height(34.dp)
+                )
+                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+            }
+        },
+        bottomBar = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.screenBg)
+                    .navigationBarsPadding()
+            ) {
+                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(c.cardBg)
+                            .border(1.dp, c.border, RoundedCornerShape(16.dp))
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Reset", style = MaterialTheme.typography.labelMedium)
+                        Text(
+                            text = "First to move",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = c.textPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
+                        AnimatedColorToggle(
+                            selected = sideToMove,
+                            onSelect = { sideToMove = it }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { validateAndStart(GameMode.PASS_AND_PLAY) },
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, c.border),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Pass & Play", fontWeight = FontWeight.Medium)
+                        }
+                        val playInteraction = remember { MutableInteractionSource() }
+                        Button(
+                            onClick = { validateAndStart(GameMode.VS_AI) },
+                            interactionSource = playInteraction,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = c.accentBg,
+                                contentColor = c.accentFg
+                            ),
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .height(48.dp)
+                                .pressBounce(playInteraction)
+                        ) {
+                            PhosphorIcon(
+                                resId = R.drawable.ic_ph_play_fill,
+                                contentDescription = null,
+                                tint = c.accentFg,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Text("vs Computer", fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
-            )
+            }
         }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             errorMessage?.let { msg ->
-                Box(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
                         .background(c.dangerBg)
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                        .border(1.dp, c.danger.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    PhosphorIcon(
+                        resId = R.drawable.ic_ph_info_regular,
+                        contentDescription = null,
+                        tint = c.dangerFg,
+                        modifier = Modifier.size(16.dp)
+                    )
                     Text(
                         text = msg,
                         style = MaterialTheme.typography.bodySmall,
@@ -165,7 +272,7 @@ fun BoardEditorScreen(
                 }
             }
 
-            // White Piece Palette
+            // White Piece Dock
             EditorPaletteRow(
                 pieces = listOf(
                     Piece(PieceType.KING, PieceColor.WHITE),
@@ -182,7 +289,7 @@ fun BoardEditorScreen(
                 onSelect = { activeBrush = it }
             )
 
-            // Interactive 8x8 Editor Board with Tap & Drag-to-Paint
+            // Crisp Square 8x8 Editor Board with Tap & Drag-to-Paint
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -278,14 +385,7 @@ fun BoardEditorScreen(
                 }
             }
 
-            Text(
-                text = "Tap or drag across squares to place or erase pieces",
-                style = MaterialTheme.typography.labelSmall,
-                color = c.textMuted,
-                modifier = Modifier.align(Alignment.CenterHorizontally)
-            )
-
-            // Black Piece Palette + Eraser
+            // Black Piece Dock + Eraser
             EditorPaletteRow(
                 pieces = listOf(
                     Piece(PieceType.KING, PieceColor.BLACK),
@@ -301,55 +401,6 @@ fun BoardEditorScreen(
                 showEraser = true,
                 onSelect = { activeBrush = it }
             )
-
-            // Side to Move selector
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(c.cardBg)
-                    .border(1.dp, c.border, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "First to move",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = c.textPrimary,
-                    modifier = Modifier.weight(1f)
-                )
-                AnimatedColorToggle(
-                    selected = sideToMove,
-                    onSelect = { sideToMove = it }
-                )
-            }
-
-            // Play Buttons
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                OutlinedButton(
-                    onClick = { validateAndStart(GameMode.PASS_AND_PLAY) },
-                    shape = CircleShape,
-                    border = BorderStroke(1.dp, c.border),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
-                    modifier = Modifier.weight(1f).height(48.dp)
-                ) {
-                    Text("Pass & Play", fontWeight = FontWeight.Medium)
-                }
-                Button(
-                    onClick = { validateAndStart(GameMode.VS_AI) },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = c.accentBg,
-                        contentColor = c.accentFg
-                    ),
-                    modifier = Modifier.weight(1.2f).height(48.dp)
-                ) {
-                    Text("vs Computer", fontWeight = FontWeight.SemiBold)
-                }
-            }
         }
     }
 }
@@ -357,8 +408,8 @@ fun BoardEditorScreen(
 @Composable
 private fun EditorPaletteRow(
     pieces: List<Piece>,
-    slotBg: androidx.compose.ui.graphics.Color,
-    pieceStyle: com.jeysi.chess.model.PieceStyle,
+    slotBg: Color,
+    pieceStyle: PieceStyle,
     selectedBrush: Piece?,
     showEraser: Boolean,
     onSelect: (Piece?) -> Unit
@@ -376,15 +427,20 @@ private fun EditorPaletteRow(
     ) {
         pieces.forEach { piece ->
             val isSel = selectedBrush == piece
+            val borderCol by animateColorAsState(
+                targetValue = if (isSel) c.borderSelected else c.border.copy(alpha = 0.65f),
+                animationSpec = tween(150),
+                label = "editorSlotBorder"
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(42.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(slotBg)
                     .border(
                         width = if (isSel) 2.dp else 0.75.dp,
-                        color = if (isSel) c.borderSelected else c.border,
+                        color = borderCol,
                         shape = RoundedCornerShape(10.dp)
                     )
                     .clickable { onSelect(piece) },
@@ -399,15 +455,25 @@ private fun EditorPaletteRow(
         }
         if (showEraser) {
             val isSel = selectedBrush == null
+            val eraserBg by animateColorAsState(
+                targetValue = if (isSel) c.accentBg else c.cardElevatedBg,
+                animationSpec = tween(150),
+                label = "eraserBg"
+            )
+            val eraserFg by animateColorAsState(
+                targetValue = if (isSel) c.accentFg else c.textPrimary,
+                animationSpec = tween(150),
+                label = "eraserFg"
+            )
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp)
+                    .height(42.dp)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSel) c.accentBg else c.cardElevatedBg)
+                    .background(eraserBg)
                     .border(
-                        width = if (isSel) 2.dp else 0.75.dp,
-                        color = if (isSel) c.borderSelected else c.border,
+                        width = if (isSel) 1.5.dp else 0.75.dp,
+                        color = if (isSel) c.accentBg else c.border,
                         shape = RoundedCornerShape(10.dp)
                     )
                     .clickable { onSelect(null) },
@@ -416,8 +482,8 @@ private fun EditorPaletteRow(
                 PhosphorIcon(
                     resId = R.drawable.ic_ph_eraser_regular,
                     contentDescription = "Eraser",
-                    tint = if (isSel) c.accentFg else c.textPrimary,
-                    modifier = Modifier.size(20.dp)
+                    tint = eraserFg,
+                    modifier = Modifier.size(19.dp)
                 )
             }
         }

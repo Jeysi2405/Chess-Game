@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -143,15 +144,18 @@ fun ChessClockScreen(
             .background(c.screenBg)
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Top Player Pad (rotated 180 degrees for opponent across the table)
+        // Top Player Pad (rotated 180° for opponent across the table)
         ClockPlayerPad(
             label = "PLAYER 2",
             timeMs = topMs,
             moves = topMoves,
+            incrementSeconds = timeControl.incrementSeconds,
             isActive = activeTurn == ClockTurn.TOP && !isPaused && flaggedSide == null,
+            isPaused = activeTurn == ClockTurn.TOP && isPaused && flaggedSide == null,
+            isReady = activeTurn == ClockTurn.NONE && flaggedSide == null,
             isFlagged = flaggedSide == ClockTurn.TOP,
             rotated = true,
             enabled = flaggedSide == null && !isPaused && (activeTurn == ClockTurn.NONE || activeTurn == ClockTurn.TOP),
@@ -168,11 +172,11 @@ fun ChessClockScreen(
                 .weight(1f)
         )
 
-        // Slim Center Control Bar
+        // Minimalist Center Control Pill
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(54.dp)
+                .height(56.dp)
                 .clip(CircleShape)
                 .background(c.cardBg)
                 .border(1.dp, c.border, CircleShape)
@@ -189,16 +193,18 @@ fun ChessClockScreen(
                 touchSize = 40.dp
             )
 
-            Box(
+            Row(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(c.cardElevatedBg)
+                    .background(c.screenBg)
                     .border(1.dp, c.border, CircleShape)
                     .clickable {
-                        isPaused = true
+                        if (activeTurn != ClockTurn.NONE) isPaused = true
                         showTimeSheet = true
                     }
-                    .padding(horizontal = 14.dp, vertical = 7.dp)
+                    .padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
                     text = timeControl.label,
@@ -206,11 +212,17 @@ fun ChessClockScreen(
                     fontWeight = FontWeight.SemiBold,
                     color = c.textPrimary
                 )
+                PhosphorIcon(
+                    resId = R.drawable.ic_ph_caret_right_regular,
+                    contentDescription = null,
+                    tint = c.textMuted,
+                    modifier = Modifier.size(12.dp)
+                )
             }
 
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(42.dp)
                     .clip(CircleShape)
                     .background(if (activeTurn != ClockTurn.NONE && flaggedSide == null) c.accentBg else c.cardElevatedBg)
                     .clickable(enabled = activeTurn != ClockTurn.NONE && flaggedSide == null) {
@@ -242,7 +254,10 @@ fun ChessClockScreen(
             label = "PLAYER 1",
             timeMs = bottomMs,
             moves = bottomMoves,
+            incrementSeconds = timeControl.incrementSeconds,
             isActive = activeTurn == ClockTurn.BOTTOM && !isPaused && flaggedSide == null,
+            isPaused = activeTurn == ClockTurn.BOTTOM && isPaused && flaggedSide == null,
+            isReady = activeTurn == ClockTurn.NONE && flaggedSide == null,
             isFlagged = flaggedSide == ClockTurn.BOTTOM,
             rotated = false,
             enabled = flaggedSide == null && !isPaused && (activeTurn == ClockTurn.NONE || activeTurn == ClockTurn.BOTTOM),
@@ -278,7 +293,10 @@ private fun ClockPlayerPad(
     label: String,
     timeMs: Long,
     moves: Int,
+    incrementSeconds: Int,
     isActive: Boolean,
+    isPaused: Boolean,
+    isReady: Boolean,
     isFlagged: Boolean,
     rotated: Boolean,
     enabled: Boolean,
@@ -287,10 +305,10 @@ private fun ClockPlayerPad(
 ) {
     val c = ChessTheme.colors
     val isLow = timeMs in 1L..30_000L
+    val isDanger = isFlagged || (isActive && isLow)
     val padBg by animateColorAsState(
         targetValue = when {
-            isFlagged -> c.danger
-            isActive && isLow -> c.danger
+            isDanger -> c.danger
             isActive -> c.accentBg
             else -> c.cardBg
         },
@@ -299,7 +317,7 @@ private fun ClockPlayerPad(
     )
     val padFg by animateColorAsState(
         targetValue = when {
-            isFlagged || (isActive && isLow) -> Color.White
+            isDanger -> Color.White
             isActive -> c.accentFg
             else -> c.textPrimary
         },
@@ -308,56 +326,114 @@ private fun ClockPlayerPad(
     )
     val subFg by animateColorAsState(
         targetValue = when {
-            isFlagged || (isActive && isLow) -> Color.White.copy(alpha = 0.85f)
+            isDanger -> Color.White.copy(alpha = 0.85f)
             isActive -> c.accentFg.copy(alpha = 0.72f)
             else -> c.textSecondary
         },
         animationSpec = tween(200),
         label = "otbPadSubFg"
     )
-    val shape = RoundedCornerShape(26.dp)
+    val pillBg by animateColorAsState(
+        targetValue = when {
+            isDanger -> Color.White.copy(alpha = 0.16f)
+            isActive -> c.accentFg.copy(alpha = 0.12f)
+            else -> c.screenBg
+        },
+        animationSpec = tween(200),
+        label = "otbPillBg"
+    )
+    val shape = RoundedCornerShape(28.dp)
+
+    val statusText = when {
+        isFlagged -> "TIME EXPIRED"
+        isPaused -> "PAUSED"
+        isActive && isLow -> "LOW TIME"
+        isActive -> "RUNNING"
+        isReady -> "TAP TO START"
+        else -> label
+    }
 
     Box(
         modifier = modifier
             .graphicsLayer { rotationZ = if (rotated) 180f else 0f }
             .clip(shape)
             .background(padBg)
-            .border(1.5.dp, if (isActive) padBg else c.border, shape)
+            .border(if (isActive || isFlagged) 1.5.dp else 1.dp, if (isActive || isFlagged) padBg else c.border, shape)
             .clickable(
                 enabled = enabled,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
                 onClick = onTap
-            ),
-        contentAlignment = Alignment.Center
+            )
+            .padding(20.dp)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+        // Top status pill
+        Row(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .clip(CircleShape)
+                .background(pillBg)
+                .padding(horizontal = 12.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = if (isFlagged) "TIME EXPIRED" else label,
-                style = MaterialTheme.typography.labelMedium,
-                letterSpacing = 1.2.sp,
+                text = statusText,
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 1.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = subFg
             )
-            Spacer(Modifier.height(6.dp))
+        }
+
+        // Giant tabular Swiss readout
+        Text(
+            text = formatOtbClock(timeMs),
+            style = MaterialTheme.typography.displayLarge.copy(
+                fontSize = 62.sp,
+                fontFeatureSettings = "tnum"
+            ),
+            fontWeight = FontWeight.Bold,
+            color = padFg,
+            modifier = Modifier.align(Alignment.Center)
+        )
+
+        // Bottom move & increment footer
+        Row(
+            modifier = Modifier.align(Alignment.BottomCenter),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Text(
-                text = formatOtbClock(timeMs),
-                style = MaterialTheme.typography.displayMedium.copy(
-                    fontSize = 56.sp,
-                    fontFeatureSettings = "tnum"
-                ),
-                fontWeight = FontWeight.Bold,
-                color = padFg
-            )
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "Moves: $moves",
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                letterSpacing = 0.8.sp,
                 color = subFg
             )
+            Text(
+                text = "×",
+                style = MaterialTheme.typography.labelSmall,
+                color = subFg.copy(alpha = 0.6f)
+            )
+            Text(
+                text = "Moves $moves",
+                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                letterSpacing = 0.4.sp,
+                color = subFg
+            )
+            if (incrementSeconds > 0) {
+                Text(
+                    text = "×",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = subFg.copy(alpha = 0.6f)
+                )
+                Text(
+                    text = "+${incrementSeconds}s",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                    letterSpacing = 0.4.sp,
+                    color = subFg
+                )
+            }
         }
     }
 }

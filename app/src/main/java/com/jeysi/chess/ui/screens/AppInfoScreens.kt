@@ -40,6 +40,13 @@ import com.jeysi.chess.ui.components.OutlineCloseButton
 import com.jeysi.chess.ui.theme.ChessTheme
 
 val APP_CHANGELOG = listOf(
+    "v1.45.0" to listOf(
+        "~ Redesigned Multiplayer (Hotspot/Wi-Fi & Bluetooth) with a smooth sliding switcher, cleaner Host/Join cards, and refined nearby host rows.",
+        "~ Redesigned Other Chess Game with unified variant icon tiles, check circles, and matching Tool rows.",
+        "~ Redesigned Board Editor with a pinned bottom action bar and cleaner piece docks.",
+        "~ Redesigned Chess Clock with cleaner status pills, larger tabular timers, and move/increment footers.",
+        "~ Redesigned Match History with All/Wins/Draws/Losses filters, crisp outcome tiles, and wrapped rating badges."
+    ),
     "v1.44.0" to listOf(
         "~ Redesigned the Time Control sheet with Presets and Custom tabs, balanced Bento time cards, a full-width Unlimited card, and a live custom clock preview.",
         "~ Redesigned the Computer Level sheet with minimalist 4-bar strength indicators and clean check circles inside one unified card."
