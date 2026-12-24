@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -65,6 +66,7 @@ import com.jeysi.chess.ui.components.ChessBoardView
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.SmoothBottomSheet
 import com.jeysi.chess.ui.theme.ChessTheme
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -85,12 +87,18 @@ fun PuzzleScreen(
     val puzzles = ChessPuzzles.all
     val wrongShakePx = remember { Animatable(0f) }
     val wrongFlashAlpha = remember { Animatable(0f) }
+    var replyJob by remember { mutableStateOf<Job?>(null) }
 
     var puzzleIndex by remember {
         val firstUnsolved = puzzles.indexOfFirst { it.id !in uiState.solvedPuzzleIds }
         mutableIntStateOf(if (firstUnsolved >= 0) firstUnsolved else 0)
     }
     val puzzle = puzzles[puzzleIndex]
+
+    LaunchedEffect(puzzle.id) {
+        replyJob?.cancel()
+        replyJob = null
+    }
 
     var gameState by remember(puzzle.id) { mutableStateOf(ChessEngine.fromFen(puzzle.fen)) }
     val solverColor = remember(puzzle.id) { ChessEngine.fromFen(puzzle.fen).turn }
@@ -107,6 +115,8 @@ fun PuzzleScreen(
     var showPuzzleListSheet by remember { mutableStateOf(false) }
 
     fun resetCurrentPuzzle() {
+        replyJob?.cancel()
+        replyJob = null
         gameState = ChessEngine.fromFen(puzzle.fen)
         stepIndex = 0
         selectedSquare = null
@@ -130,11 +140,15 @@ fun PuzzleScreen(
             expectedMove.from == from &&
             expectedMove.to == to
 
-        // Also accept any alternative immediate mate-in-1 if it's a checkmate puzzle
-        val chosenMove = if (matchesExpected) {
-            expectedMove!!
-        } else {
-            candidates.firstOrNull { it.promotion == null } ?: candidates.first()
+        // Also accept any alternative immediate checkmate move (including underpromotions)
+        val altMateMove = if (!matchesExpected && (puzzle.category == PuzzleCategory.MATE_IN_1 || puzzle.category == PuzzleCategory.MATE_IN_2)) {
+            candidates.firstOrNull { ChessEngine.applyMove(gameState, it).status is GameStatus.Checkmate }
+        } else null
+
+        val chosenMove = when {
+            matchesExpected -> expectedMove!!
+            altMateMove != null -> altMateMove
+            else -> candidates.firstOrNull { it.promotion == null } ?: candidates.first()
         }
         val next = ChessEngine.applyMove(gameState, chosenMove)
         val isMateAccept = (puzzle.category == PuzzleCategory.MATE_IN_1 || puzzle.category == PuzzleCategory.MATE_IN_2) &&
@@ -159,8 +173,11 @@ fun PuzzleScreen(
                 bannerKind = PuzzleBannerKind.CORRECT
                 bannerText = "Good move — keep going"
                 isOpponentReplying = true
-                scope.launch {
+                val expectedPuzzleId = puzzle.id
+                replyJob?.cancel()
+                replyJob = scope.launch {
                     delay(440L)
+                    if (puzzles[puzzleIndex].id != expectedPuzzleId) return@launch
                     val replyUci = puzzle.solutionUci.getOrNull(nextStep)
                     val replyMove = replyUci?.let { ChessPuzzles.parseUciMove(gameState, it) }
                     if (replyMove != null) {
@@ -260,13 +277,86 @@ fun PuzzleScreen(
                     )
                 }
             )
+        },
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.screenBg)
+                    .navigationBarsPadding()
+            ) {
+                if (bannerKind == PuzzleBannerKind.SOLVED) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                puzzleIndex = (puzzleIndex + 1) % puzzles.size
+                            },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = c.accentBg,
+                                contentColor = c.accentFg
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                        ) {
+                            Text("Next Puzzle", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .clip(CircleShape)
+                            .background(c.cardBg)
+                            .border(1.dp, c.border, CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        PuzzleToolbarButton(
+                            iconRes = if (hintMove != null) R.drawable.ic_ph_lightbulb_fill else R.drawable.ic_ph_lightbulb_regular,
+                            label = "Hint",
+                            onClick = {
+                                val expectedUci = puzzle.solutionUci.getOrNull(stepIndex)
+                                hintMove = expectedUci?.let { ChessPuzzles.parseUciMove(gameState, it) }
+                                showHintText = true
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        PuzzleToolbarButton(
+                            iconRes = R.drawable.ic_ph_arrows_clockwise_regular,
+                            label = "Retry",
+                            onClick = { resetCurrentPuzzle() },
+                            modifier = Modifier.weight(1f)
+                        )
+                        PuzzleToolbarButton(
+                            iconRes = R.drawable.ic_ph_list_bullets_regular,
+                            label = "All",
+                            onClick = { showPuzzleListSheet = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                        PuzzleToolbarButton(
+                            iconRes = R.drawable.ic_ph_caret_right_regular,
+                            label = "Skip",
+                            onClick = { puzzleIndex = (puzzleIndex + 1) % puzzles.size },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
         }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .navigationBarsPadding()
+                .padding(padding),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Status Banner Pill
             Column(
@@ -294,126 +384,65 @@ fun PuzzleScreen(
                 }
             }
 
-            Spacer(Modifier.weight(1f))
-
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer { translationX = wrongShakePx.value }
+                    .weight(1f),
+                contentAlignment = Alignment.Center
             ) {
-                ChessBoardView(
-                    gameState = gameState,
-                    selectedSquare = selectedSquare,
-                    legalMoves = legalMoves,
-                    hintMove = hintMove,
-                    boardTheme = uiState.boardTheme,
-                    pieceStyle = uiState.pieceStyle,
-                    flipped = solverColor == PieceColor.BLACK,
-                    showCoordinates = uiState.showCoordinates,
-                    showLegalHints = uiState.showLegalHints,
-                    showLastMove = uiState.showLastMove,
-                    showCheckHighlight = uiState.showCheckHighlight,
-                    animatePieces = uiState.animatePieces,
-                    animationDurationMs = uiState.animationSpeed.durationMs,
-                    moveInputMode = uiState.moveInputMode,
-                    isInteractive = !isOpponentReplying && bannerKind != PuzzleBannerKind.SOLVED,
-                    onSquareTap = { sq ->
-                        if (selectedSquare != null) {
-                            if (selectedSquare == sq) {
+                val boardSide = minOf(maxWidth, maxHeight)
+                Box(
+                    modifier = Modifier
+                        .size(boardSide)
+                        .graphicsLayer { translationX = wrongShakePx.value }
+                ) {
+                    ChessBoardView(
+                        gameState = gameState,
+                        selectedSquare = selectedSquare,
+                        legalMoves = legalMoves,
+                        hintMove = hintMove,
+                        boardTheme = uiState.boardTheme,
+                        pieceStyle = uiState.pieceStyle,
+                        flipped = solverColor == PieceColor.BLACK,
+                        showCoordinates = uiState.showCoordinates,
+                        showLegalHints = uiState.showLegalHints,
+                        showLastMove = uiState.showLastMove,
+                        showCheckHighlight = uiState.showCheckHighlight,
+                        animatePieces = uiState.animatePieces,
+                        animationDurationMs = uiState.animationSpeed.durationMs,
+                        moveInputMode = uiState.moveInputMode,
+                        isInteractive = !isOpponentReplying && bannerKind != PuzzleBannerKind.SOLVED,
+                        onSquareTap = { sq ->
+                            if (selectedSquare != null) {
+                                if (selectedSquare == sq) {
+                                    selectedSquare = null
+                                    legalMoves = emptyList()
+                                    return@ChessBoardView
+                                }
+                                if (legalMoves.any { it.to == sq }) {
+                                    tryPlayerMove(selectedSquare!!, sq)
+                                    return@ChessBoardView
+                                }
+                            }
+                            val p = gameState.pieceAt(sq)
+                            if (p != null && p.color == gameState.turn) {
+                                selectedSquare = sq
+                                legalMoves = ChessEngine.legalMovesFrom(gameState, sq)
+                            } else {
                                 selectedSquare = null
                                 legalMoves = emptyList()
-                                return@ChessBoardView
                             }
-                            if (legalMoves.any { it.to == sq }) {
-                                tryPlayerMove(selectedSquare!!, sq)
-                                return@ChessBoardView
-                            }
-                        }
-                        val p = gameState.pieceAt(sq)
-                        if (p != null && p.color == gameState.turn) {
-                            selectedSquare = sq
-                            legalMoves = ChessEngine.legalMovesFrom(gameState, sq)
-                        } else {
-                            selectedSquare = null
-                            legalMoves = emptyList()
-                        }
-                    },
-                    onDragMove = { from, to -> tryPlayerMove(from, to) },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (wrongFlashAlpha.value > 0.01f) {
-                    Box(
-                        modifier = Modifier
-                            .matchParentSize()
-                            .background(c.danger.copy(alpha = wrongFlashAlpha.value))
-                    )
-                }
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            if (bannerKind == PuzzleBannerKind.SOLVED) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            puzzleIndex = (puzzleIndex + 1) % puzzles.size
                         },
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = c.accentBg,
-                            contentColor = c.accentFg
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                    ) {
-                        Text("Next Puzzle", fontWeight = FontWeight.SemiBold)
+                        onDragMove = { from, to -> tryPlayerMove(from, to) },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    if (wrongFlashAlpha.value > 0.01f) {
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .background(c.danger.copy(alpha = wrongFlashAlpha.value))
+                        )
                     }
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .clip(CircleShape)
-                        .background(c.cardBg)
-                        .border(1.dp, c.border, CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    PuzzleToolbarButton(
-                        iconRes = if (hintMove != null) R.drawable.ic_ph_lightbulb_fill else R.drawable.ic_ph_lightbulb_regular,
-                        label = "Hint",
-                        onClick = {
-                            val expectedUci = puzzle.solutionUci.getOrNull(stepIndex)
-                            hintMove = expectedUci?.let { ChessPuzzles.parseUciMove(gameState, it) }
-                            showHintText = true
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    PuzzleToolbarButton(
-                        iconRes = R.drawable.ic_ph_arrows_clockwise_regular,
-                        label = "Retry",
-                        onClick = { resetCurrentPuzzle() },
-                        modifier = Modifier.weight(1f)
-                    )
-                    PuzzleToolbarButton(
-                        iconRes = R.drawable.ic_ph_list_bullets_regular,
-                        label = "All",
-                        onClick = { showPuzzleListSheet = true },
-                        modifier = Modifier.weight(1f)
-                    )
-                    PuzzleToolbarButton(
-                        iconRes = R.drawable.ic_ph_caret_right_regular,
-                        label = "Skip",
-                        onClick = { puzzleIndex = (puzzleIndex + 1) % puzzles.size },
-                        modifier = Modifier.weight(1f)
-                    )
                 }
             }
         }

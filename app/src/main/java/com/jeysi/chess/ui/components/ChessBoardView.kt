@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -376,12 +377,24 @@ fun ChessBoardView(
             bmp
         }
 
+        val currentGameState by rememberUpdatedState(gameState)
+        val currentFlipped by rememberUpdatedState(flipped)
+        val currentSquarePx by rememberUpdatedState(squarePx)
+        val currentIsInteractive by rememberUpdatedState(isInteractive)
+        val currentAllowPremoveTap by rememberUpdatedState(allowPremoveTap)
+        val currentIsReviewing by rememberUpdatedState(isReviewingHistory)
+        val currentMoveInputMode by rememberUpdatedState(moveInputMode)
+        val currentOnSquareTap by rememberUpdatedState(onSquareTap)
+        val currentOnDragMove by rememberUpdatedState(onDragMove)
+
         fun offsetToSquare(pos: Offset): Square? {
-            val col = (pos.x / squarePx).toInt()
-            val row = (pos.y / squarePx).toInt()
+            val sqPx = currentSquarePx
+            if (sqPx <= 0f) return null
+            val col = (pos.x / sqPx).toInt()
+            val row = (pos.y / sqPx).toInt()
             if (col !in 0..7 || row !in 0..7) return null
-            val file = if (flipped) 7 - col else col
-            val rank = if (flipped) row else 7 - row
+            val file = if (currentFlipped) 7 - col else col
+            val rank = if (currentFlipped) row else 7 - row
             return Square(rank, file)
         }
 
@@ -394,25 +407,26 @@ fun ChessBoardView(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(gameState, flipped, isInteractive, allowPremoveTap, isReviewingHistory, moveInputMode) {
+                .pointerInput(Unit) {
                     detectTapGestures { offset ->
-                        if ((!isInteractive && !allowPremoveTap) || isReviewingHistory) return@detectTapGestures
-                        if (isInteractive && moveInputMode == MoveInputMode.DRAG) return@detectTapGestures
-                        offsetToSquare(offset)?.let { onSquareTap(it) }
+                        if ((!currentIsInteractive && !currentAllowPremoveTap) || currentIsReviewing) return@detectTapGestures
+                        if (currentIsInteractive && currentMoveInputMode == MoveInputMode.DRAG) return@detectTapGestures
+                        offsetToSquare(offset)?.let { currentOnSquareTap(it) }
                     }
                 }
-                .pointerInput(gameState, flipped, isInteractive, isReviewingHistory, moveInputMode) {
+                .pointerInput(Unit) {
                     detectDragGestures(
                         onDragStart = { startOffset ->
-                            if (!isInteractive || isReviewingHistory) return@detectDragGestures
-                            if (moveInputMode == MoveInputMode.TAP) return@detectDragGestures
+                            if (!currentIsInteractive || currentIsReviewing) return@detectDragGestures
+                            if (currentMoveInputMode == MoveInputMode.TAP) return@detectDragGestures
                             val sq = offsetToSquare(startOffset) ?: return@detectDragGestures
-                            val p = gameState.pieceAt(sq)
-                            if (p != null && p.color == gameState.turn) {
+                            val gs = currentGameState
+                            val p = gs.pieceAt(sq)
+                            if (p != null && p.color == gs.turn) {
                                 draggingFrom = sq
                                 draggingPiece = p
                                 dragPointer = startOffset
-                                onSquareTap(sq)
+                                currentOnSquareTap(sq)
                             }
                         },
                         onDrag = { change, _ ->
@@ -428,7 +442,7 @@ fun ChessBoardView(
                             draggingPiece = null
                             if (from != null && to != null && from != to) {
                                 skipNextMoveAnimation = true
-                                onDragMove(from, to)
+                                currentOnDragMove(from, to)
                             }
                         },
                         onDragCancel = {

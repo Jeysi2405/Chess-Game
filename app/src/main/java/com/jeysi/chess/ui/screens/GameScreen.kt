@@ -110,6 +110,7 @@ import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.ProfileAvatarBadge
 import com.jeysi.chess.ui.components.SmoothBottomSheet
 import com.jeysi.chess.ui.theme.ChessTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -152,6 +153,19 @@ fun GameScreen(
     var showRatingLegend by remember { mutableStateOf(false) }
     var dismissedGameOverKey by remember { mutableStateOf<Int?>(null) }
     var reviewPlyIndex by remember { mutableStateOf<Int?>(null) }
+    var visibleOpeningToast by remember { mutableStateOf<String?>(null) }
+
+    // Show detected opening briefly for 3.5 seconds, then fade it out cleanly
+    LaunchedEffect(uiState.openingName) {
+        val name = uiState.openingName
+        if (!name.isNullOrBlank()) {
+            visibleOpeningToast = name
+            delay(3500L)
+            visibleOpeningToast = null
+        } else {
+            visibleOpeningToast = null
+        }
+    }
 
     val handleLeaveAttempt: () -> Unit = {
         if (uiState.gameState.status.isGameOver) {
@@ -287,13 +301,177 @@ fun GameScreen(
                     )
                 }
             )
+        },
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(c.screenBg)
+                    .navigationBarsPadding()
+            ) {
+                if (uiState.gameState.status.isGameOver) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                dismissedGameOverKey = null
+                                onRematch()
+                            },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = c.accentBg,
+                                contentColor = c.accentFg
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                        ) {
+                            PhosphorIcon(
+                                resId = R.drawable.ic_ph_arrows_clockwise_regular,
+                                contentDescription = null,
+                                tint = c.accentFg,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(if (uiState.isMultiplayer) "Rematch" else "New Game")
+                        }
+                    }
+                } else if (uiState.pendingConfirmMove != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedButton(
+                            onClick = onCancelPendingMove,
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, c.border),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                        ) {
+                            Text("Cancel", fontWeight = FontWeight.Medium)
+                        }
+                        Button(
+                            onClick = onConfirmPendingMove,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = c.accentBg,
+                                contentColor = c.accentFg
+                            ),
+                            modifier = Modifier
+                                .weight(1.3f)
+                                .height(48.dp)
+                        ) {
+                            PhosphorIcon(
+                                resId = R.drawable.ic_ph_check_regular,
+                                contentDescription = null,
+                                tint = c.accentFg,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Confirm Move", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                } else if (uiState.config.mode == GameMode.COMPUTER_VS_COMPUTER) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                    ) {
+                        Button(
+                            onClick = onToggleBotPaused,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = c.accentBg,
+                                contentColor = c.accentFg
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            PhosphorIcon(
+                                resId = if (uiState.isBotMatchPaused) R.drawable.ic_ph_play_fill else R.drawable.ic_ph_pause_fill,
+                                contentDescription = null,
+                                tint = c.accentFg,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = if (uiState.isBotMatchPaused) "Resume Match" else "Pause Match",
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .clip(CircleShape)
+                            .background(Brush.verticalGradient(listOf(c.cardElevatedBg, c.cardBg)))
+                            .border(1.dp, c.border, CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        val hintColor = Color(0xFFF59E0B)
+                        val drawColor = Color(0xFF3B82F6)
+                        val resignColor = c.danger
+                        FlatToolbarAction(
+                            iconRes = R.drawable.ic_ph_arrow_u_up_left_regular,
+                            label = "Undo",
+                            enabled = uiState.gameState.history.isNotEmpty() && !uiState.isAiThinking,
+                            clickTiltDegrees = -22f,
+                            onClick = onRequestUndo,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FlatToolbarAction(
+                            iconRes = if (uiState.hintMove != null) R.drawable.ic_ph_lightbulb_fill else R.drawable.ic_ph_lightbulb_regular,
+                            label = "Hint",
+                            enabled = uiState.canLocalUserMove && !uiState.isComputingHint,
+                            loading = uiState.isComputingHint,
+                            iconTint = hintColor,
+                            labelColor = hintColor.copy(alpha = 0.90f),
+                            clickTiltDegrees = 14f,
+                            onClick = onRequestHint,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FlatToolbarAction(
+                            iconRes = R.drawable.ic_ph_handshake_regular,
+                            label = "Draw",
+                            enabled = true,
+                            iconTint = drawColor,
+                            labelColor = drawColor.copy(alpha = 0.90f),
+                            clickTiltDegrees = -10f,
+                            onClick = onOfferDraw,
+                            modifier = Modifier.weight(1f)
+                        )
+                        FlatToolbarAction(
+                            iconRes = R.drawable.ic_ph_flag_regular,
+                            label = "Resign",
+                            enabled = true,
+                            iconTint = resignColor,
+                            labelColor = resignColor.copy(alpha = 0.90f),
+                            clickTiltDegrees = 12f,
+                            onClick = { showResignConfirm = true },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
         }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .navigationBarsPadding()
+                .padding(padding),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
             AnimatedVisibility(
                 visible = uiState.infoBanner != null,
@@ -316,25 +494,8 @@ fun GameScreen(
                 }
             }
 
-            // Opening Name Detector badge
             val activePly = reviewPlyIndex ?: uiState.gameState.history.lastIndex
             val activeRating = uiState.moveRatings[activePly]
-            if (uiState.openingName != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.CenterStart
-                ) {
-                    Text(
-                        text = uiState.openingName,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
 
             // Interactive Move History Timeline Bar
             if (uiState.showMoveHistory) {
@@ -353,30 +514,47 @@ fun GameScreen(
                 )
             }
 
-            Spacer(Modifier.weight(1f))
-
-    val topThinking = !uiState.gameState.status.isGameOver && uiState.isAiThinking && uiState.gameState.turn == topColor
-    val bottomThinking = !uiState.gameState.status.isGameOver && uiState.isAiThinking && uiState.gameState.turn == bottomColor
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(22.dp)
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = topThinking,
-                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(180)),
-                    exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.92f, animationSpec = tween(150))
-                ) {
-                    ThinkingDotsBadge()
-                }
-            }
-
+            val topThinking = !uiState.gameState.status.isGameOver && uiState.isAiThinking && uiState.gameState.turn == topColor
+            val bottomThinking = !uiState.gameState.status.isGameOver && uiState.isAiThinking && uiState.gameState.turn == bottomColor
             val topIsLocalUser = uiState.localUserColor == topColor
             val topIsComputer = uiState.config.mode == GameMode.COMPUTER_VS_COMPUTER ||
                 (uiState.config.mode == GameMode.VS_AI && !topIsLocalUser)
+            val bottomIsLocalUser = uiState.localUserColor == bottomColor
+            val bottomIsComputer = uiState.config.mode == GameMode.COMPUTER_VS_COMPUTER ||
+                (uiState.config.mode == GameMode.VS_AI && !bottomIsLocalUser)
+
+            // Fixed-height row above top player: holds Thinking dots OR brief 3.5s Opening toast with zero board shift
+            if (topIsComputer || visibleOpeningToast != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(22.dp)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = topThinking,
+                        enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(180)),
+                        exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.92f, animationSpec = tween(150))
+                    ) {
+                        ThinkingDotsBadge()
+                    }
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !topThinking && visibleOpeningToast != null,
+                        enter = fadeIn(tween(240)),
+                        exit = fadeOut(tween(380))
+                    ) {
+                        Text(
+                            text = visibleOpeningToast ?: "",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = c.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
             PlayerStrip(
                 name = if (topColor == PieceColor.WHITE) uiState.whitePlayerName else uiState.blackPlayerName,
                 color = topColor,
@@ -423,35 +601,42 @@ fun GameScreen(
                 }
             }
 
-            ChessBoardView(
-                gameState = uiState.gameState,
-                selectedSquare = uiState.selectedSquare,
-                legalMoves = uiState.legalMovesForSelection,
-                hintMove = uiState.hintMove,
-                boardTheme = uiState.boardTheme,
-                pieceStyle = uiState.pieceStyle,
-                flipped = uiState.flipped,
-                showCoordinates = uiState.showCoordinates,
-                showLegalHints = uiState.showLegalHints,
-                showLastMove = uiState.showLastMove,
-                showCheckHighlight = uiState.showCheckHighlight,
-                animatePieces = uiState.animatePieces,
-                animationDurationMs = uiState.animationSpeed.durationMs,
-                moveInputMode = uiState.moveInputMode,
-                pendingConfirmMove = uiState.pendingConfirmMove,
-                queuedPremove = uiState.queuedPremove,
-                premoveSelectedSquare = uiState.premoveSelectedSquare,
-                fogVisibleSquares = fogVisible,
-                activeMoveRating = activeRating,
-                isInteractive = uiState.canLocalUserMove && reviewedBoard == null,
-                allowPremoveTap = uiState.canQueuePremove && reviewedBoard == null,
-                onSquareTap = onSquareTap,
-                onDragMove = onDragMove,
-                overrideBoard = reviewedBoard,
-                overrideLastMove = reviewedLastMove,
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-            )
+                    .weight(1f),
+                contentAlignment = Alignment.Center
+            ) {
+                val boardSide = minOf(maxWidth, maxHeight)
+                ChessBoardView(
+                    gameState = uiState.gameState,
+                    selectedSquare = uiState.selectedSquare,
+                    legalMoves = uiState.legalMovesForSelection,
+                    hintMove = uiState.hintMove,
+                    boardTheme = uiState.boardTheme,
+                    pieceStyle = uiState.pieceStyle,
+                    flipped = uiState.flipped,
+                    showCoordinates = uiState.showCoordinates,
+                    showLegalHints = uiState.showLegalHints,
+                    showLastMove = uiState.showLastMove,
+                    showCheckHighlight = uiState.showCheckHighlight,
+                    animatePieces = uiState.animatePieces,
+                    animationDurationMs = uiState.animationSpeed.durationMs,
+                    moveInputMode = uiState.moveInputMode,
+                    pendingConfirmMove = uiState.pendingConfirmMove,
+                    queuedPremove = uiState.queuedPremove,
+                    premoveSelectedSquare = uiState.premoveSelectedSquare,
+                    fogVisibleSquares = fogVisible,
+                    activeMoveRating = activeRating,
+                    isInteractive = uiState.canLocalUserMove && reviewedBoard == null,
+                    allowPremoveTap = uiState.canQueuePremove && reviewedBoard == null,
+                    onSquareTap = onSquareTap,
+                    onDragMove = onDragMove,
+                    overrideBoard = reviewedBoard,
+                    overrideLastMove = reviewedLastMove,
+                    modifier = Modifier.size(boardSide)
+                )
+            }
 
             if (uiState.gameState.variant == ChessVariant.CRAZYHOUSE) {
                 CrazyhousePocketTray(
@@ -465,9 +650,6 @@ fun GameScreen(
                 )
             }
 
-            val bottomIsLocalUser = uiState.localUserColor == bottomColor
-            val bottomIsComputer = uiState.config.mode == GameMode.COMPUTER_VS_COMPUTER ||
-                (uiState.config.mode == GameMode.VS_AI && !bottomIsLocalUser)
             PlayerStrip(
                 name = if (bottomColor == PieceColor.WHITE) uiState.whitePlayerName else uiState.blackPlayerName,
                 color = bottomColor,
@@ -486,177 +668,21 @@ fun GameScreen(
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(22.dp)
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = bottomThinking,
-                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(180)),
-                    exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.92f, animationSpec = tween(150))
-                ) {
-                    ThinkingDotsBadge()
-                }
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            if (uiState.gameState.status.isGameOver) {
+            if (bottomIsComputer) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .height(22.dp)
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.CenterStart
                 ) {
-                    Button(
-                        onClick = {
-                            dismissedGameOverKey = null
-                            onRematch()
-                        },
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = c.accentBg,
-                            contentColor = c.accentFg
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = bottomThinking,
+                        enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(180)),
+                        exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.92f, animationSpec = tween(150))
                     ) {
-                        PhosphorIcon(
-                            resId = R.drawable.ic_ph_arrows_clockwise_regular,
-                            contentDescription = null,
-                            tint = c.accentFg,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (uiState.isMultiplayer) "Rematch" else "New Game")
+                        ThinkingDotsBadge()
                     }
-                }
-            } else if (uiState.pendingConfirmMove != null) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        onClick = onCancelPendingMove,
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, c.border),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Text("Cancel", fontWeight = FontWeight.Medium)
-                    }
-                    Button(
-                        onClick = onConfirmPendingMove,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = c.accentBg,
-                            contentColor = c.accentFg
-                        ),
-                        modifier = Modifier
-                            .weight(1.3f)
-                            .height(48.dp)
-                    ) {
-                        PhosphorIcon(
-                            resId = R.drawable.ic_ph_check_regular,
-                            contentDescription = null,
-                            tint = c.accentFg,
-                            modifier = Modifier.size(17.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text("Confirm Move", fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            } else if (uiState.config.mode == GameMode.COMPUTER_VS_COMPUTER) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                ) {
-                    Button(
-                        onClick = onToggleBotPaused,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = c.accentBg,
-                            contentColor = c.accentFg
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        PhosphorIcon(
-                            resId = if (uiState.isBotMatchPaused) R.drawable.ic_ph_play_fill else R.drawable.ic_ph_pause_fill,
-                            contentDescription = null,
-                            tint = c.accentFg,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = if (uiState.isBotMatchPaused) "Resume Match" else "Pause Match",
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 10.dp)
-                        .clip(CircleShape)
-                        .background(Brush.verticalGradient(listOf(c.cardElevatedBg, c.cardBg)))
-                        .border(1.dp, c.border, CircleShape)
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    val hintColor = Color(0xFFF59E0B)
-                    val drawColor = Color(0xFF3B82F6)
-                    val resignColor = c.danger
-                    FlatToolbarAction(
-                        iconRes = R.drawable.ic_ph_arrow_u_up_left_regular,
-                        label = "Undo",
-                        enabled = uiState.gameState.history.isNotEmpty() && !uiState.isAiThinking,
-                        clickTiltDegrees = -22f,
-                        onClick = onRequestUndo,
-                        modifier = Modifier.weight(1f)
-                    )
-                    FlatToolbarAction(
-                        iconRes = if (uiState.hintMove != null) R.drawable.ic_ph_lightbulb_fill else R.drawable.ic_ph_lightbulb_regular,
-                        label = "Hint",
-                        enabled = uiState.canLocalUserMove && !uiState.isComputingHint,
-                        loading = uiState.isComputingHint,
-                        iconTint = hintColor,
-                        labelColor = hintColor.copy(alpha = 0.90f),
-                        clickTiltDegrees = 14f,
-                        onClick = onRequestHint,
-                        modifier = Modifier.weight(1f)
-                    )
-                    FlatToolbarAction(
-                        iconRes = R.drawable.ic_ph_handshake_regular,
-                        label = "Draw",
-                        enabled = true,
-                        iconTint = drawColor,
-                        labelColor = drawColor.copy(alpha = 0.90f),
-                        clickTiltDegrees = -10f,
-                        onClick = onOfferDraw,
-                        modifier = Modifier.weight(1f)
-                    )
-                    FlatToolbarAction(
-                        iconRes = R.drawable.ic_ph_flag_regular,
-                        label = "Resign",
-                        enabled = true,
-                        iconTint = resignColor,
-                        labelColor = resignColor.copy(alpha = 0.90f),
-                        clickTiltDegrees = 12f,
-                        onClick = { showResignConfirm = true },
-                        modifier = Modifier.weight(1f)
-                    )
                 }
             }
         }

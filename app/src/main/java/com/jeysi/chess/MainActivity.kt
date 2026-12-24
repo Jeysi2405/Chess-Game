@@ -167,6 +167,11 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.40.0" to listOf(
+        "~ Fixed the gameplay bottom toolbar getting squished on smaller screens by pinning it cleanly to the bottom bar.",
+        "~ Made the Opening Name appear briefly for 3.5 seconds when detected, then fade away cleanly.",
+        "~ Fixed Tap-to-Move not triggering moves inside Puzzles and safely cancelled pending opponent replies on Retry or Skip."
+    ),
     "v1.39.0" to listOf(
         "+ Added Interactive Board Replay from Match History with Start, Prev, Auto-Play, Next, End, and Flip controls.",
         "+ Added Post-Game Accuracy % and Move Rating Breakdown on the Game Over card and inside Match History.",
