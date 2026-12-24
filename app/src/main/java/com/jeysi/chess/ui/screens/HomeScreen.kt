@@ -78,6 +78,7 @@ fun HomeScreen(
     onSelectTimeControl: (TimeControl) -> Unit,
     onStartLocalGame: () -> Unit,
     onStartVariantGame: (ChessVariant, GameMode) -> Unit,
+    onOpenPuzzles: () -> Unit,
     onOpenMultiplayerLobby: (MultiplayerTransportType) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenUpdate: () -> Unit
@@ -220,13 +221,39 @@ fun HomeScreen(
                     onClick = { onSelectMode(GameMode.VS_AI) }
                 )
 
-                // Other Chess Game menu card directly under vs Computer
-                BentoActionRowCard(
-                    title = "Other Chess Game",
-                    meta = "Crazyhouse × Suicide × Losers × +2",
-                    iconRes = R.drawable.ic_ph_chess_knight_regular,
-                    onClick = { showOtherGamesSheet = true }
-                )
+                // Other Chess Game + Built-in Puzzles row right under vs Computer
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(104.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    BentoTallCard(
+                        title = "Other Chess Game",
+                        meta = "6 variants",
+                        regularIcon = R.drawable.ic_ph_chess_knight_regular,
+                        filledIcon = R.drawable.ic_ph_chess_knight_regular,
+                        selected = false,
+                        showTrailingCaret = true,
+                        onClick = { showOtherGamesSheet = true },
+                        modifier = Modifier
+                            .weight(1.15f)
+                            .fillMaxHeight()
+                    )
+
+                    BentoTallCard(
+                        title = "Puzzles",
+                        meta = "${uiState.solvedPuzzleIds.size}/20 solved",
+                        regularIcon = R.drawable.ic_ph_strategy_regular,
+                        filledIcon = R.drawable.ic_ph_strategy_regular,
+                        selected = false,
+                        showTrailingCaret = true,
+                        onClick = onOpenPuzzles,
+                        modifier = Modifier
+                            .weight(0.85f)
+                            .fillMaxHeight()
+                    )
+                }
 
                 Row(
                     modifier = Modifier

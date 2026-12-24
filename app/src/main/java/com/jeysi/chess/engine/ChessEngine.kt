@@ -30,7 +30,66 @@ object ChessEngine {
     private val QUEEN_DIRS = BISHOP_DIRS + ROOK_DIRS
 
     fun initialState(variant: ChessVariant = ChessVariant.STANDARD): GameState =
-        fromFen(INITIAL_FEN, variant)
+        if (variant == ChessVariant.CHESS960) {
+            generateChess960State()
+        } else {
+            fromFen(INITIAL_FEN, variant)
+        }
+
+    fun generateChess960State(rng: kotlin.random.Random = kotlin.random.Random.Default): GameState {
+        val backRank = arrayOfNulls<PieceType>(8)
+        val lightFiles = listOf(1, 3, 5, 7)
+        val darkFiles = listOf(0, 2, 4, 6)
+        backRank[lightFiles.random(rng)] = PieceType.BISHOP
+        backRank[darkFiles.random(rng)] = PieceType.BISHOP
+
+        val empty1 = (0..7).filter { backRank[it] == null }
+        backRank[empty1.random(rng)] = PieceType.QUEEN
+
+        val empty2 = (0..7).filter { backRank[it] == null }.toMutableList()
+        val n1 = empty2.random(rng)
+        backRank[n1] = PieceType.KNIGHT
+        empty2.remove(n1)
+        val n2 = empty2.random(rng)
+        backRank[n2] = PieceType.KNIGHT
+        empty2.remove(n2)
+
+        empty2.sort()
+        val qRookFile = empty2[0]
+        val kingFile = empty2[1]
+        val kRookFile = empty2[2]
+        backRank[qRookFile] = PieceType.ROOK
+        backRank[kingFile] = PieceType.KING
+        backRank[kRookFile] = PieceType.ROOK
+
+        val board = MutableList<Piece?>(64) { null }
+        for (file in 0..7) {
+            val type = backRank[file]!!
+            board[0 * 8 + file] = Piece(type, PieceColor.WHITE)
+            board[1 * 8 + file] = Piece(PieceType.PAWN, PieceColor.WHITE)
+            board[6 * 8 + file] = Piece(PieceType.PAWN, PieceColor.BLACK)
+            board[7 * 8 + file] = Piece(type, PieceColor.BLACK)
+        }
+
+        val rights = CastleRights(
+            whiteKingside = true,
+            whiteQueenside = true,
+            blackKingside = true,
+            blackQueenside = true,
+            whiteKingsideRookFile = kRookFile,
+            whiteQueensideRookFile = qRookFile,
+            blackKingsideRookFile = kRookFile,
+            blackQueensideRookFile = qRookFile
+        )
+        val base = GameState(
+            board = board,
+            turn = PieceColor.WHITE,
+            castleRights = rights,
+            variant = ChessVariant.CHESS960
+        )
+        val key = positionKey(base)
+        return base.copy(positionCounts = mapOf(key to 1), status = GameStatus.InProgress)
+    }
 
     fun fromFen(fen: String, variant: ChessVariant = ChessVariant.STANDARD): GameState {
         val parts = fen.trim().split(Regex("\\s+"))
@@ -258,7 +317,7 @@ object ChessEngine {
         val pseudo = mutableListOf<Move>()
         generatePseudoMovesForSquare(state, square, piece, pseudo)
         return pseudo.filter { move ->
-            val nextBoard = applyMoveToBoard(state.board, move, state.turn)
+            val nextBoard = applyMoveToBoard(state.board, move, state.turn, state.castleRights)
             !isInCheck(nextBoard, state.turn)
         }
     }
@@ -273,7 +332,7 @@ object ChessEngine {
             val sq = Square.fromIndex(i)
             if (pieceType == PieceType.PAWN && (sq.rank == 0 || sq.rank == 7)) continue
             val move = Move(from = sq, to = sq, dropPiece = pieceType)
-            val nextBoard = applyMoveToBoard(state.board, move, state.turn)
+            val nextBoard = applyMoveToBoard(state.board, move, state.turn, state.castleRights)
             if (!isInCheck(nextBoard, state.turn)) {
                 result.add(move)
             }
@@ -297,7 +356,7 @@ object ChessEngine {
         }
 
         val legal = pseudo.filter { move ->
-            val nextBoard = applyMoveToBoard(state.board, move, state.turn)
+            val nextBoard = applyMoveToBoard(state.board, move, state.turn, state.castleRights)
             !isInCheck(nextBoard, state.turn)
         }.toMutableList()
 
@@ -317,7 +376,7 @@ object ChessEngine {
                     val sq = Square.fromIndex(i)
                     if (pieceType == PieceType.PAWN && (sq.rank == 0 || sq.rank == 7)) continue
                     val move = Move(from = sq, to = sq, dropPiece = pieceType)
-                    val nextBoard = applyMoveToBoard(state.board, move, state.turn)
+                    val nextBoard = applyMoveToBoard(state.board, move, state.turn, state.castleRights)
                     if (!isInCheck(nextBoard, state.turn)) {
                         legal.add(move)
                     }
@@ -453,7 +512,8 @@ object ChessEngine {
         val board = state.board
         val enemy = color.opposite()
         val homeRank = if (color == PieceColor.WHITE) 0 else 7
-        if (from.rank != homeRank || from.file != 4) return
+        if (from.rank != homeRank) return
+        if (state.variant != ChessVariant.CHESS960 && from.file != 4) return
         if (isSquareAttacked(board, from, enemy)) return
 
         val canKingside = if (color == PieceColor.WHITE) {
@@ -461,16 +521,13 @@ object ChessEngine {
         } else {
             state.castleRights.blackKingside
         }
-        if (canKingside) {
-            val fSq = Square(homeRank, 5)
-            val gSq = Square(homeRank, 6)
-            val rook = board[homeRank * 8 + 7]
-            if (rook?.type == PieceType.ROOK && rook.color == color &&
-                board[fSq.index] == null && board[gSq.index] == null &&
-                !isSquareAttacked(board, fSq, enemy) && !isSquareAttacked(board, gSq, enemy)
-            ) {
-                out.add(Move(from, gSq, isCastleKingside = true))
-            }
+        val kRookFile = if (color == PieceColor.WHITE) {
+            state.castleRights.whiteKingsideRookFile
+        } else {
+            state.castleRights.blackKingsideRookFile
+        }
+        if (canKingside && canCastleSide(board, homeRank, from.file, kRookFile, kingDestFile = 6, rookDestFile = 5, color, enemy)) {
+            out.add(Move(from, Square(homeRank, 6), isCastleKingside = true))
         }
 
         val canQueenside = if (color == PieceColor.WHITE) {
@@ -478,42 +535,80 @@ object ChessEngine {
         } else {
             state.castleRights.blackQueenside
         }
-        if (canQueenside) {
-            val bSq = Square(homeRank, 1)
-            val cSq = Square(homeRank, 2)
-            val dSq = Square(homeRank, 3)
-            val rook = board[homeRank * 8 + 0]
-            if (rook?.type == PieceType.ROOK && rook.color == color &&
-                board[bSq.index] == null && board[cSq.index] == null && board[dSq.index] == null &&
-                !isSquareAttacked(board, dSq, enemy) && !isSquareAttacked(board, cSq, enemy)
-            ) {
-                out.add(Move(from, cSq, isCastleQueenside = true))
-            }
+        val qRookFile = if (color == PieceColor.WHITE) {
+            state.castleRights.whiteQueensideRookFile
+        } else {
+            state.castleRights.blackQueensideRookFile
+        }
+        if (canQueenside && canCastleSide(board, homeRank, from.file, qRookFile, kingDestFile = 2, rookDestFile = 3, color, enemy)) {
+            out.add(Move(from, Square(homeRank, 2), isCastleQueenside = true))
         }
     }
 
-    internal fun applyMoveToBoard(board: List<Piece?>, move: Move, color: PieceColor): List<Piece?> {
+    private fun canCastleSide(
+        board: List<Piece?>,
+        rank: Int,
+        kingFile: Int,
+        rookFile: Int,
+        kingDestFile: Int,
+        rookDestFile: Int,
+        color: PieceColor,
+        enemy: PieceColor
+    ): Boolean {
+        val rook = board[rank * 8 + rookFile]
+        if (rook?.type != PieceType.ROOK || rook.color != color) return false
+
+        val minClear = minOf(kingFile, rookFile, kingDestFile, rookDestFile)
+        val maxClear = maxOf(kingFile, rookFile, kingDestFile, rookDestFile)
+        for (f in minClear..maxClear) {
+            if (f == kingFile || f == rookFile) continue
+            if (board[rank * 8 + f] != null) return false
+        }
+
+        val minKing = minOf(kingFile, kingDestFile)
+        val maxKing = maxOf(kingFile, kingDestFile)
+        for (f in minKing..maxKing) {
+            if (isSquareAttacked(board, Square(rank, f), enemy)) return false
+        }
+        return true
+    }
+
+    internal fun applyMoveToBoard(
+        board: List<Piece?>,
+        move: Move,
+        color: PieceColor,
+        castleRights: CastleRights = CastleRights()
+    ): List<Piece?> {
         val next = board.toMutableList()
         if (move.dropPiece != null) {
             next[move.to.index] = Piece(move.dropPiece, color)
             return next
         }
         val movingPiece = next[move.from.index] ?: return next
+
+        if (move.isCastleKingside || move.isCastleQueenside) {
+            val rank = move.from.rank
+            val rookFromFile = when {
+                move.isCastleKingside && color == PieceColor.WHITE -> castleRights.whiteKingsideRookFile
+                move.isCastleQueenside && color == PieceColor.WHITE -> castleRights.whiteQueensideRookFile
+                move.isCastleKingside -> castleRights.blackKingsideRookFile
+                else -> castleRights.blackQueensideRookFile
+            }
+            val rookToFile = if (move.isCastleKingside) 5 else 3
+            val kingToFile = if (move.isCastleKingside) 6 else 2
+            val rookPiece = next[rank * 8 + rookFromFile] ?: Piece(PieceType.ROOK, color)
+            next[move.from.index] = null
+            next[rank * 8 + rookFromFile] = null
+            next[rank * 8 + kingToFile] = movingPiece
+            next[rank * 8 + rookToFile] = rookPiece
+            return next
+        }
+
         next[move.from.index] = null
 
         if (move.isEnPassant) {
             val capturedRank = if (color == PieceColor.WHITE) move.to.rank - 1 else move.to.rank + 1
             next[capturedRank * 8 + move.to.file] = null
-        }
-
-        if (move.isCastleKingside) {
-            val rank = move.from.rank
-            next[rank * 8 + 5] = next[rank * 8 + 7]
-            next[rank * 8 + 7] = null
-        } else if (move.isCastleQueenside) {
-            val rank = move.from.rank
-            next[rank * 8 + 3] = next[rank * 8 + 0]
-            next[rank * 8 + 0] = null
         }
 
         val placedPiece = if (move.promotion != null) {
@@ -575,7 +670,7 @@ object ChessEngine {
         }
         val capturedPiece = if (capturedIndex in 0..63) state.board[capturedIndex] else null
 
-        val nextBoard = applyMoveToBoard(state.board, move, state.turn)
+        val nextBoard = applyMoveToBoard(state.board, move, state.turn, state.castleRights)
         val nextTurn = state.turn.opposite()
         val nextCastleRights = if (state.variant == ChessVariant.SUICIDE || move.isDrop) {
             state.castleRights
@@ -705,12 +800,17 @@ object ChessEngine {
                 bk = false; bq = false
             }
         }
-        if (move.from == Square(0, 0) || move.to == Square(0, 0)) wq = false
-        if (move.from == Square(0, 7) || move.to == Square(0, 7)) wk = false
-        if (move.from == Square(7, 0) || move.to == Square(7, 0)) bq = false
-        if (move.from == Square(7, 7) || move.to == Square(7, 7)) bk = false
+        if (move.from == Square(0, rights.whiteQueensideRookFile) || move.to == Square(0, rights.whiteQueensideRookFile)) wq = false
+        if (move.from == Square(0, rights.whiteKingsideRookFile) || move.to == Square(0, rights.whiteKingsideRookFile)) wk = false
+        if (move.from == Square(7, rights.blackQueensideRookFile) || move.to == Square(7, rights.blackQueensideRookFile)) bq = false
+        if (move.from == Square(7, rights.blackKingsideRookFile) || move.to == Square(7, rights.blackKingsideRookFile)) bk = false
 
-        return CastleRights(wk, wq, bk, bq)
+        return rights.copy(
+            whiteKingside = wk,
+            whiteQueenside = wq,
+            blackKingside = bk,
+            blackQueenside = bq
+        )
     }
 
     private fun evaluateStatus(state: GameState): GameStatus {

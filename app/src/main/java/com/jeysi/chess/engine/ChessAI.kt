@@ -119,11 +119,11 @@ object ChessAI {
         val effectiveDepth = when (state.variant) {
             ChessVariant.CRAZYHOUSE -> minOf(difficulty.searchDepth, 2)
             ChessVariant.SUICIDE, ChessVariant.LOSERS -> minOf(difficulty.searchDepth, 3)
-            ChessVariant.KING_OF_THE_HILL, ChessVariant.THREE_CHECK, ChessVariant.STANDARD -> difficulty.searchDepth
+            ChessVariant.CHESS960, ChessVariant.KING_OF_THE_HILL, ChessVariant.THREE_CHECK, ChessVariant.STANDARD -> difficulty.searchDepth
         }
         val effectiveQDepth = when (state.variant) {
             ChessVariant.CRAZYHOUSE, ChessVariant.SUICIDE, ChessVariant.LOSERS -> minOf(difficulty.quiescenceDepth, 2)
-            ChessVariant.KING_OF_THE_HILL, ChessVariant.THREE_CHECK, ChessVariant.STANDARD -> difficulty.quiescenceDepth
+            ChessVariant.CHESS960, ChessVariant.KING_OF_THE_HILL, ChessVariant.THREE_CHECK, ChessVariant.STANDARD -> difficulty.quiescenceDepth
         }
 
         val ordered = orderMoves(state, legal)

@@ -2,6 +2,7 @@ package com.jeysi.chess.engine
 
 enum class ChessVariant(val displayName: String, val subtitle: String) {
     STANDARD("Standard", "Classic chess rules"),
+    CHESS960("Chess960", "Shuffled back-rank starting pieces"),
     CRAZYHOUSE("Crazyhouse", "Drop captured pieces back onto the board"),
     SUICIDE("Suicide", "Forced captures × lose all pieces to win"),
     LOSERS("Losers Chess", "Forced captures × lose all pieces or get mated"),
@@ -9,7 +10,7 @@ enum class ChessVariant(val displayName: String, val subtitle: String) {
     THREE_CHECK("Three-Check", "Deliver check 3 times to win");
 
     companion object {
-        val otherVariants = listOf(CRAZYHOUSE, SUICIDE, LOSERS, KING_OF_THE_HILL, THREE_CHECK)
+        val otherVariants = listOf(CHESS960, CRAZYHOUSE, SUICIDE, LOSERS, KING_OF_THE_HILL, THREE_CHECK)
     }
 }
 
@@ -110,7 +111,11 @@ data class CastleRights(
     val whiteKingside: Boolean = true,
     val whiteQueenside: Boolean = true,
     val blackKingside: Boolean = true,
-    val blackQueenside: Boolean = true
+    val blackQueenside: Boolean = true,
+    val whiteKingsideRookFile: Int = 7,
+    val whiteQueensideRookFile: Int = 0,
+    val blackKingsideRookFile: Int = 7,
+    val blackQueensideRookFile: Int = 0
 ) {
     fun toFen(): String {
         val sb = StringBuilder()

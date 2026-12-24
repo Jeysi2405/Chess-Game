@@ -199,4 +199,68 @@ class ChessEngineTest {
         assertTrue(afterThirdCheck.status is GameStatus.VariantWin)
         assertEquals(PieceColor.WHITE, (afterThirdCheck.status as GameStatus.VariantWin).winner)
     }
+
+    @Test
+    fun chess960GeneratesValidPositionsAndCastlingWorks() {
+        repeat(20) { seed ->
+            val st = ChessEngine.generateChess960State(kotlin.random.Random(seed))
+            val back = (0..7).map { st.pieceAt(0, it)!!.type }
+            val bishops = (0..7).filter { back[it] == PieceType.BISHOP }
+            assertEquals(2, bishops.size)
+            assertTrue("Bishops must be on opposite colors", (bishops[0] % 2) != (bishops[1] % 2))
+            val rooks = (0..7).filter { back[it] == PieceType.ROOK }
+            val king = back.indexOf(PieceType.KING)
+            assertTrue("King must sit between rooks", king in (rooks[0] + 1) until rooks[1])
+            // Black mirrors White
+            for (f in 0..7) {
+                assertEquals(back[f], st.pieceAt(7, f)!!.type)
+            }
+        }
+
+        // Verify non-standard Chess960 castling (King on f1, Rooks on b1 & h1)
+        val board = MutableList<Piece?>(64) { null }
+        board[0 * 8 + 1] = Piece(PieceType.ROOK, PieceColor.WHITE)
+        board[0 * 8 + 5] = Piece(PieceType.KING, PieceColor.WHITE)
+        board[0 * 8 + 7] = Piece(PieceType.ROOK, PieceColor.WHITE)
+        board[7 * 8 + 4] = Piece(PieceType.KING, PieceColor.BLACK)
+        val state = GameState(
+            board = board,
+            turn = PieceColor.WHITE,
+            castleRights = CastleRights(
+                whiteKingside = true,
+                whiteQueenside = true,
+                blackKingside = false,
+                blackQueenside = false,
+                whiteKingsideRookFile = 7,
+                whiteQueensideRookFile = 1
+            ),
+            variant = ChessVariant.CHESS960
+        )
+        val moves = ChessEngine.legalMovesFrom(state, Square(0, 5))
+        val castleQ = moves.firstOrNull { it.isCastleQueenside }
+        assertNotNull("Queenside Chess960 castling must be legal", castleQ)
+        val after = ChessEngine.applyMove(state, castleQ!!)
+        assertEquals(Piece(PieceType.KING, PieceColor.WHITE), after.pieceAt(0, 2))
+        assertEquals(Piece(PieceType.ROOK, PieceColor.WHITE), after.pieceAt(0, 3))
+    }
+
+    @Test
+    fun allBuiltInPuzzlesAreValidAndSolvable() {
+        assertEquals(20, ChessPuzzles.all.size)
+        for (puzzle in ChessPuzzles.all) {
+            var state = ChessEngine.fromFen(puzzle.fen)
+            assertTrue("Puzzle ${puzzle.id} must start in progress", !state.status.isGameOver)
+            for (uci in puzzle.solutionUci) {
+                val move = ChessPuzzles.parseUciMove(state, uci)
+                assertNotNull("Illegal move $uci in puzzle ${puzzle.id}", move)
+                state = ChessEngine.applyMove(state, move!!)
+            }
+            if (puzzle.category == PuzzleCategory.MATE_IN_1 || puzzle.category == PuzzleCategory.MATE_IN_2) {
+                assertTrue(
+                    "Puzzle ${puzzle.id} must end in Checkmate, got ${state.status}",
+                    state.status is GameStatus.Checkmate
+                )
+            }
+        }
+    }
 }

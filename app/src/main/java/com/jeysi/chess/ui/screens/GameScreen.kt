@@ -104,7 +104,9 @@ import com.jeysi.chess.ui.theme.ChessTheme
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -369,6 +371,13 @@ fun GameScreen(
                     canSelect = uiState.canLocalUserMove && reviewedBoard == null && uiState.gameState.turn == topColor,
                     selectedDropPiece = if (uiState.gameState.turn == topColor) uiState.selectedDropPiece else null,
                     onSelectPiece = onSelectPocketPiece
+                )
+            }
+
+            if (uiState.showEvalBar) {
+                LiveEvalBar(
+                    evalCentipawns = uiState.evalCentipawns,
+                    status = uiState.gameState.status
                 )
             }
 
@@ -774,6 +783,7 @@ private fun GameOverCelebrationOverlay(
     val fullMoves = ((uiState.gameState.history.size + 1) / 2).coerceAtLeast(1)
     val shortVariant = when (uiState.gameState.variant) {
         ChessVariant.STANDARD -> "Standard"
+        ChessVariant.CHESS960 -> "Chess960"
         ChessVariant.CRAZYHOUSE -> "Crazyhouse"
         ChessVariant.SUICIDE -> "Suicide"
         ChessVariant.LOSERS -> "Losers"
@@ -1460,6 +1470,67 @@ private fun FlatToolbarAction(
             letterSpacing = 0.sp,
             color = c.textSecondary,
             maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun LiveEvalBar(
+    evalCentipawns: Int,
+    status: GameStatus
+) {
+    val c = ChessTheme.colors
+    val targetFraction = when (status) {
+        is GameStatus.Checkmate -> if (status.winner == PieceColor.WHITE) 1f else 0f
+        is GameStatus.VariantWin -> if (status.winner == PieceColor.WHITE) 1f else 0f
+        else -> (1.0 / (1.0 + exp(-evalCentipawns / 420.0))).toFloat().coerceIn(0.05f, 0.95f)
+    }
+    val whiteFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        animationSpec = tween(durationMillis = 360),
+        label = "evalBarFill"
+    )
+    val label = when {
+        status is GameStatus.Checkmate -> if (status.winner == PieceColor.WHITE) "M" else "-M"
+        status is GameStatus.VariantWin -> if (status.winner == PieceColor.WHITE) "W" else "B"
+        abs(evalCentipawns) >= 9000 -> if (evalCentipawns > 0) "+M" else "-M"
+        else -> {
+            val pawns = evalCentipawns / 100.0
+            if (pawns > 0.05) String.format(Locale.US, "+%.1f", pawns)
+            else if (pawns < -0.05) String.format(Locale.US, "%.1f", pawns)
+            else "0.0"
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(10.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF1E1E24))
+                .border(0.75.dp, c.border, CircleShape)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(whiteFraction)
+                    .height(10.dp)
+                    .background(Color(0xFFFAFAFA))
+            )
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+            fontWeight = FontWeight.SemiBold,
+            color = c.textSecondary,
+            modifier = Modifier.width(36.dp),
+            textAlign = TextAlign.End
         )
     }
 }

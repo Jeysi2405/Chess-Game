@@ -45,6 +45,7 @@ import kotlinx.coroutines.withContext
 enum class AppScreen {
     HOME,
     MULTIPLAYER_LOBBY,
+    PUZZLES,
     GAME
 }
 
@@ -64,10 +65,13 @@ data class ChessUiState(
     val showCapturedPieces: Boolean = true,
     val keepScreenAwake: Boolean = true,
     val autoQueenPromotion: Boolean = false,
+    val showEvalBar: Boolean = true,
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val spokenMovesEnabled: Boolean = false,
     val gameState: GameState = ChessEngine.initialState(),
+    val evalCentipawns: Int = 0,
+    val solvedPuzzleIds: Set<String> = emptySet(),
     val selectedSquare: Square? = null,
     val selectedDropPiece: PieceType? = null,
     val legalMovesForSelection: List<Move> = emptyList(),
@@ -140,9 +144,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             showCapturedPieces = prefs.getBoolean("show_captured_pieces", true),
             keepScreenAwake = prefs.getBoolean("keep_screen_awake", true),
             autoQueenPromotion = prefs.getBoolean("auto_queen_promotion", false),
+            showEvalBar = prefs.getBoolean("show_eval_bar", true),
             soundEnabled = prefs.getBoolean("sound_enabled", true),
             hapticsEnabled = prefs.getBoolean("haptics_enabled", true),
             spokenMovesEnabled = prefs.getBoolean("spoken_moves_enabled", false),
+            solvedPuzzleIds = prefs.getStringSet("solved_puzzles", emptySet())?.toSet() ?: emptySet(),
             localPlayerName = prefs.getString("player_name", multiplayer.defaultPlayerName)
                 ?: multiplayer.defaultPlayerName
         )
@@ -151,6 +157,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     private var lastLocalMode: GameMode = GameMode.VS_AI
     private var aiJob: Job? = null
+    private var evalJob: Job? = null
     private var hintJob: Job? = null
     private var clockJob: Job? = null
     private var bannerJob: Job? = null
@@ -285,6 +292,51 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     fun setAutoQueenPromotion(autoQueen: Boolean) {
         prefs.edit().putBoolean("auto_queen_promotion", autoQueen).apply()
         _uiState.update { it.copy(autoQueenPromotion = autoQueen) }
+    }
+
+    fun setShowEvalBar(show: Boolean) {
+        prefs.edit().putBoolean("show_eval_bar", show).apply()
+        _uiState.update { it.copy(showEvalBar = show) }
+    }
+
+    fun openPuzzles() {
+        _uiState.update {
+            it.copy(
+                screen = AppScreen.PUZZLES,
+                backStack = pushScreen(it.backStack, AppScreen.PUZZLES)
+            )
+        }
+    }
+
+    fun markPuzzleSolved(puzzleId: String) {
+        val next = _uiState.value.solvedPuzzleIds + puzzleId
+        prefs.edit().putStringSet("solved_puzzles", next).apply()
+        _uiState.update { it.copy(solvedPuzzleIds = next) }
+    }
+
+    fun playPuzzleFeedback(record: com.jeysi.chess.engine.MoveRecord, nextStatus: GameStatus) {
+        val st = _uiState.value
+        feedback.onMoveFeedback(
+            record = record,
+            nextStatus = nextStatus,
+            soundEnabled = st.soundEnabled,
+            hapticsEnabled = st.hapticsEnabled,
+            spokenEnabled = st.spokenMovesEnabled
+        )
+    }
+
+    private fun refreshLiveEval(state: GameState) {
+        evalJob?.cancel()
+        evalJob = viewModelScope.launch {
+            val cp = withContext(Dispatchers.Default) {
+                when (val s = state.status) {
+                    is GameStatus.Checkmate -> if (s.winner == PieceColor.WHITE) 10_000 else -10_000
+                    is GameStatus.VariantWin -> if (s.winner == PieceColor.WHITE) 10_000 else -10_000
+                    else -> ChessAI.evaluate(state)
+                }
+            }
+            _uiState.update { it.copy(evalCentipawns = cp) }
+        }
     }
 
     fun setSoundEnabled(enabled: Boolean) {
@@ -475,6 +527,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         startClockLoopIfNeeded()
+        refreshLiveEval(initial)
         maybeTriggerAiMove()
     }
 
@@ -522,6 +575,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         startClockLoopIfNeeded()
+        refreshLiveEval(_uiState.value.gameState)
         showBanner("Connected to ${conn.peerName} (${conn.transport.label})")
     }
 
@@ -666,6 +720,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 spokenEnabled = st.spokenMovesEnabled
             )
         }
+        refreshLiveEval(nextState)
         if (nextState.status.isGameOver) {
             clockJob?.cancel()
         } else {
@@ -725,6 +780,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
+        refreshLiveEval(nextState)
         if (!isRemote && st.isMultiplayer) {
             multiplayer.send(
                 WireMessage.MoveMsg(
@@ -827,6 +883,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         startClockLoopIfNeeded()
+        refreshLiveEval(undone)
     }
 
     fun respondUndoRequest(accept: Boolean) {

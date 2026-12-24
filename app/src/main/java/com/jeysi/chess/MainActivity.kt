@@ -99,6 +99,7 @@ import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.screens.GameScreen
 import com.jeysi.chess.ui.screens.HomeScreen
 import com.jeysi.chess.ui.screens.MultiplayerLobbyScreen
+import com.jeysi.chess.ui.screens.PuzzleScreen
 import com.jeysi.chess.ui.screens.ThemeSwatchCard
 import com.jeysi.chess.ui.theme.AndroidChessTheme
 import com.jeysi.chess.ui.theme.ChessTheme
@@ -143,6 +144,11 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.22.0" to listOf(
+        "+ Added Live Eval Bar above the chessboard with a Display Options toggle.",
+        "+ Added 20 Built-in Offline Puzzles (Mate in 1, Mate in 2, and Tactics) with hints, auto-replies, and saved progress.",
+        "+ Added Chess960 (Fischer Random) under Other Chess Game with official randomized openings and Chess960 castling."
+    ),
     "v1.21.0" to listOf(
         "+ Added custom animated victory celebration & redesigned Game Over prompt screen with Review, New Game, and Quit actions.",
         "~ Filtered Bluetooth scan to display only eligible Chess hosts (plus optional paired phones) instead of unrelated Bluetooth devices.",
@@ -314,9 +320,18 @@ private fun ChessAppRoot(
                     onSelectTimeControl = vm::setTimeControl,
                     onStartLocalGame = vm::startLocalGame,
                     onStartVariantGame = vm::startVariantGame,
+                    onOpenPuzzles = vm::openPuzzles,
                     onOpenMultiplayerLobby = vm::openMultiplayerLobby,
                     onOpenSettings = { showSettingsScreen = true },
                     onOpenUpdate = { updateDialogDismissed = false }
+                )
+
+                AppScreen.PUZZLES -> PuzzleScreen(
+                    uiState = uiState,
+                    onPuzzleSolved = vm::markPuzzleSolved,
+                    onMoveFeedback = vm::playPuzzleFeedback,
+                    onOpenSettings = { showSettingsScreen = true },
+                    onBack = vm::navigateBack
                 )
 
                 AppScreen.MULTIPLAYER_LOBBY -> MultiplayerLobbyScreen(
@@ -375,6 +390,7 @@ private fun ChessAppRoot(
                 onToggleCapturedPieces = vm::setShowCapturedPieces,
                 onToggleKeepAwake = vm::setKeepScreenAwake,
                 onToggleAutoQueen = vm::setAutoQueenPromotion,
+                onToggleEvalBar = vm::setShowEvalBar,
                 onToggleSound = vm::setSoundEnabled,
                 onToggleHaptics = vm::setHapticsEnabled,
                 onToggleSpokenMoves = vm::setSpokenMovesEnabled,
@@ -437,6 +453,7 @@ private fun SettingsFullScreen(
     onToggleCapturedPieces: (Boolean) -> Unit,
     onToggleKeepAwake: (Boolean) -> Unit,
     onToggleAutoQueen: (Boolean) -> Unit,
+    onToggleEvalBar: (Boolean) -> Unit,
     onToggleSound: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onToggleSpokenMoves: (Boolean) -> Unit,
@@ -729,12 +746,13 @@ private fun SettingsFullScreen(
                     uiState.showMoveHistory,
                     uiState.showCapturedPieces,
                     uiState.keepScreenAwake,
-                    uiState.autoQueenPromotion
+                    uiState.autoQueenPromotion,
+                    uiState.showEvalBar
                 ).count { it }
 
                 CollapsibleSettingsMenu(
                     title = "Display Options",
-                    subtitle = "$enabledDisplayCount of 9 on",
+                    subtitle = "$enabledDisplayCount of 10 on",
                     expanded = expandedSection == SettingsSection.DISPLAY,
                     onToggle = {
                         expandedSection = if (expandedSection == SettingsSection.DISPLAY) null else SettingsSection.DISPLAY
@@ -820,6 +838,14 @@ private fun SettingsFullScreen(
                             subtitle = "Promote pawns straight to Queen",
                             checked = uiState.autoQueenPromotion,
                             onCheckedChange = onToggleAutoQueen,
+                            switchColors = switchColors
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        SettingsSwitchRow(
+                            title = "Live Eval Bar",
+                            subtitle = "Show position advantage above board",
+                            checked = uiState.showEvalBar,
+                            onCheckedChange = onToggleEvalBar,
                             switchColors = switchColors
                         )
                     }
