@@ -14,8 +14,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -32,10 +30,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,15 +54,15 @@ import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.model.BoardTheme
 import com.jeysi.chess.model.GameMode
 import com.jeysi.chess.model.TimeControl
-import com.jeysi.chess.model.TimeControlCategory
 import com.jeysi.chess.multiplayer.MultiplayerTransportType
 import com.jeysi.chess.ui.components.AnimatedColorToggle
 import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.SmoothBottomSheet
+import com.jeysi.chess.ui.components.TimeControlSheet
+import com.jeysi.chess.ui.theme.ChessTheme
 import com.jeysi.chess.updater.UpdateState
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     uiState: ChessUiState,
@@ -76,17 +75,15 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onOpenUpdate: () -> Unit
 ) {
+    val c = ChessTheme.colors
     val hasUpdate = uiState.updateState is UpdateState.UpdateAvailable
     var showTimeSheet by remember { mutableStateOf(false) }
     var showDifficultySheet by remember { mutableStateOf(false) }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = c.screenBg,
+        contentColor = c.textPrimary,
         bottomBar = {
-            val ctaLabel = when (uiState.config.mode) {
-                GameMode.VS_AI, GameMode.PASS_AND_PLAY -> "Start Game"
-                GameMode.HOTSPOT_MULTIPLAYER, GameMode.BLUETOOTH_MULTIPLAYER -> "Open Lobby"
-            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -94,22 +91,18 @@ fun HomeScreen(
                     .padding(horizontal = 20.dp, vertical = 16.dp)
             ) {
                 Button(
-                    onClick = {
-                        when (uiState.config.mode) {
-                            GameMode.VS_AI, GameMode.PASS_AND_PLAY -> onStartLocalGame()
-                            GameMode.HOTSPOT_MULTIPLAYER ->
-                                onOpenMultiplayerLobby(MultiplayerTransportType.HOTSPOT_WIFI)
-                            GameMode.BLUETOOTH_MULTIPLAYER ->
-                                onOpenMultiplayerLobby(MultiplayerTransportType.BLUETOOTH)
-                        }
-                    },
+                    onClick = onStartLocalGame,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = c.accentBg,
+                        contentColor = c.accentFg
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp),
                     shape = CircleShape
                 ) {
                     Text(
-                        text = ctaLabel,
+                        text = "Start Game",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -134,6 +127,7 @@ fun HomeScreen(
                     text = "Chess",
                     style = MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
+                    color = c.textPrimary,
                     modifier = Modifier.weight(1f)
                 )
 
@@ -148,7 +142,7 @@ fun HomeScreen(
                             resId = R.drawable.ic_ph_download_simple_regular,
                             contentDescription = "Download update",
                             onClick = onOpenUpdate,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = c.iconActive,
                             iconSize = 19.dp,
                             touchSize = 38.dp,
                             outlined = true
@@ -159,7 +153,7 @@ fun HomeScreen(
                                 .padding(6.dp)
                                 .size(7.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.error)
+                                .background(c.danger)
                         )
                     }
                 }
@@ -168,7 +162,7 @@ fun HomeScreen(
                     resId = R.drawable.ic_ph_gear_six_regular,
                     contentDescription = "Settings",
                     onClick = onOpenSettings,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = c.iconDefault,
                     iconSize = 22.dp,
                     touchSize = 42.dp,
                     clickRotationDelta = 60f
@@ -194,7 +188,7 @@ fun HomeScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(142.dp),
+                        .height(132.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     BentoTallCard(
@@ -203,39 +197,25 @@ fun HomeScreen(
                         regularIcon = R.drawable.ic_ph_users_regular,
                         filledIcon = R.drawable.ic_ph_users_fill,
                         selected = uiState.config.mode == GameMode.PASS_AND_PLAY,
+                        showTrailingCaret = false,
                         onClick = { onSelectMode(GameMode.PASS_AND_PLAY) },
                         modifier = Modifier
-                            .weight(0.95f)
+                            .weight(1f)
                             .fillMaxHeight()
                     )
 
-                    Column(
+                    BentoTallCard(
+                        title = "Multiplayer",
+                        meta = "Wi-Fi · Bluetooth",
+                        regularIcon = R.drawable.ic_ph_broadcast_regular,
+                        filledIcon = R.drawable.ic_ph_broadcast_fill,
+                        selected = false,
+                        showTrailingCaret = true,
+                        onClick = { onOpenMultiplayerLobby(uiState.lobbyTransport) },
                         modifier = Modifier
-                            .weight(1.15f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        BentoCompactCard(
-                            title = GameMode.HOTSPOT_MULTIPLAYER.title,
-                            regularIcon = R.drawable.ic_ph_broadcast_regular,
-                            filledIcon = R.drawable.ic_ph_broadcast_fill,
-                            selected = uiState.config.mode == GameMode.HOTSPOT_MULTIPLAYER,
-                            onClick = { onSelectMode(GameMode.HOTSPOT_MULTIPLAYER) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                        )
-                        BentoCompactCard(
-                            title = GameMode.BLUETOOTH_MULTIPLAYER.title,
-                            regularIcon = R.drawable.ic_ph_bluetooth_regular,
-                            filledIcon = R.drawable.ic_ph_bluetooth_fill,
-                            selected = uiState.config.mode == GameMode.BLUETOOTH_MULTIPLAYER,
-                            onClick = { onSelectMode(GameMode.BLUETOOTH_MULTIPLAYER) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .weight(1f)
-                        )
-                    }
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
                 }
             }
 
@@ -249,8 +229,8 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+                    .background(c.cardBg)
+                    .border(1.dp, c.border, RoundedCornerShape(20.dp))
                     .padding(horizontal = 16.dp)
             ) {
                 OptionRow(
@@ -260,19 +240,13 @@ fun HomeScreen(
                 )
 
                 if (uiState.config.mode == GameMode.VS_AI) {
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outline
-                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                     OptionRow(
                         label = "Level",
                         value = uiState.config.aiDifficulty.displayName,
                         onClick = { showDifficultySheet = true }
                     )
-                    HorizontalDivider(
-                        thickness = 0.5.dp,
-                        color = MaterialTheme.colorScheme.outline
-                    )
+                    HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -282,6 +256,7 @@ fun HomeScreen(
                         Text(
                             text = "Side",
                             style = MaterialTheme.typography.bodyLarge,
+                            color = c.textPrimary,
                             modifier = Modifier.weight(1f)
                         )
                         AnimatedColorToggle(
@@ -296,63 +271,14 @@ fun HomeScreen(
         }
     }
 
-    // Time Control Bottom Sheet (with smooth open + outlined X)
     if (showTimeSheet) {
-        SmoothBottomSheet(
-            title = "Time Control",
+        TimeControlSheet(
+            selected = uiState.config.timeControl,
+            onSelect = onSelectTimeControl,
             onDismiss = { showTimeSheet = false }
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                TimeControlCategory.entries.forEach { category ->
-                    val items = TimeControl.presets.filter { it.category == category }
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SectionLabel(category.label.uppercase())
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            items.forEach { tc ->
-                                val selected = uiState.config.timeControl.id == tc.id
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.surfaceVariant
-                                    },
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .border(
-                                            1.dp,
-                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                            CircleShape
-                                        )
-                                        .clickable {
-                                            onSelectTimeControl(tc)
-                                            showTimeSheet = false
-                                        }
-                                ) {
-                                    Text(
-                                        text = tc.label,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.onPrimary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        )
     }
 
-    // AI Level Bottom Sheet (unified single outline around all choices + smooth animations)
     if (showDifficultySheet) {
         SmoothBottomSheet(
             title = "AI Level",
@@ -363,17 +289,13 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(containerShape)
-                    .background(MaterialTheme.colorScheme.background)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, containerShape)
+                    .background(c.screenBg)
+                    .border(1.dp, c.border, containerShape)
             ) {
                 AiDifficulty.entries.forEachIndexed { idx, diff ->
                     val selected = uiState.config.aiDifficulty == diff
                     val rowBg by animateColorAsState(
-                        targetValue = if (selected) {
-                            MaterialTheme.colorScheme.surfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.background
-                        },
+                        targetValue = if (selected) c.cardSelectedBg else c.screenBg,
                         animationSpec = tween(180),
                         label = "aiLevelBg"
                     )
@@ -393,28 +315,25 @@ fun HomeScreen(
                                 text = diff.displayName,
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                color = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurface
+                                color = c.textPrimary
                             )
                             Text(
                                 text = diff.subtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = c.textSecondary
                             )
                         }
                         if (selected) {
                             PhosphorIcon(
                                 resId = R.drawable.ic_ph_check_regular,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = c.iconActive,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                     }
                     if (idx < AiDifficulty.entries.lastIndex) {
-                        HorizontalDivider(
-                            thickness = 0.5.dp,
-                            color = MaterialTheme.colorScheme.outline
-                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                     }
                 }
             }
@@ -431,14 +350,15 @@ private fun BentoHeroCard(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val c = ChessTheme.colors
     val shape = RoundedCornerShape(22.dp)
     val bg by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+        targetValue = if (selected) c.cardSelectedBg else c.cardBg,
         animationSpec = tween(200),
         label = "bentoBg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        targetValue = if (selected) c.borderSelected else c.border,
         animationSpec = tween(200),
         label = "bentoBorder"
     )
@@ -449,7 +369,7 @@ private fun BentoHeroCard(
             .height(112.dp)
             .clip(shape)
             .background(bg)
-            .border(1.dp, borderColor, shape)
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
             .clickable(onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween
@@ -462,27 +382,20 @@ private fun BentoHeroCard(
             PhosphorIcon(
                 resId = if (selected) filledIcon else regularIcon,
                 contentDescription = null,
-                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = if (selected) c.iconActive else c.iconDefault,
                 modifier = Modifier.size(24.dp)
             )
             Box(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.background
-                    )
-                    .border(
-                        1.dp,
-                        if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        CircleShape
-                    )
+                    .background(if (selected) c.accentBg else c.screenBg)
+                    .border(1.dp, if (selected) c.accentBg else c.border, CircleShape)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = meta,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (selected) c.accentFg else c.textSecondary,
                     letterSpacing = 0.sp
                 )
             }
@@ -491,7 +404,7 @@ private fun BentoHeroCard(
             text = title,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
-            color = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant
+            color = if (selected) c.textPrimary else c.textSecondary
         )
     }
 }
@@ -503,17 +416,19 @@ private fun BentoTallCard(
     @DrawableRes regularIcon: Int,
     @DrawableRes filledIcon: Int,
     selected: Boolean,
+    showTrailingCaret: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val c = ChessTheme.colors
     val shape = RoundedCornerShape(22.dp)
     val bg by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
+        targetValue = if (selected) c.cardSelectedBg else c.cardBg,
         animationSpec = tween(200),
         label = "bentoBg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        targetValue = if (selected) c.borderSelected else c.border,
         animationSpec = tween(200),
         label = "bentoBorder"
     )
@@ -522,77 +437,44 @@ private fun BentoTallCard(
         modifier = modifier
             .clip(shape)
             .background(bg)
-            .border(1.dp, borderColor, shape)
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
             .clickable(onClick = onClick)
             .padding(16.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        PhosphorIcon(
-            resId = if (selected) filledIcon else regularIcon,
-            contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp)
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            PhosphorIcon(
+                resId = if (selected) filledIcon else regularIcon,
+                contentDescription = null,
+                tint = if (selected) c.iconActive else c.iconDefault,
+                modifier = Modifier.size(24.dp)
+            )
+            if (showTrailingCaret) {
+                PhosphorIcon(
+                    resId = R.drawable.ic_ph_caret_right_regular,
+                    contentDescription = null,
+                    tint = c.textMuted,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
-                color = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant
+                color = if (selected || showTrailingCaret) c.textPrimary else c.textSecondary
             )
             Text(
                 text = meta,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = c.textSecondary
             )
         }
-    }
-}
-
-@Composable
-private fun BentoCompactCard(
-    title: String,
-    @DrawableRes regularIcon: Int,
-    @DrawableRes filledIcon: Int,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val shape = RoundedCornerShape(20.dp)
-    val bg by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.surface,
-        animationSpec = tween(200),
-        label = "compactBg"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-        animationSpec = tween(200),
-        label = "compactBorder"
-    )
-
-    Row(
-        modifier = modifier
-            .clip(shape)
-            .background(bg)
-            .border(1.dp, borderColor, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        PhosphorIcon(
-            resId = if (selected) filledIcon else regularIcon,
-            contentDescription = null,
-            tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(20.dp)
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1
-        )
     }
 }
 
@@ -601,7 +483,7 @@ private fun SectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = ChessTheme.colors.textMuted,
         letterSpacing = 1.sp
     )
 }
@@ -612,6 +494,7 @@ private fun OptionRow(
     value: String,
     onClick: () -> Unit
 ) {
+    val c = ChessTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -622,18 +505,19 @@ private fun OptionRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodyLarge,
+            color = c.textPrimary,
             modifier = Modifier.weight(1f)
         )
         Text(
             text = value,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = c.textSecondary
         )
         Spacer(Modifier.width(6.dp))
         PhosphorIcon(
             resId = R.drawable.ic_ph_caret_right_regular,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = c.textMuted,
             modifier = Modifier.size(16.dp)
         )
     }
@@ -646,14 +530,15 @@ fun ThemeSwatchCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val c = ChessTheme.colors
     val shape = RoundedCornerShape(12.dp)
     val bg by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.surfaceVariant else androidx.compose.ui.graphics.Color.Transparent,
+        targetValue = if (selected) c.cardSelectedBg else Color.Transparent,
         animationSpec = tween(180),
         label = "swatchBg"
     )
     val labelColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (selected) c.textPrimary else c.textSecondary,
         animationSpec = tween(180),
         label = "swatchLabel"
     )
@@ -671,12 +556,10 @@ fun ThemeSwatchCard(
             modifier = Modifier
                 .size(40.dp)
                 .clip(RoundedCornerShape(7.dp))
-                .then(
-                    if (selected) {
-                        Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(7.dp))
-                    } else {
-                        Modifier
-                    }
+                .border(
+                    width = if (selected) 1.5.dp else 0.75.dp,
+                    color = if (selected) c.borderSelected else c.border,
+                    shape = RoundedCornerShape(7.dp)
                 )
         ) {
             Column(modifier = Modifier.fillMaxSize()) {

@@ -20,11 +20,14 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -36,6 +39,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,14 +56,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -79,8 +86,10 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.engine.PieceType
+import com.jeysi.chess.model.AppThemeMode
 import com.jeysi.chess.model.BoardTheme
 import com.jeysi.chess.model.PieceStyle
+import com.jeysi.chess.ui.components.AnimatedSegmentedToggle
 import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.OutlineCloseButton
 import com.jeysi.chess.ui.components.PhosphorIcon
@@ -89,6 +98,8 @@ import com.jeysi.chess.ui.screens.HomeScreen
 import com.jeysi.chess.ui.screens.MultiplayerLobbyScreen
 import com.jeysi.chess.ui.screens.ThemeSwatchCard
 import com.jeysi.chess.ui.theme.AndroidChessTheme
+import com.jeysi.chess.ui.theme.ChessTheme
+import com.jeysi.chess.ui.theme.resolveIsDarkTheme
 import com.jeysi.chess.updater.GitHubUpdater
 import com.jeysi.chess.updater.UpdateState
 
@@ -100,14 +111,40 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         setContent {
-            AndroidChessTheme {
-                ChessAppRoot()
+            val vm: ChessViewModel = viewModel()
+            val uiState by vm.uiState.collectAsStateWithLifecycle()
+            val isDark = resolveIsDarkTheme(uiState.themeMode)
+
+            DisposableEffect(isDark) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (isDark) {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (isDark) {
+                        SystemBarStyle.dark(Color.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                    }
+                )
+                onDispose {}
+            }
+
+            AndroidChessTheme(themeMode = uiState.themeMode) {
+                ChessAppRoot(vm = vm, uiState = uiState)
             }
         }
     }
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.13.0" to listOf(
+        "Unified Wi-Fi/Hotspot and Bluetooth into one Multiplayer card that opens the lobby directly.",
+        "Added customizable match time controls directly inside the Multiplayer lobby (presets plus custom minutes and increment).",
+        "Turned Board Theme, 3D Chess Pieces, and 2D Chess Pieces in Settings into clean collapsible menus.",
+        "Added dedicated Light, Dark, and Auto app theme modes with tailored colors and matching system bars."
+    ),
     "v1.12.0" to listOf(
         "Replaced top-down 3D pieces with 6 front-facing 3D sculpted sets (Staunty, Maestro, Governor, Dubrovny, Fresca, Caliente) and 6 crisp 2D sets (Classic 2D, Merida, Cardinal, Kosal, Celtic, Pixel).",
         "Expanded board themes to 12 curated designs (Wood, Emerald, Slate, Obsidian, Midnight, Walnut, Marble, Crimson, Sandstone, Forest, Ocean, Carbon).",
@@ -171,9 +208,11 @@ private val APP_CHANGELOG = listOf(
 )
 
 @Composable
-private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
+private fun ChessAppRoot(
+    vm: ChessViewModel,
+    uiState: ChessUiState
+) {
     val context = LocalContext.current
-    val uiState by vm.uiState.collectAsStateWithLifecycle()
     var showSettingsScreen by remember { mutableStateOf(false) }
     var showChangelogScreen by remember { mutableStateOf(false) }
     var updateDialogDismissed by remember { mutableStateOf(false) }
@@ -209,7 +248,11 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
         }
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ChessTheme.colors.screenBg)
+    ) {
         AnimatedContent(
             targetState = uiState.screen,
             transitionSpec = {
@@ -243,6 +286,7 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
                     onSwitchTransport = vm::openMultiplayerLobby,
                     onPlayerNameChange = vm::setLocalPlayerName,
                     onSelectHostColor = vm::setPlayerColor,
+                    onSelectTimeControl = vm::setTimeControl,
                     onHostWifi = vm::hostWifiMatch,
                     onJoinWifi = vm::joinWifiMatch,
                     onHostBluetooth = vm::hostBluetoothMatch,
@@ -272,7 +316,6 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
             }
         }
 
-        // Full-screen Settings (preserves underlying screen so Back returns right where you came from)
         AnimatedVisibility(
             visible = showSettingsScreen,
             enter = slideInVertically(initialOffsetY = { it / 6 }, animationSpec = tween(240)) + fadeIn(tween(200)),
@@ -280,6 +323,7 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
         ) {
             SettingsFullScreen(
                 uiState = uiState,
+                onSelectThemeMode = vm::setThemeMode,
                 onSelectTheme = vm::setBoardTheme,
                 onSelectPieceStyle = vm::setPieceStyle,
                 onToggleCoordinates = vm::setShowCoordinates,
@@ -296,7 +340,6 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
             )
         }
 
-        // Full-screen Changelog layered above Settings so Back returns directly to Settings
         AnimatedVisibility(
             visible = showChangelogScreen,
             enter = slideInVertically(initialOffsetY = { it / 6 }, animationSpec = tween(240)) + fadeIn(tween(200)),
@@ -324,6 +367,7 @@ private fun ChessAppRoot(vm: ChessViewModel = viewModel()) {
 @Composable
 private fun SettingsFullScreen(
     uiState: ChessUiState,
+    onSelectThemeMode: (AppThemeMode) -> Unit,
     onSelectTheme: (BoardTheme) -> Unit,
     onSelectPieceStyle: (PieceStyle) -> Unit,
     onToggleCoordinates: (Boolean) -> Unit,
@@ -333,6 +377,11 @@ private fun SettingsFullScreen(
     onClose: () -> Unit
 ) {
     BackHandler(onBack = onClose)
+
+    val c = ChessTheme.colors
+    var boardExpanded by remember { mutableStateOf(false) }
+    var pieces3dExpanded by remember { mutableStateOf(false) }
+    var pieces2dExpanded by remember { mutableStateOf(false) }
 
     val isChecking = uiState.updateState is UpdateState.Checking
     val hasUpdate = uiState.updateState is UpdateState.UpdateAvailable
@@ -347,10 +396,19 @@ private fun SettingsFullScreen(
         label = "spinAngle"
     )
 
+    val switchColors = SwitchDefaults.colors(
+        checkedThumbColor = c.switchCheckedThumb,
+        checkedTrackColor = c.switchCheckedTrack,
+        checkedBorderColor = c.switchCheckedTrack,
+        uncheckedThumbColor = c.switchUncheckedThumb,
+        uncheckedTrackColor = c.switchUncheckedTrack,
+        uncheckedBorderColor = c.border
+    )
+
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground
+        color = c.screenBg,
+        contentColor = c.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -366,19 +424,19 @@ private fun SettingsFullScreen(
                 Text(
                     text = "Settings",
                     style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
+                    color = c.textPrimary,
                     modifier = Modifier.weight(1f)
                 )
                 OutlineCloseButton(onClick = onClose)
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(20.dp))
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(22.dp)
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
                 // Live interactive preview reflecting current Board Theme, Piece Style, Coordinates & Dots
                 SettingsBoardPreview(
@@ -388,96 +446,139 @@ private fun SettingsFullScreen(
                     showLegalHints = uiState.showLegalHints
                 )
 
-                // Board Theme (unified single outline)
+                // App Appearance (Auto / Light / Dark)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "BOARD THEME",
+                        text = "APPEARANCE",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = c.textMuted,
                         letterSpacing = 1.sp
                     )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
-                            .padding(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    AnimatedSegmentedToggle(
+                        options = AppThemeMode.entries,
+                        selected = uiState.themeMode,
+                        labelOf = { it.label },
+                        onSelect = onSelectThemeMode
+                    )
+                }
+
+                // Collapsible Board & Piece Customization Menus
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "BOARD & PIECES",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textMuted,
+                        letterSpacing = 1.sp
+                    )
+
+                    // Collapsible Board Theme
+                    CollapsibleSettingsMenu(
+                        title = "Board Theme",
+                        subtitle = uiState.boardTheme.displayName,
+                        expanded = boardExpanded,
+                        onToggle = { boardExpanded = !boardExpanded },
+                        leadingPreview = {
+                            Box(
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .border(0.75.dp, c.border, RoundedCornerShape(6.dp))
+                            ) {
+                                Column(Modifier.fillMaxSize()) {
+                                    Row(Modifier.weight(1f)) {
+                                        Box(Modifier.weight(1f).fillMaxSize().background(uiState.boardTheme.lightSquare))
+                                        Box(Modifier.weight(1f).fillMaxSize().background(uiState.boardTheme.darkSquare))
+                                    }
+                                    Row(Modifier.weight(1f)) {
+                                        Box(Modifier.weight(1f).fillMaxSize().background(uiState.boardTheme.darkSquare))
+                                        Box(Modifier.weight(1f).fillMaxSize().background(uiState.boardTheme.lightSquare))
+                                    }
+                                }
+                            }
+                        }
                     ) {
-                        BoardTheme.entries.chunked(3).forEach { rowThemes ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                rowThemes.forEach { theme ->
-                                    ThemeSwatchCard(
-                                        theme = theme,
-                                        selected = uiState.boardTheme == theme,
-                                        onClick = { onSelectTheme(theme) },
-                                        modifier = Modifier.weight(1f)
-                                    )
+                        Column(
+                            modifier = Modifier.padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            BoardTheme.entries.chunked(3).forEach { rowThemes ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    rowThemes.forEach { theme ->
+                                        ThemeSwatchCard(
+                                            theme = theme,
+                                            selected = uiState.boardTheme == theme,
+                                            onClick = { onSelectTheme(theme) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // 3D Sculpted Front-Facing Piece Sets (unified single outline)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "3D CHESS PIECES",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        letterSpacing = 1.sp
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
-                            .padding(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    // Collapsible 3D Chess Pieces
+                    val active3dStyle = if (uiState.pieceStyle.is3D) uiState.pieceStyle else PieceStyle.STAUNTY
+                    CollapsibleSettingsMenu(
+                        title = "3D Chess Pieces",
+                        subtitle = if (uiState.pieceStyle.is3D) uiState.pieceStyle.displayName else "6 sets",
+                        expanded = pieces3dExpanded,
+                        onToggle = { pieces3dExpanded = !pieces3dExpanded },
+                        leadingPreview = {
+                            ChessPieceGraphic(
+                                piece = Piece(PieceType.KNIGHT, PieceColor.WHITE),
+                                style = active3dStyle,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                     ) {
-                        PieceStyle.entries.filter { it.is3D }.chunked(3).forEach { rowStyles ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                rowStyles.forEach { style ->
-                                    PieceStyleSwatch(
-                                        style = style,
-                                        selected = uiState.pieceStyle == style,
-                                        onClick = { onSelectPieceStyle(style) },
-                                        modifier = Modifier.weight(1f)
-                                    )
+                        Column(
+                            modifier = Modifier.padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            PieceStyle.entries.filter { it.is3D }.chunked(3).forEach { rowStyles ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    rowStyles.forEach { style ->
+                                        PieceStyleSwatch(
+                                            style = style,
+                                            selected = uiState.pieceStyle == style,
+                                            onClick = { onSelectPieceStyle(style) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
 
-                // 2D Classic & Modern Piece Sets (unified single outline)
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "2D CHESS PIECES",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        letterSpacing = 1.sp
-                    )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
-                            .padding(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    // Collapsible 2D Chess Pieces
+                    val active2dStyle = if (!uiState.pieceStyle.is3D) uiState.pieceStyle else PieceStyle.CBURNETT
+                    CollapsibleSettingsMenu(
+                        title = "2D Chess Pieces",
+                        subtitle = if (!uiState.pieceStyle.is3D) uiState.pieceStyle.displayName else "6 sets",
+                        expanded = pieces2dExpanded,
+                        onToggle = { pieces2dExpanded = !pieces2dExpanded },
+                        leadingPreview = {
+                            ChessPieceGraphic(
+                                piece = Piece(PieceType.QUEEN, PieceColor.BLACK),
+                                style = active2dStyle,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                     ) {
-                        PieceStyle.entries.filter { !it.is3D }.chunked(3).forEach { rowStyles ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                rowStyles.forEach { style ->
-                                    PieceStyleSwatch(
-                                        style = style,
-                                        selected = uiState.pieceStyle == style,
-                                        onClick = { onSelectPieceStyle(style) },
-                                        modifier = Modifier.weight(1f)
-                                    )
+                        Column(
+                            modifier = Modifier.padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            PieceStyle.entries.filter { !it.is3D }.chunked(3).forEach { rowStyles ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    rowStyles.forEach { style ->
+                                        PieceStyleSwatch(
+                                            style = style,
+                                            selected = uiState.pieceStyle == style,
+                                            onClick = { onSelectPieceStyle(style) },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -489,15 +590,15 @@ private fun SettingsFullScreen(
                     Text(
                         text = "DISPLAY",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = c.textMuted,
                         letterSpacing = 1.sp
                     )
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                            .background(c.cardBg)
+                            .border(1.dp, c.border, RoundedCornerShape(18.dp))
                             .padding(horizontal = 16.dp)
                     ) {
                         Row(
@@ -509,16 +610,17 @@ private fun SettingsFullScreen(
                             Text(
                                 text = "Coordinates",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = c.textPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                             Switch(
                                 checked = uiState.showCoordinates,
-                                onCheckedChange = onToggleCoordinates
+                                onCheckedChange = onToggleCoordinates,
+                                colors = switchColors
                             )
                         }
 
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
 
                         Row(
                             modifier = Modifier
@@ -529,12 +631,13 @@ private fun SettingsFullScreen(
                             Text(
                                 text = "Legal Move Dots",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = c.textPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                             Switch(
                                 checked = uiState.showLegalHints,
-                                onCheckedChange = onToggleLegalHints
+                                onCheckedChange = onToggleLegalHints,
+                                colors = switchColors
                             )
                         }
                     }
@@ -545,15 +648,15 @@ private fun SettingsFullScreen(
                     Text(
                         text = "APP",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = c.textMuted,
                         letterSpacing = 1.sp
                     )
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                            .background(c.cardBg)
+                            .border(1.dp, c.border, RoundedCornerShape(18.dp))
                             .padding(horizontal = 16.dp)
                     ) {
                         Row(
@@ -566,25 +669,25 @@ private fun SettingsFullScreen(
                             PhosphorIcon(
                                 resId = R.drawable.ic_ph_list_bullets_regular,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = c.iconDefault,
                                 modifier = Modifier.size(19.dp)
                             )
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 text = "Changelog",
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = c.textPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                             PhosphorIcon(
                                 resId = R.drawable.ic_ph_caret_right_regular,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = c.textMuted,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
 
-                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
 
                         Row(
                             modifier = Modifier
@@ -601,11 +704,7 @@ private fun SettingsFullScreen(
                                         R.drawable.ic_ph_arrows_clockwise_regular
                                     },
                                     contentDescription = null,
-                                    tint = if (isChecking || hasUpdate) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
+                                    tint = if (isChecking || hasUpdate) c.iconActive else c.iconDefault,
                                     modifier = Modifier
                                         .size(19.dp)
                                         .rotate(if (isChecking) spinAngle else 0f)
@@ -616,7 +715,7 @@ private fun SettingsFullScreen(
                                             .align(Alignment.TopEnd)
                                             .size(7.dp)
                                             .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.error)
+                                            .background(c.danger)
                                     )
                                 }
                             }
@@ -628,13 +727,13 @@ private fun SettingsFullScreen(
                                     else -> "Check for Updates"
                                 },
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = c.textPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
                                 text = "v${BuildConfig.VERSION_NAME}",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = c.textSecondary
                             )
                         }
                     }
@@ -647,12 +746,82 @@ private fun SettingsFullScreen(
 }
 
 @Composable
+private fun CollapsibleSettingsMenu(
+    title: String,
+    subtitle: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    leadingPreview: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val c = ChessTheme.colors
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 90f else 0f,
+        animationSpec = tween(220),
+        label = "collapsibleChevron"
+    )
+    val shape = RoundedCornerShape(18.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(c.cardBg)
+            .border(1.dp, c.border, shape)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            leadingPreview()
+            Spacer(Modifier.width(12.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = c.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = c.textSecondary
+            )
+            Spacer(Modifier.width(8.dp))
+            PhosphorIcon(
+                resId = R.drawable.ic_ph_caret_right_regular,
+                contentDescription = if (expanded) "Collapse" else "Expand",
+                tint = c.textMuted,
+                modifier = Modifier
+                    .size(16.dp)
+                    .rotate(chevronRotation)
+            )
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                content()
+            }
+        }
+    }
+}
+
+@Composable
 private fun SettingsBoardPreview(
     boardTheme: BoardTheme,
     pieceStyle: PieceStyle,
     showCoordinates: Boolean,
     showLegalHints: Boolean
 ) {
+    val c = ChessTheme.colors
     val previewRows = listOf(
         listOf(
             Piece(PieceType.ROOK, PieceColor.BLACK),
@@ -674,14 +843,14 @@ private fun SettingsBoardPreview(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+            .border(1.dp, c.border, RoundedCornerShape(20.dp))
     ) {
         previewRows.forEachIndexed { r, rowPieces ->
             Row(modifier = Modifier.fillMaxWidth().height(72.dp)) {
-                rowPieces.forEachIndexed { c, piece ->
-                    val isLight = (r + c) % 2 == 0
+                rowPieces.forEachIndexed { col, piece ->
+                    val isLight = (r + col) % 2 == 0
                     val sqColor by animateColorAsState(
-                        targetValue = if (r == 1 && c == 2) {
+                        targetValue = if (r == 1 && col == 2) {
                             boardTheme.lastMoveLight
                         } else if (isLight) {
                             boardTheme.lightSquare
@@ -715,7 +884,7 @@ private fun SettingsBoardPreview(
                             )
                         }
 
-                        if (showCoordinates && c == 0) {
+                        if (showCoordinates && col == 0) {
                             Text(
                                 text = ranks[r],
                                 style = MaterialTheme.typography.labelSmall,
@@ -728,7 +897,7 @@ private fun SettingsBoardPreview(
                         }
                         if (showCoordinates && r == 1) {
                             Text(
-                                text = files[c],
+                                text = files[col],
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = coordColor,
@@ -751,14 +920,15 @@ private fun PieceStyleSwatch(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val c = ChessTheme.colors
     val shape = RoundedCornerShape(12.dp)
     val bg by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.surfaceVariant else androidx.compose.ui.graphics.Color.Transparent,
+        targetValue = if (selected) c.cardSelectedBg else androidx.compose.ui.graphics.Color.Transparent,
         animationSpec = tween(180),
         label = "pieceStyleBg"
     )
     val labelColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        targetValue = if (selected) c.textPrimary else c.textSecondary,
         animationSpec = tween(180),
         label = "pieceStyleLabel"
     )
@@ -798,11 +968,12 @@ private fun PieceStyleSwatch(
 @Composable
 private fun ChangelogFullScreen(onClose: () -> Unit) {
     BackHandler(onBack = onClose)
+    val c = ChessTheme.colors
 
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background,
-        contentColor = MaterialTheme.colorScheme.onBackground
+        color = c.screenBg,
+        contentColor = c.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -819,13 +990,13 @@ private fun ChangelogFullScreen(onClose: () -> Unit) {
                     Text(
                         text = "CHANGELOG",
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = c.textMuted,
                         letterSpacing = 1.sp
                     )
                     Text(
                         text = "Version History",
                         style = MaterialTheme.typography.headlineMedium,
-                        color = MaterialTheme.colorScheme.onBackground
+                        color = c.textPrimary
                     )
                 }
                 OutlineCloseButton(onClick = onClose)
@@ -844,8 +1015,8 @@ private fun ChangelogFullScreen(onClose: () -> Unit) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.surface)
-                            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                            .background(c.cardBg)
+                            .border(1.dp, c.border, RoundedCornerShape(18.dp))
                             .padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -858,16 +1029,16 @@ private fun ChangelogFullScreen(onClose: () -> Unit) {
                                 text = version,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = c.textPrimary
                             )
                             if (index == 0) {
                                 Text(
                                     text = "Latest",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onPrimary,
+                                    color = c.accentFg,
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.primary)
+                                        .background(c.accentBg)
                                         .padding(horizontal = 9.dp, vertical = 3.dp)
                                 )
                             }
@@ -876,7 +1047,7 @@ private fun ChangelogFullScreen(onClose: () -> Unit) {
                             Text(
                                 text = "•  $bullet",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = c.textSecondary
                             )
                         }
                     }
@@ -893,6 +1064,7 @@ private fun UpdateDialogHost(
     onDownload: (com.jeysi.chess.updater.ReleaseInfo) -> Unit,
     onDismissLater: () -> Unit
 ) {
+    val c = ChessTheme.colors
     val context = LocalContext.current
 
     when (updateState) {
@@ -901,11 +1073,15 @@ private fun UpdateDialogHost(
         is UpdateState.UpToDate -> {
             AlertDialog(
                 onDismissRequest = onDismissLater,
-                containerColor = MaterialTheme.colorScheme.surface,
+                containerColor = c.cardBg,
+                titleContentColor = c.textPrimary,
+                textContentColor = c.textSecondary,
                 title = { Text("Up to Date") },
                 text = { Text("Chess v${updateState.currentVersion} is the latest version.") },
                 confirmButton = {
-                    TextButton(onClick = onDismissLater, shape = CircleShape) { Text("OK") }
+                    TextButton(onClick = onDismissLater, shape = CircleShape) {
+                        Text("OK", color = c.textPrimary)
+                    }
                 }
             )
         }
@@ -915,7 +1091,9 @@ private fun UpdateDialogHost(
             val cleanLines = remember(rel.releaseNotes) { formatUpdateNotes(rel.releaseNotes) }
             AlertDialog(
                 onDismissRequest = onDismissLater,
-                containerColor = MaterialTheme.colorScheme.surface,
+                containerColor = c.cardBg,
+                titleContentColor = c.textPrimary,
+                textContentColor = c.textSecondary,
                 title = { Text("Update ${rel.tagName}") },
                 text = {
                     Column(
@@ -926,17 +1104,22 @@ private fun UpdateDialogHost(
                             Text(
                                 text = "• $line",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = c.textSecondary
                             )
                         }
                     }
                 },
                 confirmButton = {
                     if (rel.apkDownloadUrl != null) {
-                        Button(shape = CircleShape, onClick = { onDownload(rel) }) { Text("Update") }
+                        Button(
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
+                            onClick = { onDownload(rel) }
+                        ) { Text("Update") }
                     } else {
                         Button(
                             shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
                             onClick = {
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(rel.htmlUrl))
                                 context.startActivity(intent)
@@ -946,7 +1129,9 @@ private fun UpdateDialogHost(
                     }
                 },
                 dismissButton = {
-                    TextButton(shape = CircleShape, onClick = onDismissLater) { Text("Later") }
+                    TextButton(shape = CircleShape, onClick = onDismissLater) {
+                        Text("Later", color = c.textSecondary)
+                    }
                 }
             )
         }
@@ -954,16 +1139,21 @@ private fun UpdateDialogHost(
         is UpdateState.Downloading -> {
             AlertDialog(
                 onDismissRequest = {},
-                containerColor = MaterialTheme.colorScheme.surface,
+                containerColor = c.cardBg,
+                titleContentColor = c.textPrimary,
+                textContentColor = c.textSecondary,
                 title = { Text("Downloading ${updateState.release.tagName}") },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(
                             text = "${updateState.progressPercent}%",
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            color = c.textPrimary
                         )
                         LinearProgressIndicator(
                             progress = { updateState.progressPercent / 100f },
+                            color = c.accentBg,
+                            trackColor = c.border,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -975,7 +1165,9 @@ private fun UpdateDialogHost(
         is UpdateState.ReadyToInstall -> {
             AlertDialog(
                 onDismissRequest = onDismissLater,
-                containerColor = MaterialTheme.colorScheme.surface,
+                containerColor = c.cardBg,
+                titleContentColor = c.textPrimary,
+                textContentColor = c.textSecondary,
                 title = { Text("Ready to Install") },
                 text = {
                     Text("Version ${updateState.release.versionName} is downloaded.")
@@ -983,13 +1175,16 @@ private fun UpdateDialogHost(
                 confirmButton = {
                     Button(
                         shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
                         onClick = {
                             GitHubUpdater.launchApkInstaller(context, updateState.apkFile)
                         }
                     ) { Text("Install") }
                 },
                 dismissButton = {
-                    TextButton(shape = CircleShape, onClick = onDismissLater) { Text("Close") }
+                    TextButton(shape = CircleShape, onClick = onDismissLater) {
+                        Text("Close", color = c.textSecondary)
+                    }
                 }
             )
         }
@@ -997,11 +1192,15 @@ private fun UpdateDialogHost(
         is UpdateState.Error -> {
             AlertDialog(
                 onDismissRequest = onDismissLater,
-                containerColor = MaterialTheme.colorScheme.surface,
+                containerColor = c.cardBg,
+                titleContentColor = c.textPrimary,
+                textContentColor = c.textSecondary,
                 title = { Text("Update Check") },
                 text = { Text(updateState.message) },
                 confirmButton = {
-                    TextButton(onClick = onDismissLater, shape = CircleShape) { Text("OK") }
+                    TextButton(onClick = onDismissLater, shape = CircleShape) {
+                        Text("OK", color = c.textPrimary)
+                    }
                 }
             )
         }

@@ -13,9 +13,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -26,9 +30,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -36,6 +45,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -49,8 +59,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.jeysi.chess.R
 import com.jeysi.chess.engine.PieceColor
+import com.jeysi.chess.model.TimeControl
+import com.jeysi.chess.model.TimeControlCategory
+import com.jeysi.chess.ui.theme.ChessTheme
 import kotlinx.coroutines.launch
 
 /**
@@ -62,12 +76,13 @@ fun AnimatedIconButton(
     contentDescription: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    tint: Color = ChessTheme.colors.iconDefault,
     iconSize: Dp = 21.dp,
     touchSize: Dp = 42.dp,
     clickRotationDelta: Float = 0f,
     outlined: Boolean = false
 ) {
+    val c = ChessTheme.colors
     val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -91,8 +106,8 @@ fun AnimatedIconButton(
             .then(
                 if (outlined) {
                     Modifier
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        .background(c.cardBg)
+                        .border(1.dp, c.border, CircleShape)
                 } else {
                     Modifier
                 }
@@ -140,7 +155,7 @@ fun OutlineCloseButton(
         resId = R.drawable.ic_ph_x_regular,
         contentDescription = "Close",
         onClick = onClick,
-        tint = MaterialTheme.colorScheme.onSurface,
+        tint = ChessTheme.colors.textPrimary,
         iconSize = 16.dp,
         touchSize = 36.dp,
         clickRotationDelta = 90f,
@@ -157,6 +172,7 @@ fun SmoothBottomSheet(
     headerAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val c = ChessTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var entered by remember { mutableStateOf(false) }
@@ -189,7 +205,8 @@ fun SmoothBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = c.cardBg,
+        contentColor = c.textPrimary,
         shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
         dragHandle = {
             Box(
@@ -197,7 +214,7 @@ fun SmoothBottomSheet(
                     .padding(top = 12.dp, bottom = 6.dp)
                     .size(width = 36.dp, height = 4.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outline)
+                    .background(c.border)
             )
         }
     ) {
@@ -217,6 +234,7 @@ fun SmoothBottomSheet(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleLarge,
+                    color = c.textPrimary,
                     modifier = Modifier.weight(1f)
                 )
                 if (headerAction != null) {
@@ -237,6 +255,7 @@ fun AnimatedColorToggle(
     onSelect: (PieceColor) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val c = ChessTheme.colors
     val pillWidth = 64.dp
     val totalWidth = pillWidth * 2 + 6.dp
     val thumbOffset by animateDpAsState(
@@ -248,20 +267,12 @@ fun AnimatedColorToggle(
         label = "colorToggleSlide"
     )
     val whiteTextColor by animateColorAsState(
-        targetValue = if (selected == PieceColor.WHITE) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+        targetValue = if (selected == PieceColor.WHITE) c.accentFg else c.textSecondary,
         animationSpec = tween(180),
         label = "whiteLabelColor"
     )
     val blackTextColor by animateColorAsState(
-        targetValue = if (selected == PieceColor.BLACK) {
-            MaterialTheme.colorScheme.onPrimary
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        },
+        targetValue = if (selected == PieceColor.BLACK) c.accentFg else c.textSecondary,
         animationSpec = tween(180),
         label = "blackLabelColor"
     )
@@ -271,8 +282,8 @@ fun AnimatedColorToggle(
             .width(totalWidth)
             .height(34.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.background)
-            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            .background(c.toggleTrackBg)
+            .border(1.dp, c.border, CircleShape)
             .padding(3.dp)
     ) {
         Box(
@@ -281,7 +292,7 @@ fun AnimatedColorToggle(
                 .width(pillWidth)
                 .fillMaxHeight()
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
+                .background(c.accentBg)
         )
 
         Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
@@ -320,5 +331,290 @@ fun AnimatedColorToggle(
                 )
             }
         }
+    }
+}
+
+@Composable
+fun <T> AnimatedSegmentedToggle(
+    options: List<T>,
+    selected: T,
+    labelOf: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = ChessTheme.colors
+    val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(42.dp)
+            .clip(CircleShape)
+            .background(c.toggleTrackBg)
+            .border(1.dp, c.border, CircleShape)
+            .padding(3.dp)
+    ) {
+        val segmentWidth = maxWidth / options.size.coerceAtLeast(1)
+        val thumbOffset by animateDpAsState(
+            targetValue = segmentWidth * selectedIndex,
+            animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+            label = "segmentedSlide"
+        )
+
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(c.accentBg)
+        )
+
+        Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+            options.forEach { option ->
+                val isSel = option == selected
+                val labelColor by animateColorAsState(
+                    targetValue = if (isSel) c.accentFg else c.textSecondary,
+                    animationSpec = tween(180),
+                    label = "segLabelColor"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelect(option) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = labelOf(option),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                        color = labelColor
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TimeControlSheet(
+    selected: TimeControl,
+    onSelect: (TimeControl) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val c = ChessTheme.colors
+    var customMinutes by remember(selected.id) {
+        mutableIntStateOf(if (selected.isUnlimited) 10 else selected.initialMinutes.coerceIn(1, 180))
+    }
+    var customIncrement by remember(selected.id) {
+        mutableIntStateOf(selected.incrementSeconds.coerceIn(0, 60))
+    }
+
+    SmoothBottomSheet(
+        title = "Time Control",
+        onDismiss = onDismiss
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            TimeControlCategory.entries.forEach { category ->
+                val items = TimeControl.presets.filter { it.category == category }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = category.label.uppercase(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textMuted,
+                        letterSpacing = 1.sp
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items.forEach { tc ->
+                            val isSel = selected.id == tc.id
+                            Box(
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(if (isSel) c.accentBg else c.cardElevatedBg)
+                                    .border(1.dp, if (isSel) c.accentBg else c.border, CircleShape)
+                                    .clickable {
+                                        onSelect(tc)
+                                        onDismiss()
+                                    }
+                                    .padding(horizontal = 18.dp, vertical = 9.dp)
+                            ) {
+                                Text(
+                                    text = tc.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isSel) c.accentFg else c.textPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+
+            // Custom Time Builder
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "CUSTOM",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = c.textMuted,
+                    letterSpacing = 1.sp
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(c.screenBg)
+                        .border(1.dp, c.border, RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CustomTimeStepperRow(
+                        label = "Minutes per side",
+                        valueText = "$customMinutes min",
+                        canDecrease = customMinutes > 1,
+                        canIncrease = customMinutes < 180,
+                        onDecrease = {
+                            val step = when {
+                                customMinutes > 60 -> 10
+                                customMinutes > 20 -> 5
+                                else -> 1
+                            }
+                            customMinutes = (customMinutes - step).coerceAtLeast(1)
+                        },
+                        onIncrease = {
+                            val step = when {
+                                customMinutes >= 60 -> 10
+                                customMinutes >= 20 -> 5
+                                else -> 1
+                            }
+                            customMinutes = (customMinutes + step).coerceAtMost(180)
+                        }
+                    )
+
+                    HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+
+                    CustomTimeStepperRow(
+                        label = "Increment per move",
+                        valueText = "+${customIncrement} sec",
+                        canDecrease = customIncrement > 0,
+                        canIncrease = customIncrement < 60,
+                        onDecrease = {
+                            val step = if (customIncrement > 15) 5 else 1
+                            customIncrement = (customIncrement - step).coerceAtLeast(0)
+                        },
+                        onIncrease = {
+                            val step = if (customIncrement >= 15) 5 else 1
+                            customIncrement = (customIncrement + step).coerceAtMost(60)
+                        }
+                    )
+
+                    Button(
+                        onClick = {
+                            onSelect(TimeControl.custom(customMinutes, customIncrement))
+                            onDismiss()
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.accentBg,
+                            contentColor = c.accentFg
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Text(
+                            text = "Use ${customMinutes}+${customIncrement}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomTimeStepperRow(
+    label: String,
+    valueText: String,
+    canDecrease: Boolean,
+    canIncrease: Boolean,
+    onDecrease: () -> Unit,
+    onIncrease: () -> Unit
+) {
+    val c = ChessTheme.colors
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.textPrimary
+            )
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = c.textSecondary
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            StepperCircleButton(
+                symbol = "−",
+                enabled = canDecrease,
+                onClick = onDecrease
+            )
+            StepperCircleButton(
+                symbol = "+",
+                enabled = canIncrease,
+                onClick = onIncrease
+            )
+        }
+    }
+}
+
+@Composable
+private fun StepperCircleButton(
+    symbol: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val c = ChessTheme.colors
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .alpha(if (enabled) 1f else 0.35f)
+            .clip(CircleShape)
+            .background(c.cardBg)
+            .border(1.dp, c.border, CircleShape)
+            .clickable(enabled = enabled, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = symbol,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = c.textPrimary
+        )
     }
 }

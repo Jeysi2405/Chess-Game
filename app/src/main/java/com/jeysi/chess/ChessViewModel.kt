@@ -14,6 +14,7 @@ import com.jeysi.chess.engine.Move
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.engine.PieceType
 import com.jeysi.chess.engine.Square
+import com.jeysi.chess.model.AppThemeMode
 import com.jeysi.chess.model.BoardTheme
 import com.jeysi.chess.model.GameMode
 import com.jeysi.chess.model.NewGameConfig
@@ -49,6 +50,7 @@ data class ChessUiState(
     val screen: AppScreen = AppScreen.HOME,
     val backStack: List<AppScreen> = listOf(AppScreen.HOME),
     val config: NewGameConfig = NewGameConfig(),
+    val themeMode: AppThemeMode = AppThemeMode.AUTO,
     val boardTheme: BoardTheme = BoardTheme.EMERALD,
     val pieceStyle: PieceStyle = PieceStyle.STAUNTY,
     val showCoordinates: Boolean = true,
@@ -101,6 +103,14 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _uiState = MutableStateFlow(
         ChessUiState(
+            config = NewGameConfig(
+                timeControl = TimeControl.byId(
+                    prefs.getString("time_control_id", TimeControl.default.id) ?: TimeControl.default.id
+                )
+            ),
+            themeMode = runCatching {
+                AppThemeMode.valueOf(prefs.getString("app_theme_mode", AppThemeMode.AUTO.name)!!)
+            }.getOrDefault(AppThemeMode.AUTO),
             boardTheme = runCatching {
                 BoardTheme.valueOf(prefs.getString("board_theme", BoardTheme.EMERALD.name)!!)
             }.getOrDefault(BoardTheme.EMERALD),
@@ -115,6 +125,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     )
     val uiState: StateFlow<ChessUiState> = _uiState.asStateFlow()
 
+    private var lastLocalMode: GameMode = GameMode.VS_AI
     private var aiJob: Job? = null
     private var hintJob: Job? = null
     private var clockJob: Job? = null
@@ -161,6 +172,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     // --- Settings & Setup ---
 
     fun setGameMode(mode: GameMode) {
+        if (mode == GameMode.VS_AI || mode == GameMode.PASS_AND_PLAY) {
+            lastLocalMode = mode
+        }
         _uiState.update { it.copy(config = it.config.copy(mode = mode)) }
     }
 
@@ -173,7 +187,13 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setTimeControl(tc: TimeControl) {
+        prefs.edit().putString("time_control_id", tc.id).apply()
         _uiState.update { it.copy(config = it.config.copy(timeControl = tc)) }
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        prefs.edit().putString("app_theme_mode", mode.name).apply()
+        _uiState.update { it.copy(themeMode = mode) }
     }
 
     fun setBoardTheme(theme: BoardTheme) {
@@ -252,6 +272,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 screen = target,
                 backStack = previousStack,
+                config = if (target == AppScreen.HOME && it.isMultiplayer) {
+                    it.config.copy(mode = lastLocalMode)
+                } else {
+                    it.config
+                },
                 selectedSquare = null,
                 legalMovesForSelection = emptyList(),
                 pendingPromotion = null,

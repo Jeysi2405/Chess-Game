@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,12 +26,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -62,6 +65,8 @@ import com.jeysi.chess.multiplayer.MultiplayerTransportType
 import com.jeysi.chess.ui.components.AnimatedColorToggle
 import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.PhosphorIcon
+import com.jeysi.chess.ui.components.TimeControlSheet
+import com.jeysi.chess.ui.theme.ChessTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,6 +76,7 @@ fun MultiplayerLobbyScreen(
     onSwitchTransport: (MultiplayerTransportType) -> Unit,
     onPlayerNameChange: (String) -> Unit,
     onSelectHostColor: (PieceColor) -> Unit,
+    onSelectTimeControl: (TimeControl) -> Unit,
     onHostWifi: () -> Unit,
     onJoinWifi: (String) -> Unit,
     onHostBluetooth: () -> Unit,
@@ -78,9 +84,11 @@ fun MultiplayerLobbyScreen(
     onCancelConnection: () -> Unit,
     onBack: () -> Unit
 ) {
+    val c = ChessTheme.colors
     val context = LocalContext.current
     var directIp by remember { mutableStateOf(multiplayer.guessHotspotHostIp()) }
     var hasBtPerm by remember { mutableStateOf(BluetoothTransport.hasPermissions(context)) }
+    var showTimeSheet by remember { mutableStateOf(false) }
     val localIps = remember(uiState.connectionState) { multiplayer.getLocalIps() }
 
     val btPermLauncher = rememberLauncherForActivityResult(
@@ -104,17 +112,32 @@ fun MultiplayerLobbyScreen(
 
     BackHandler(onBack = onBack)
 
+    val textFieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = c.textPrimary,
+        unfocusedTextColor = c.textPrimary,
+        focusedBorderColor = c.borderSelected,
+        unfocusedBorderColor = c.border,
+        focusedLabelColor = c.textPrimary,
+        unfocusedLabelColor = c.textSecondary,
+        cursorColor = c.textPrimary,
+        focusedContainerColor = c.screenBg,
+        unfocusedContainerColor = c.screenBg
+    )
+
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = c.screenBg,
+        contentColor = c.textPrimary,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = c.screenBg,
+                    titleContentColor = c.textPrimary
                 ),
                 title = {
                     Text(
                         text = "Multiplayer",
-                        style = MaterialTheme.typography.titleLarge
+                        style = MaterialTheme.typography.titleLarge,
+                        color = c.textPrimary
                     )
                 },
                 navigationIcon = {
@@ -122,7 +145,7 @@ fun MultiplayerLobbyScreen(
                         resId = R.drawable.ic_ph_arrow_left_regular,
                         contentDescription = "Back",
                         onClick = onBack,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = c.iconDefault,
                         iconSize = 21.dp,
                         modifier = Modifier.padding(start = 4.dp)
                     )
@@ -137,15 +160,15 @@ fun MultiplayerLobbyScreen(
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Pill transport switcher
+            // Pill transport switcher (Hotspot / Wi-Fi | Bluetooth)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                    .background(c.cardBg)
+                    .border(1.dp, c.border, CircleShape)
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -161,10 +184,7 @@ fun MultiplayerLobbyScreen(
                         modifier = Modifier
                             .weight(1f)
                             .clip(CircleShape)
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.surface
-                            )
+                            .background(if (selected) c.accentBg else c.cardBg)
                             .clickable { onSwitchTransport(type) }
                             .padding(vertical = 10.dp),
                         horizontalArrangement = Arrangement.Center,
@@ -173,11 +193,7 @@ fun MultiplayerLobbyScreen(
                         PhosphorIcon(
                             resId = iconRes,
                             contentDescription = null,
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
+                            tint = if (selected) c.accentFg else c.iconDefault,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(Modifier.width(6.dp))
@@ -185,11 +201,7 @@ fun MultiplayerLobbyScreen(
                             text = type.label,
                             style = MaterialTheme.typography.labelLarge,
                             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            color = if (selected) {
-                                MaterialTheme.colorScheme.onPrimary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
+                            color = if (selected) c.accentFg else c.textSecondary
                         )
                     }
                 }
@@ -199,9 +211,9 @@ fun MultiplayerLobbyScreen(
             when (val conn = uiState.connectionState) {
                 is ConnectionState.Hosting -> {
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = c.cardSelectedBg,
                         shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                        modifier = Modifier.border(1.dp, c.border, RoundedCornerShape(18.dp))
                     ) {
                         Row(
                             modifier = Modifier
@@ -209,31 +221,36 @@ fun MultiplayerLobbyScreen(
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = c.accentBg
+                            )
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Waiting for opponent…",
                                     style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.Medium,
+                                    color = c.textPrimary
                                 )
                                 Text(
                                     text = conn.localInfo,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = c.textSecondary
                                 )
                             }
                             TextButton(onClick = onCancelConnection, shape = CircleShape) {
-                                Text("Stop")
+                                Text("Stop", color = c.textPrimary)
                             }
                         }
                     }
                 }
                 is ConnectionState.Connecting -> {
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = c.cardSelectedBg,
                         shape = RoundedCornerShape(18.dp),
-                        modifier = Modifier.border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                        modifier = Modifier.border(1.dp, c.border, RoundedCornerShape(18.dp))
                     ) {
                         Row(
                             modifier = Modifier
@@ -241,27 +258,32 @@ fun MultiplayerLobbyScreen(
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = c.accentBg
+                            )
                             Spacer(Modifier.width(12.dp))
                             Text(
                                 text = "Connecting to ${conn.targetName}…",
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = c.textPrimary,
                                 modifier = Modifier.weight(1f)
                             )
                             TextButton(onClick = onCancelConnection, shape = CircleShape) {
-                                Text("Cancel")
+                                Text("Cancel", color = c.textPrimary)
                             }
                         }
                     }
                 }
                 is ConnectionState.Error -> {
                     Surface(
-                        color = MaterialTheme.colorScheme.errorContainer,
+                        color = c.dangerBg,
                         shape = RoundedCornerShape(16.dp)
                     ) {
                         Text(
                             text = conn.message,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = c.dangerFg,
                             style = MaterialTheme.typography.bodySmall,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -272,15 +294,15 @@ fun MultiplayerLobbyScreen(
                 else -> Unit
             }
 
-            // Player Name & Host Side in outlined Bento surface
+            // Player Name, Customizable Match Time & Host Side
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(20.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+                    .background(c.cardBg)
+                    .border(1.dp, c.border, RoundedCornerShape(20.dp))
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
                     value = uiState.localPlayerName,
@@ -288,21 +310,68 @@ fun MultiplayerLobbyScreen(
                     label = { Text("Display Name") },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
+                    colors = textFieldColors,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+
+                // Customizable Match Time row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { showTimeSheet = true }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Time Control",
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = c.textPrimary
+                        )
+                        Text(
+                            text = "Tap to customize match clock",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.textSecondary
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(c.cardElevatedBg)
+                            .border(1.dp, c.border, CircleShape)
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = uiState.config.timeControl.shortSummary(),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.textPrimary
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    PhosphorIcon(
+                        resId = R.drawable.ic_ph_caret_right_regular,
+                        contentDescription = null,
+                        tint = c.textMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Host plays", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = "Time · ${uiState.config.timeControl.shortSummary()}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "Host plays",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = c.textPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
                     AnimatedColorToggle(
                         selected = uiState.config.playerColor,
                         onSelect = onSelectHostColor
@@ -316,6 +385,7 @@ fun MultiplayerLobbyScreen(
                     directIp = directIp,
                     onDirectIpChange = { directIp = it },
                     discoveredPeers = uiState.wifiPeers,
+                    textFieldColors = textFieldColors,
                     onHostWifi = onHostWifi,
                     onJoinWifi = onJoinWifi
                 )
@@ -344,6 +414,14 @@ fun MultiplayerLobbyScreen(
             Spacer(Modifier.height(12.dp))
         }
     }
+
+    if (showTimeSheet) {
+        TimeControlSheet(
+            selected = uiState.config.timeControl,
+            onSelect = onSelectTimeControl,
+            onDismiss = { showTimeSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -351,7 +429,7 @@ private fun LobbySectionLabel(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = ChessTheme.colors.textMuted,
         letterSpacing = 1.sp
     )
 }
@@ -362,15 +440,18 @@ private fun HotspotWifiBentoSection(
     directIp: String,
     onDirectIpChange: (String) -> Unit,
     discoveredPeers: List<DiscoveredPeer>,
+    textFieldColors: androidx.compose.material3.TextFieldColors,
     onHostWifi: () -> Unit,
     onJoinWifi: (String) -> Unit
 ) {
+    val c = ChessTheme.colors
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+            .background(c.cardBg)
+            .border(1.dp, c.border, RoundedCornerShape(20.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -379,17 +460,21 @@ private fun HotspotWifiBentoSection(
             Text(
                 text = "Your IP · ${localIps.joinToString(", ")}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = c.textSecondary
             )
         }
         Button(
             onClick = onHostWifi,
             shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = c.accentBg,
+                contentColor = c.accentFg
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
         ) {
-            Text("Host Match")
+            Text("Host Match", fontWeight = FontWeight.SemiBold)
         }
     }
 
@@ -397,8 +482,8 @@ private fun HotspotWifiBentoSection(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+            .background(c.cardBg)
+            .border(1.dp, c.border, RoundedCornerShape(20.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -408,7 +493,7 @@ private fun HotspotWifiBentoSection(
             Text(
                 text = "Listening on local Wi-Fi / hotspot…",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = c.textSecondary
             )
         } else {
             discoveredPeers.forEachIndexed { idx, peer ->
@@ -420,19 +505,29 @@ private fun HotspotWifiBentoSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(peer.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                         Text(
-                            text = "${peer.address} · ${tc.label}",
+                            text = peer.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = c.textPrimary
+                        )
+                        Text(
+                            text = "${peer.address} · ${tc.shortSummary()}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = c.textSecondary
                         )
                     }
-                    OutlinedButton(shape = CircleShape, onClick = { onJoinWifi(peer.address) }) {
+                    OutlinedButton(
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, c.border),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                        onClick = { onJoinWifi(peer.address) }
+                    ) {
                         Text("Join")
                     }
                 }
                 if (idx < discoveredPeers.lastIndex) {
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                 }
             }
         }
@@ -447,11 +542,14 @@ private fun HotspotWifiBentoSection(
                 label = { Text("Host IP") },
                 singleLine = true,
                 shape = RoundedCornerShape(14.dp),
+                colors = textFieldColors,
                 modifier = Modifier.weight(1f)
             )
             OutlinedButton(
                 onClick = { onJoinWifi(directIp) },
                 shape = CircleShape,
+                border = BorderStroke(1.dp, c.border),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
                 modifier = Modifier.height(50.dp)
             ) {
                 Text("Connect")
@@ -473,11 +571,13 @@ private fun BluetoothBentoSection(
     onScanBluetooth: () -> Unit,
     onJoinBluetooth: (DiscoveredPeer) -> Unit
 ) {
+    val c = ChessTheme.colors
+
     if (!isBluetoothAvailable) {
         Text(
             text = "Bluetooth is unavailable on this device.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = c.textSecondary
         )
         return
     }
@@ -487,24 +587,28 @@ private fun BluetoothBentoSection(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(20.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+                .background(c.cardBg)
+                .border(1.dp, c.border, RoundedCornerShape(20.dp))
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 text = "Allow Bluetooth access to host or find nearby phones.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = c.textSecondary
             )
             Button(
                 onClick = onRequestPermissions,
                 shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = c.accentBg,
+                    contentColor = c.accentFg
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
             ) {
-                Text("Allow Bluetooth")
+                Text("Allow Bluetooth", fontWeight = FontWeight.SemiBold)
             }
         }
         return
@@ -514,7 +618,7 @@ private fun BluetoothBentoSection(
         Text(
             text = "Turn on Bluetooth in system settings to continue.",
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error
+            color = c.danger
         )
     }
 
@@ -522,8 +626,8 @@ private fun BluetoothBentoSection(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+            .background(c.cardBg)
+            .border(1.dp, c.border, RoundedCornerShape(20.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -532,15 +636,21 @@ private fun BluetoothBentoSection(
             Button(
                 onClick = onHostBluetooth,
                 shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = c.accentBg,
+                    contentColor = c.accentFg
+                ),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
             ) {
-                Text("Host Match")
+                Text("Host Match", fontWeight = FontWeight.SemiBold)
             }
             OutlinedButton(
                 onClick = onMakeDiscoverable,
                 shape = CircleShape,
+                border = BorderStroke(1.dp, c.border),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
                 modifier = Modifier.height(48.dp)
             ) {
                 Text("Discoverable")
@@ -552,8 +662,8 @@ private fun BluetoothBentoSection(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(20.dp))
+            .background(c.cardBg)
+            .border(1.dp, c.border, RoundedCornerShape(20.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
@@ -564,9 +674,19 @@ private fun BluetoothBentoSection(
             Box(Modifier.weight(1f)) {
                 LobbySectionLabel("DEVICES")
             }
-            OutlinedButton(onClick = onScanBluetooth, enabled = !isScanning, shape = CircleShape) {
+            OutlinedButton(
+                onClick = onScanBluetooth,
+                enabled = !isScanning,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, c.border),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary)
+            ) {
                 if (isScanning) {
-                    CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                        color = c.accentBg
+                    )
                     Spacer(Modifier.width(6.dp))
                     Text("Scanning")
                 } else {
@@ -579,7 +699,7 @@ private fun BluetoothBentoSection(
             Text(
                 text = "No paired or nearby devices yet.",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = c.textSecondary
             )
         } else {
             peers.forEachIndexed { idx, peer ->
@@ -590,19 +710,29 @@ private fun BluetoothBentoSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(peer.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text(
+                            text = peer.name,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = c.textPrimary
+                        )
                         Text(
                             text = if (peer.isPaired) "Paired · ${peer.address}" else peer.address,
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = c.textSecondary
                         )
                     }
-                    OutlinedButton(shape = CircleShape, onClick = { onJoinBluetooth(peer) }) {
+                    OutlinedButton(
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, c.border),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                        onClick = { onJoinBluetooth(peer) }
+                    ) {
                         Text("Join")
                     }
                 }
                 if (idx < peers.lastIndex) {
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
+                    HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                 }
             }
         }

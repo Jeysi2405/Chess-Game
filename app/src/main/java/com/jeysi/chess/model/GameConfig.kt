@@ -4,6 +4,12 @@ import androidx.compose.ui.graphics.Color
 import com.jeysi.chess.engine.AiDifficulty
 import com.jeysi.chess.engine.PieceColor
 
+enum class AppThemeMode(val label: String) {
+    AUTO("Auto"),
+    LIGHT("Light"),
+    DARK("Dark")
+}
+
 enum class GameMode(val title: String) {
     VS_AI("Play vs AI"),
     PASS_AND_PLAY("Pass & Play"),
@@ -23,14 +29,18 @@ data class TimeControl(
     val label: String,
     val category: TimeControlCategory,
     val initialMinutes: Int,
-    val incrementSeconds: Int
+    val incrementSeconds: Int,
+    val isCustom: Boolean = false
 ) {
     val isUnlimited: Boolean get() = initialMinutes <= 0
     val initialMillis: Long get() = initialMinutes * 60_000L
     val incrementMillis: Long get() = incrementSeconds * 1_000L
 
-    fun shortSummary(): String =
-        if (isUnlimited) "Unlimited" else "$label · ${category.label}"
+    fun shortSummary(): String = when {
+        isUnlimited -> "Unlimited"
+        isCustom -> "$label · Custom"
+        else -> "$label · ${category.label}"
+    }
 
     fun pgnLabel(): String = if (isUnlimited) "-" else "${initialMinutes * 60}+$incrementSeconds"
 
@@ -49,7 +59,45 @@ data class TimeControl(
 
         val default = presets.first { it.id == "rapid_10_0" }
 
-        fun byId(id: String): TimeControl = presets.firstOrNull { it.id == id } ?: default
+        fun custom(minutes: Int, incrementSeconds: Int): TimeControl {
+            val clampedMin = minutes.coerceIn(0, 180)
+            val clampedInc = incrementSeconds.coerceIn(0, 60)
+            if (clampedMin <= 0) {
+                return presets.first { it.id == "unlimited" }
+            }
+            val matchingPreset = presets.firstOrNull {
+                it.initialMinutes == clampedMin && it.incrementSeconds == clampedInc
+            }
+            if (matchingPreset != null) return matchingPreset
+            val cat = when {
+                clampedMin <= 2 -> TimeControlCategory.BULLET
+                clampedMin <= 5 -> TimeControlCategory.BLITZ
+                else -> TimeControlCategory.RAPID
+            }
+            return TimeControl(
+                id = "custom_${clampedMin}_${clampedInc}",
+                label = "${clampedMin}+${clampedInc}",
+                category = cat,
+                initialMinutes = clampedMin,
+                incrementSeconds = clampedInc,
+                isCustom = true
+            )
+        }
+
+        fun byId(id: String): TimeControl {
+            presets.firstOrNull { it.id == id }?.let { return it }
+            if (id.startsWith("custom_")) {
+                val parts = id.removePrefix("custom_").split("_")
+                if (parts.size == 2) {
+                    val m = parts[0].toIntOrNull()
+                    val inc = parts[1].toIntOrNull()
+                    if (m != null && inc != null) {
+                        return custom(m, inc)
+                    }
+                }
+            }
+            return default
+        }
     }
 }
 

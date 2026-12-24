@@ -41,6 +41,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -81,6 +82,7 @@ import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.ChessBoardView
 import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.PhosphorIcon
+import com.jeysi.chess.ui.theme.ChessTheme
 import kotlinx.coroutines.launch
 import java.util.Locale
 
@@ -104,9 +106,9 @@ fun GameScreen(
     onOpenSettings: () -> Unit,
     onBack: () -> Unit
 ) {
+    val c = ChessTheme.colors
     var showResignConfirm by remember { mutableStateOf(false) }
     var dismissedGameOverKey by remember { mutableStateOf<Int?>(null) }
-    // Null = live position; non-null = 0-indexed ply currently being reviewed
     var reviewPlyIndex by remember { mutableStateOf<Int?>(null) }
 
     val (capturedByWhite, capturedByBlack, materialDiff) = remember(uiState.gameState) {
@@ -152,11 +154,13 @@ fun GameScreen(
     }
 
     Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = c.screenBg,
+        contentColor = c.textPrimary,
         topBar = {
             TopAppBar(
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = c.screenBg,
+                    titleContentColor = c.textPrimary
                 ),
                 title = {
                     Row(
@@ -164,15 +168,17 @@ fun GameScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (!uiState.gameState.status.isGameOver) {
+                            val isWhiteTurn = uiState.gameState.turn == PieceColor.WHITE
                             Box(
                                 modifier = Modifier
-                                    .size(10.dp)
+                                    .size(11.dp)
                                     .clip(CircleShape)
-                                    .background(
-                                        if (uiState.gameState.turn == PieceColor.WHITE) Color(0xFFFAFAFA)
-                                        else Color(0xFF18181B)
+                                    .background(if (isWhiteTurn) c.whitePieceBadgeBg else c.blackPieceBadgeBg)
+                                    .border(
+                                        1.dp,
+                                        if (isWhiteTurn) c.whitePieceBadgeBorder else c.blackPieceBadgeBorder,
+                                        CircleShape
                                     )
-                                    .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
                             )
                         }
                         Column {
@@ -180,11 +186,7 @@ fun GameScreen(
                                 text = topTitle,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (uiState.gameState.status is GameStatus.Check) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onBackground
-                                },
+                                color = if (uiState.gameState.status is GameStatus.Check) c.danger else c.textPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -197,7 +199,7 @@ fun GameScreen(
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     letterSpacing = 0.2.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = c.textSecondary
                                 )
                             }
                         }
@@ -208,7 +210,7 @@ fun GameScreen(
                         resId = R.drawable.ic_ph_arrow_left_regular,
                         contentDescription = "Back",
                         onClick = onBack,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = c.iconDefault,
                         iconSize = 21.dp,
                         modifier = Modifier.padding(start = 4.dp)
                     )
@@ -218,7 +220,7 @@ fun GameScreen(
                         resId = R.drawable.ic_ph_arrows_down_up_regular,
                         contentDescription = "Flip board",
                         onClick = onFlipBoard,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = c.iconDefault,
                         iconSize = 20.dp,
                         clickRotationDelta = 180f
                     )
@@ -226,7 +228,7 @@ fun GameScreen(
                         resId = R.drawable.ic_ph_gear_six_regular,
                         contentDescription = "Settings",
                         onClick = onOpenSettings,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = c.iconDefault,
                         iconSize = 20.dp,
                         clickRotationDelta = 60f,
                         modifier = Modifier.padding(end = 4.dp)
@@ -250,13 +252,13 @@ fun GameScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .background(c.cardSelectedBg)
                             .padding(horizontal = 16.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = banner,
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = c.textPrimary
                         )
                     }
                 }
@@ -343,6 +345,10 @@ fun GameScreen(
                             onRematch()
                         },
                         shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.accentBg,
+                            contentColor = c.accentFg
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
@@ -350,6 +356,7 @@ fun GameScreen(
                         PhosphorIcon(
                             resId = R.drawable.ic_ph_arrows_clockwise_regular,
                             contentDescription = null,
+                            tint = c.accentFg,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(8.dp))
@@ -362,8 +369,8 @@ fun GameScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        .background(c.cardBg)
+                        .border(1.dp, c.border, CircleShape)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
@@ -408,7 +415,9 @@ fun GameScreen(
     if (uiState.pendingPromotion != null) {
         AlertDialog(
             onDismissRequest = onCancelPromotion,
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = c.cardBg,
+            titleContentColor = c.textPrimary,
+            textContentColor = c.textSecondary,
             title = { Text("Promote Pawn") },
             text = {
                 Row(
@@ -418,10 +427,10 @@ fun GameScreen(
                     PieceType.promotionChoices.forEach { choice ->
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            color = c.cardElevatedBg,
                             modifier = Modifier
                                 .size(60.dp)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(14.dp))
+                                .border(1.dp, c.border, RoundedCornerShape(14.dp))
                                 .clickable { onConfirmPromotion(choice) }
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -436,7 +445,9 @@ fun GameScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = onCancelPromotion, shape = CircleShape) { Text("Cancel") }
+                TextButton(onClick = onCancelPromotion, shape = CircleShape) {
+                    Text("Cancel", color = c.textPrimary)
+                }
             }
         )
     }
@@ -444,12 +455,15 @@ fun GameScreen(
     if (showResignConfirm) {
         AlertDialog(
             onDismissRequest = { showResignConfirm = false },
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = c.cardBg,
+            titleContentColor = c.textPrimary,
+            textContentColor = c.textSecondary,
             title = { Text("Resign?") },
             text = { Text("End the current game and concede to your opponent?") },
             confirmButton = {
                 Button(
                     shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
                     onClick = {
                         showResignConfirm = false
                         onResign()
@@ -458,6 +472,7 @@ fun GameScreen(
                     PhosphorIcon(
                         resId = R.drawable.ic_ph_flag_fill,
                         contentDescription = null,
+                        tint = c.accentFg,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(Modifier.width(6.dp))
@@ -465,7 +480,9 @@ fun GameScreen(
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showResignConfirm = false }, shape = CircleShape) { Text("Cancel") }
+                TextButton(onClick = { showResignConfirm = false }, shape = CircleShape) {
+                    Text("Cancel", color = c.textSecondary)
+                }
             }
         )
     }
@@ -473,14 +490,22 @@ fun GameScreen(
     if (uiState.incomingDrawOffer) {
         AlertDialog(
             onDismissRequest = { onRespondDraw(false) },
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = c.cardBg,
+            titleContentColor = c.textPrimary,
+            textContentColor = c.textSecondary,
             title = { Text("Draw Offered") },
             text = { Text("Your opponent offered a draw.") },
             confirmButton = {
-                Button(shape = CircleShape, onClick = { onRespondDraw(true) }) { Text("Accept") }
+                Button(
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
+                    onClick = { onRespondDraw(true) }
+                ) { Text("Accept") }
             },
             dismissButton = {
-                TextButton(shape = CircleShape, onClick = { onRespondDraw(false) }) { Text("Decline") }
+                TextButton(shape = CircleShape, onClick = { onRespondDraw(false) }) {
+                    Text("Decline", color = c.textSecondary)
+                }
             }
         )
     }
@@ -488,14 +513,22 @@ fun GameScreen(
     if (uiState.incomingUndoRequest) {
         AlertDialog(
             onDismissRequest = { onRespondUndo(false) },
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = c.cardBg,
+            titleContentColor = c.textPrimary,
+            textContentColor = c.textSecondary,
             title = { Text("Undo Requested") },
             text = { Text("Allow your opponent to take back the last move?") },
             confirmButton = {
-                Button(shape = CircleShape, onClick = { onRespondUndo(true) }) { Text("Allow") }
+                Button(
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
+                    onClick = { onRespondUndo(true) }
+                ) { Text("Allow") }
             },
             dismissButton = {
-                TextButton(shape = CircleShape, onClick = { onRespondUndo(false) }) { Text("Decline") }
+                TextButton(shape = CircleShape, onClick = { onRespondUndo(false) }) {
+                    Text("Decline", color = c.textSecondary)
+                }
             }
         )
     }
@@ -503,14 +536,22 @@ fun GameScreen(
     if (uiState.incomingRematchRequest) {
         AlertDialog(
             onDismissRequest = { onRespondRematch(false) },
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = c.cardBg,
+            titleContentColor = c.textPrimary,
+            textContentColor = c.textSecondary,
             title = { Text("Rematch?") },
             text = { Text("Play again with colors swapped?") },
             confirmButton = {
-                Button(shape = CircleShape, onClick = { onRespondRematch(true) }) { Text("Accept") }
+                Button(
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
+                    onClick = { onRespondRematch(true) }
+                ) { Text("Accept") }
             },
             dismissButton = {
-                TextButton(shape = CircleShape, onClick = { onRespondRematch(false) }) { Text("Decline") }
+                TextButton(shape = CircleShape, onClick = { onRespondRematch(false) }) {
+                    Text("Decline", color = c.textSecondary)
+                }
             }
         )
     }
@@ -519,12 +560,15 @@ fun GameScreen(
     if (uiState.gameState.status.isGameOver && dismissedGameOverKey != gameOverHash) {
         AlertDialog(
             onDismissRequest = { dismissedGameOverKey = gameOverHash },
-            containerColor = MaterialTheme.colorScheme.surface,
+            containerColor = c.cardBg,
+            titleContentColor = c.textPrimary,
+            textContentColor = c.textSecondary,
             title = { Text(uiState.gameState.status.pgnResult()) },
             text = { Text(uiState.gameState.status.headline()) },
             confirmButton = {
                 Button(
                     shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
                     onClick = {
                         dismissedGameOverKey = gameOverHash
                         onRematch()
@@ -532,7 +576,9 @@ fun GameScreen(
                 ) { Text(if (uiState.isMultiplayer) "Rematch" else "Play Again") }
             },
             dismissButton = {
-                TextButton(shape = CircleShape, onClick = { dismissedGameOverKey = gameOverHash }) { Text("Review") }
+                TextButton(shape = CircleShape, onClick = { dismissedGameOverKey = gameOverHash }) {
+                    Text("Review", color = c.textSecondary)
+                }
             }
         )
     }
@@ -550,14 +596,15 @@ private fun MoveHistoryBar(
     onStepNext: () -> Unit,
     onJumpLive: () -> Unit
 ) {
+    val c = ChessTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
             .height(44.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+            .background(c.cardBg)
+            .border(1.dp, c.border, CircleShape)
             .padding(horizontal = 6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -571,13 +618,12 @@ private fun MoveHistoryBar(
                 Text(
                     text = if (turnColor == PieceColor.WHITE) "White to move" else "Black to move",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = c.textSecondary
                 )
             }
             return
         }
 
-        // Step backward arrow
         val canStepPrev = activePlyIndex > 0
         Box(
             modifier = Modifier
@@ -590,7 +636,7 @@ private fun MoveHistoryBar(
             PhosphorIcon(
                 resId = R.drawable.ic_ph_caret_right_regular,
                 contentDescription = "Previous move",
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = c.textPrimary,
                 modifier = Modifier
                     .size(15.dp)
                     .graphicsLayer { rotationZ = 180f }
@@ -612,18 +658,15 @@ private fun MoveHistoryBar(
                 val isCheck = rec.san.endsWith("+") || rec.san.endsWith("#")
 
                 val chipBg by animateColorAsState(
-                    targetValue = when {
-                        isSelected -> MaterialTheme.colorScheme.primary
-                        else -> Color.Transparent
-                    },
+                    targetValue = if (isSelected) c.accentBg else Color.Transparent,
                     animationSpec = tween(160),
                     label = "moveChipBg"
                 )
                 val chipFg by animateColorAsState(
                     targetValue = when {
-                        isSelected -> MaterialTheme.colorScheme.onPrimary
-                        isCheck -> MaterialTheme.colorScheme.error
-                        else -> MaterialTheme.colorScheme.onSurface
+                        isSelected -> c.accentFg
+                        isCheck -> c.danger
+                        else -> c.textPrimary
                     },
                     animationSpec = tween(160),
                     label = "moveChipFg"
@@ -634,7 +677,7 @@ private fun MoveHistoryBar(
                         Text(
                             text = "$moveNum.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = c.textMuted,
                             modifier = Modifier.padding(start = 4.dp, end = 2.dp)
                         )
                     }
@@ -661,7 +704,7 @@ private fun MoveHistoryBar(
                 modifier = Modifier
                     .padding(end = 2.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary)
+                    .background(c.accentBg)
                     .clickable(onClick = onJumpLive)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
@@ -669,7 +712,7 @@ private fun MoveHistoryBar(
                     text = "Live",
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimary
+                    color = c.accentFg
                 )
             }
         } else {
@@ -685,7 +728,7 @@ private fun MoveHistoryBar(
                 PhosphorIcon(
                     resId = R.drawable.ic_ph_caret_right_regular,
                     contentDescription = "Next move",
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = c.textPrimary,
                     modifier = Modifier.size(15.dp)
                 )
             }
@@ -703,6 +746,7 @@ private fun FlatToolbarAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val c = ChessTheme.colors
     val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -741,13 +785,14 @@ private fun FlatToolbarAction(
         if (loading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(20.dp),
-                strokeWidth = 2.dp
+                strokeWidth = 2.dp,
+                color = c.accentBg
             )
         } else {
             PhosphorIcon(
                 resId = iconRes,
                 contentDescription = label,
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = c.textPrimary,
                 modifier = Modifier
                     .size(20.dp)
                     .graphicsLayer {
@@ -762,7 +807,7 @@ private fun FlatToolbarAction(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             letterSpacing = 0.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = c.textSecondary,
             maxLines = 1
         )
     }
@@ -779,6 +824,7 @@ private fun PlayerStrip(
     timeMs: Long,
     isUnlimited: Boolean
 ) {
+    val c = ChessTheme.colors
     val isLowTime = !isUnlimited && timeMs in 1..30_000L
     val pulseTransition = rememberInfiniteTransition(label = "turnPulse")
     val pulseAlpha by pulseTransition.animateFloat(
@@ -791,12 +837,12 @@ private fun PlayerStrip(
         label = "pulseAlpha"
     )
     val stripBg by animateColorAsState(
-        targetValue = if (isActiveTurn) MaterialTheme.colorScheme.surface else Color.Transparent,
+        targetValue = if (isActiveTurn) c.cardBg else Color.Transparent,
         animationSpec = tween(220),
         label = "stripBg"
     )
     val stripBorder by animateColorAsState(
-        targetValue = if (isActiveTurn) MaterialTheme.colorScheme.outline else Color.Transparent,
+        targetValue = if (isActiveTurn) c.border else Color.Transparent,
         animationSpec = tween(220),
         label = "stripBorder"
     )
@@ -811,14 +857,19 @@ private fun PlayerStrip(
             .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        val isWhitePlayer = color == PieceColor.WHITE
         Box(
             modifier = Modifier
                 .size(28.dp)
                 .clip(CircleShape)
-                .background(if (color == PieceColor.WHITE) Color(0xFFFAFAFA) else Color(0xFF18181B))
+                .background(if (isWhitePlayer) c.whitePieceBadgeBg else c.blackPieceBadgeBg)
                 .border(
                     1.5.dp,
-                    if (isActiveTurn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                    when {
+                        isActiveTurn -> c.borderSelected
+                        isWhitePlayer -> c.whitePieceBadgeBorder
+                        else -> c.blackPieceBadgeBorder
+                    },
                     CircleShape
                 ),
             contentAlignment = Alignment.Center
@@ -826,7 +877,7 @@ private fun PlayerStrip(
             PhosphorIcon(
                 resId = if (isActiveTurn) R.drawable.ic_ph_user_fill else R.drawable.ic_ph_user_regular,
                 contentDescription = null,
-                tint = if (color == PieceColor.WHITE) Color(0xFF09090B) else Color(0xFFFAFAFA),
+                tint = if (isWhitePlayer) Color(0xFF111113) else Color(0xFFFAFAFA),
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -838,11 +889,7 @@ private fun PlayerStrip(
                     text = name,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = if (isActiveTurn) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isActiveTurn) {
-                        MaterialTheme.colorScheme.onBackground
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
+                    color = if (isActiveTurn) c.textPrimary else c.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -851,7 +898,7 @@ private fun PlayerStrip(
                     Row(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .background(c.turnBadgeBg)
                             .padding(horizontal = 7.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -861,14 +908,14 @@ private fun PlayerStrip(
                                 .size(6.dp)
                                 .alpha(pulseAlpha)
                                 .clip(CircleShape)
-                                .background(Color(0xFF22C55E))
+                                .background(c.turnDot)
                         )
                         Text(
                             text = "TURN",
                             style = MaterialTheme.typography.labelSmall,
                             fontSize = 9.sp,
                             letterSpacing = 0.6.sp,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = c.turnBadgeText
                         )
                     }
                 }
@@ -878,7 +925,7 @@ private fun PlayerStrip(
                         text = "+$advantage",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = c.textSecondary
                     )
                 }
             }
@@ -903,18 +950,18 @@ private fun PlayerStrip(
         if (!isUnlimited) {
             val clockBg by animateColorAsState(
                 targetValue = when {
-                    isLowTime && isActiveTurn -> MaterialTheme.colorScheme.error
-                    isActiveTurn -> MaterialTheme.colorScheme.primary
-                    else -> MaterialTheme.colorScheme.surfaceVariant
+                    isLowTime && isActiveTurn -> c.danger
+                    isActiveTurn -> c.accentBg
+                    else -> c.cardElevatedBg
                 },
                 animationSpec = tween(220),
                 label = "clockBg"
             )
             val clockFg by animateColorAsState(
                 targetValue = when {
-                    isLowTime && isActiveTurn -> MaterialTheme.colorScheme.onError
-                    isActiveTurn -> MaterialTheme.colorScheme.onPrimary
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    isLowTime && isActiveTurn -> Color.White
+                    isActiveTurn -> c.accentFg
+                    else -> c.textSecondary
                 },
                 animationSpec = tween(220),
                 label = "clockFg"
