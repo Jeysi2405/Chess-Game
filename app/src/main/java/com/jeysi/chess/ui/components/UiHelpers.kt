@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,7 +56,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -681,9 +684,9 @@ fun Modifier.pressBounce(
 }
 
 /**
- * Outlined Track + Crisp Dot Switch:
- * Hollow 1.5dp outlined track when OFF, solid high-contrast fill when ON,
- * with a smaller floating inner circle thumb that glides smoothly with a spring.
+ * Minimal Pill Switch with Check/Dash:
+ * Sleek pill track with a crisp sliding thumb that stretches smoothly on press
+ * and displays a tiny checkmark when ON or a clean horizontal dash when OFF.
  */
 @Composable
 fun MinimalOutlinedSwitch(
@@ -696,38 +699,48 @@ fun MinimalOutlinedSwitch(
     val pressed by interactionSource.collectIsPressedAsState()
 
     val trackBg by animateColorAsState(
-        targetValue = if (checked) c.accentBg else Color.Transparent,
-        animationSpec = tween(durationMillis = 190),
-        label = "outlinedSwitchTrackBg"
+        targetValue = if (checked) c.accentBg else c.toggleTrackBg,
+        animationSpec = tween(durationMillis = 210),
+        label = "pillSwitchTrackBg"
     )
     val trackBorder by animateColorAsState(
-        targetValue = if (checked) c.accentBg else c.textMuted.copy(alpha = 0.65f),
-        animationSpec = tween(durationMillis = 190),
-        label = "outlinedSwitchTrackBorder"
+        targetValue = if (checked) c.accentBg else c.border,
+        animationSpec = tween(durationMillis = 210),
+        label = "pillSwitchTrackBorder"
     )
-    val dotColor by animateColorAsState(
-        targetValue = if (checked) c.accentFg else c.textSecondary,
-        animationSpec = tween(durationMillis = 190),
-        label = "outlinedSwitchDotColor"
+    val thumbBg by animateColorAsState(
+        targetValue = if (checked) c.accentFg else c.cardBg,
+        animationSpec = tween(durationMillis = 210),
+        label = "pillSwitchThumbBg"
+    )
+    val glyphColor by animateColorAsState(
+        targetValue = if (checked) c.accentBg else c.textMuted,
+        animationSpec = tween(durationMillis = 210),
+        label = "pillSwitchGlyphColor"
+    )
+    val checkProgress by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(durationMillis = 210),
+        label = "pillSwitchCheckProgress"
     )
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 24.dp else 5.dp,
-        animationSpec = spring(dampingRatio = 0.66f, stiffness = Spring.StiffnessMedium),
-        label = "outlinedSwitchOffset"
+        targetValue = if (checked) 23.dp else 3.dp,
+        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
+        label = "pillSwitchOffset"
     )
-    val dotWidth by animateDpAsState(
-        targetValue = if (pressed) 18.dp else 14.dp,
+    val thumbWidth by animateDpAsState(
+        targetValue = if (pressed) 26.dp else 22.dp,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
-        label = "outlinedSwitchStretch"
+        label = "pillSwitchStretch"
     )
 
     Box(
         modifier = modifier
-            .width(46.dp)
-            .height(26.dp)
+            .width(48.dp)
+            .height(28.dp)
             .clip(CircleShape)
             .background(trackBg)
-            .border(1.5.dp, trackBorder, CircleShape)
+            .border(1.dp, trackBorder, CircleShape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = null
@@ -737,11 +750,40 @@ fun MinimalOutlinedSwitch(
         Box(
             modifier = Modifier
                 .offset(x = if (pressed && checked) thumbOffset - 4.dp else thumbOffset)
-                .width(dotWidth)
-                .height(14.dp)
+                .width(thumbWidth)
+                .height(22.dp)
                 .clip(CircleShape)
-                .background(dotColor)
-        )
+                .background(thumbBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.size(10.dp)) {
+                val strokeW = size.minDimension * 0.20f
+                val w = size.width
+                val h = size.height
+                val p = checkProgress
+                // Morph cleanly from horizontal dash (p=0) to crisp checkmark (p=1)
+                val x1 = w * (0.18f - 0.04f * p)
+                val y1 = h * (0.50f + 0.04f * p)
+                val x2 = w * (0.50f - 0.10f * p)
+                val y2 = h * (0.50f + 0.28f * p)
+                val x3 = w * (0.82f + 0.06f * p)
+                val y3 = h * (0.50f - 0.26f * p)
+                drawLine(
+                    color = glyphColor,
+                    start = Offset(x1, y1),
+                    end = Offset(x2, y2),
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = glyphColor,
+                    start = Offset(x2, y2),
+                    end = Offset(x3, y3),
+                    strokeWidth = strokeW,
+                    cap = StrokeCap.Round
+                )
+            }
+        }
     }
 }
 

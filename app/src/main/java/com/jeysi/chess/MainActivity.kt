@@ -165,6 +165,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.35.0" to listOf(
+        "~ Updated all Settings switches to a Minimal Pill Switch with a morphing Check/Dash indicator.",
+        "~ Slowed down and polished the Bento Grid King Reveal app opening animation for a calmer entrance."
+    ),
     "v1.34.0" to listOf(
         "+ Added the Bento Grid King Reveal app opening animation.",
         "~ Redesigned all Settings switches to a crisp Outlined Track + Dot style."
@@ -1686,33 +1690,39 @@ private fun BentoGridKingRevealOverlay(
     val overlayScale = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
-        // Phase 1: 4 Bento tiles slide together into a crisp square
+        // Phase 1: 4 Bento tiles glide together smoothly into a crisp square
         tileProgress.animateTo(
             targetValue = 1f,
             animationSpec = tween(
-                durationMillis = 300,
-                easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+                durationMillis = 560,
+                easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
             )
         )
-        // Phase 2: King silhouette springs cleanly into the Bento grid while wordmark fades in
+        delay(90)
+        // Phase 2: King silhouette settles gently into the Bento grid while wordmark fades up
         coroutineScope {
-            launch { kingAlpha.animateTo(1f, animationSpec = tween(180)) }
+            launch { kingAlpha.animateTo(1f, animationSpec = tween(340)) }
             launch {
                 kingScale.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium)
+                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessLow)
                 )
             }
             launch {
-                delay(70)
-                titleAlpha.animateTo(1f, animationSpec = tween(180))
+                delay(140)
+                titleAlpha.animateTo(1f, animationSpec = tween(320))
             }
         }
-        delay(200)
-        // Phase 3: Smooth scale-up dissolve into the Home screen
+        delay(420)
+        // Phase 3: Slow, graceful dissolve into the Home screen
         coroutineScope {
-            launch { overlayScale.animateTo(1.04f, animationSpec = tween(220)) }
-            launch { overlayAlpha.animateTo(0f, animationSpec = tween(220)) }
+            launch {
+                overlayScale.animateTo(
+                    targetValue = 1.05f,
+                    animationSpec = tween(380, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f))
+                )
+            }
+            launch { overlayAlpha.animateTo(0f, animationSpec = tween(380)) }
         }
         onFinished()
     }
