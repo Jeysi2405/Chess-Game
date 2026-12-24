@@ -13,8 +13,11 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +32,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -39,12 +43,15 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -111,8 +118,17 @@ fun GameScreen(
     val c = ChessTheme.colors
     val view = LocalView.current
     var showResignConfirm by remember { mutableStateOf(false) }
+    var showLeaveGameDialog by remember { mutableStateOf(false) }
     var dismissedGameOverKey by remember { mutableStateOf<Int?>(null) }
     var reviewPlyIndex by remember { mutableStateOf<Int?>(null) }
+
+    val handleLeaveAttempt: () -> Unit = {
+        if (uiState.gameState.status.isGameOver) {
+            onBack()
+        } else {
+            showLeaveGameDialog = true
+        }
+    }
 
     DisposableEffect(view, uiState.keepScreenAwake) {
         val previous = view.keepScreenOn
@@ -160,13 +176,13 @@ fun GameScreen(
         uiState.gameState.history.getOrNull(idx)?.move
     }
 
-    BackHandler(onBack = onBack)
+    BackHandler(onBack = handleLeaveAttempt)
 
     val topTitle = when {
         uiState.gameState.status is GameStatus.Check -> "Check"
         uiState.gameState.status.isGameOver -> uiState.gameState.status.pgnResult()
         uiState.isAiThinking -> "Thinking…"
-        uiState.config.mode == GameMode.VS_AI -> "AI · ${uiState.config.aiDifficulty.displayName}"
+        uiState.config.mode == GameMode.VS_AI -> "Computer · ${uiState.config.aiDifficulty.displayName}"
         else -> uiState.config.mode.title
     }
 
@@ -185,18 +201,26 @@ fun GameScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (!uiState.gameState.status.isGameOver) {
-                            val isWhiteTurn = uiState.gameState.turn == PieceColor.WHITE
-                            Box(
-                                modifier = Modifier
-                                    .size(11.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isWhiteTurn) c.whitePieceBadgeBg else c.blackPieceBadgeBg)
-                                    .border(
-                                        1.dp,
-                                        if (isWhiteTurn) c.whitePieceBadgeBorder else c.blackPieceBadgeBorder,
-                                        CircleShape
-                                    )
-                            )
+                            if (uiState.isAiThinking) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(13.dp),
+                                    strokeWidth = 2.dp,
+                                    color = c.accentBg
+                                )
+                            } else {
+                                val isWhiteTurn = uiState.gameState.turn == PieceColor.WHITE
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isWhiteTurn) c.whitePieceBadgeBg else c.blackPieceBadgeBg)
+                                        .border(
+                                            1.dp,
+                                            if (isWhiteTurn) c.whitePieceBadgeBorder else c.blackPieceBadgeBorder,
+                                            CircleShape
+                                        )
+                                )
+                            }
                         }
                         Column {
                             Text(
@@ -210,7 +234,7 @@ fun GameScreen(
                             if (!uiState.gameState.status.isGameOver) {
                                 Text(
                                     text = if (uiState.isAiThinking) {
-                                        "AI is thinking…"
+                                        "Computer is thinking…"
                                     } else {
                                         "${if (uiState.gameState.turn == PieceColor.WHITE) "White" else "Black"} to move"
                                     },
@@ -226,7 +250,7 @@ fun GameScreen(
                     AnimatedIconButton(
                         resId = R.drawable.ic_ph_arrow_left_regular,
                         contentDescription = "Back",
-                        onClick = onBack,
+                        onClick = handleLeaveAttempt,
                         tint = c.iconDefault,
                         iconSize = 21.dp,
                         modifier = Modifier.padding(start = 4.dp)
@@ -448,9 +472,14 @@ fun GameScreen(
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     PieceType.promotionChoices.forEach { choice ->
+                        val promoBg = if (uiState.gameState.turn == PieceColor.WHITE) {
+                            uiState.boardTheme.darkSquare
+                        } else {
+                            uiState.boardTheme.lightSquare
+                        }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = c.cardElevatedBg,
+                            color = promoBg,
                             modifier = Modifier
                                 .size(60.dp)
                                 .border(1.dp, c.border, RoundedCornerShape(14.dp))
@@ -470,6 +499,80 @@ fun GameScreen(
             confirmButton = {
                 TextButton(onClick = onCancelPromotion, shape = CircleShape) {
                     Text("Cancel", color = c.textPrimary)
+                }
+            }
+        )
+    }
+
+    if (showLeaveGameDialog) {
+        AlertDialog(
+            onDismissRequest = { showLeaveGameDialog = false },
+            containerColor = c.cardBg,
+            titleContentColor = c.textPrimary,
+            textContentColor = c.textSecondary,
+            title = { Text("Leave Game?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Choose how you want to end or leave this match.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = c.textSecondary
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Button(
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
+                        onClick = {
+                            showLeaveGameDialog = false
+                            onResign()
+                        },
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                    ) {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_flag_fill,
+                            contentDescription = null,
+                            tint = c.accentFg,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Resign", fontWeight = FontWeight.SemiBold)
+                    }
+                    OutlinedButton(
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, c.border),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                        onClick = {
+                            showLeaveGameDialog = false
+                            onOfferDraw()
+                        },
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                    ) {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_handshake_regular,
+                            contentDescription = null,
+                            tint = c.textPrimary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (uiState.isMultiplayer) "Offer Draw" else "Draw")
+                    }
+                    OutlinedButton(
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, c.danger.copy(alpha = 0.55f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.danger),
+                        onClick = {
+                            showLeaveGameDialog = false
+                            onBack()
+                        },
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                    ) {
+                        Text("Quit Game", fontWeight = FontWeight.Medium)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showLeaveGameDialog = false }, shape = CircleShape) {
+                    Text("Keep Playing", color = c.textSecondary)
                 }
             }
         )
@@ -620,142 +723,260 @@ private fun MoveHistoryBar(
     onJumpLive: () -> Unit
 ) {
     val c = ChessTheme.colors
-    Row(
+    var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(history.isEmpty()) {
+        if (history.isEmpty()) expanded = false
+    }
+    val expandChevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 270f else 90f,
+        animationSpec = tween(200),
+        label = "historyExpandChevron"
+    )
+    val containerShape = RoundedCornerShape(22.dp)
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp)
-            .height(44.dp)
-            .clip(CircleShape)
+            .clip(containerShape)
             .background(c.cardBg)
-            .border(1.dp, c.border, CircleShape)
-            .padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .border(1.dp, c.border, containerShape)
     ) {
-        if (history.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    text = if (turnColor == PieceColor.WHITE) "White to move" else "Black to move",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = c.textSecondary
-                )
-            }
-            return
-        }
-
-        val canStepPrev = activePlyIndex > 0
-        Box(
+        Row(
             modifier = Modifier
-                .size(30.dp)
-                .alpha(if (canStepPrev) 1f else 0.28f)
-                .clip(CircleShape)
-                .clickable(enabled = canStepPrev, onClick = onStepPrev),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .height(44.dp)
+                .padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            PhosphorIcon(
-                resId = R.drawable.ic_ph_caret_right_regular,
-                contentDescription = "Previous move",
-                tint = c.textPrimary,
-                modifier = Modifier
-                    .size(15.dp)
-                    .graphicsLayer { rotationZ = 180f }
-            )
-        }
-
-        LazyRow(
-            state = listState,
-            modifier = Modifier
-                .weight(1f)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            itemsIndexed(history) { idx, rec ->
-                val isWhiteMove = idx % 2 == 0
-                val moveNum = idx / 2 + 1
-                val isSelected = idx == activePlyIndex
-                val isCheck = rec.san.endsWith("+") || rec.san.endsWith("#")
-
-                val chipBg by animateColorAsState(
-                    targetValue = if (isSelected) c.accentBg else Color.Transparent,
-                    animationSpec = tween(160),
-                    label = "moveChipBg"
-                )
-                val chipFg by animateColorAsState(
-                    targetValue = when {
-                        isSelected -> c.accentFg
-                        isCheck -> c.danger
-                        else -> c.textPrimary
-                    },
-                    animationSpec = tween(160),
-                    label = "moveChipFg"
-                )
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (isWhiteMove) {
-                        Text(
-                            text = "$moveNum.",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = c.textMuted,
-                            modifier = Modifier.padding(start = 4.dp, end = 2.dp)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(chipBg)
-                            .clickable { onSelectPly(idx) }
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = rec.san,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            color = chipFg
-                        )
-                    }
+            if (history.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    Text(
+                        text = if (turnColor == PieceColor.WHITE) "White to move" else "Black to move",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.textSecondary
+                    )
                 }
+                return@Column
             }
-        }
 
-        if (isReviewing) {
-            Box(
-                modifier = Modifier
-                    .padding(end = 2.dp)
-                    .clip(CircleShape)
-                    .background(c.accentBg)
-                    .clickable(onClick = onJumpLive)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = "Live",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.accentFg
-                )
-            }
-        } else {
-            val canStepNext = activePlyIndex < history.lastIndex
+            val canStepPrev = activePlyIndex > 0
             Box(
                 modifier = Modifier
                     .size(30.dp)
-                    .alpha(if (canStepNext) 1f else 0.28f)
+                    .alpha(if (canStepPrev) 1f else 0.28f)
                     .clip(CircleShape)
-                    .clickable(enabled = canStepNext, onClick = onStepNext),
+                    .clickable(enabled = canStepPrev, onClick = onStepPrev),
                 contentAlignment = Alignment.Center
             ) {
                 PhosphorIcon(
                     resId = R.drawable.ic_ph_caret_right_regular,
-                    contentDescription = "Next move",
+                    contentDescription = "Previous move",
                     tint = c.textPrimary,
-                    modifier = Modifier.size(15.dp)
+                    modifier = Modifier
+                        .size(15.dp)
+                        .graphicsLayer { rotationZ = 180f }
+                )
+            }
+
+            LazyRow(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                itemsIndexed(history) { idx, rec ->
+                    val isWhiteMove = idx % 2 == 0
+                    val moveNum = idx / 2 + 1
+                    val isSelected = idx == activePlyIndex
+                    val isCheck = rec.san.endsWith("+") || rec.san.endsWith("#")
+
+                    val chipBg by animateColorAsState(
+                        targetValue = if (isSelected) c.accentBg else Color.Transparent,
+                        animationSpec = tween(160),
+                        label = "moveChipBg"
+                    )
+                    val chipFg by animateColorAsState(
+                        targetValue = when {
+                            isSelected -> c.accentFg
+                            isCheck -> c.danger
+                            else -> c.textPrimary
+                        },
+                        animationSpec = tween(160),
+                        label = "moveChipFg"
+                    )
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isWhiteMove) {
+                            Text(
+                                text = "$moveNum.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.textMuted,
+                                modifier = Modifier.padding(start = 4.dp, end = 2.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(chipBg)
+                                .clickable { onSelectPly(idx) }
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = rec.san,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = chipFg
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (isReviewing) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 2.dp)
+                        .clip(CircleShape)
+                        .background(c.accentBg)
+                        .clickable(onClick = onJumpLive)
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = "Live",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.accentFg
+                    )
+                }
+            } else {
+                val canStepNext = activePlyIndex < history.lastIndex
+                Box(
+                    modifier = Modifier
+                        .size(30.dp)
+                        .alpha(if (canStepNext) 1f else 0.28f)
+                        .clip(CircleShape)
+                        .clickable(enabled = canStepNext, onClick = onStepNext),
+                    contentAlignment = Alignment.Center
+                ) {
+                    PhosphorIcon(
+                        resId = R.drawable.ic_ph_caret_right_regular,
+                        contentDescription = "Next move",
+                        tint = c.textPrimary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+
+            // Expand / Collapse full move history toggle
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .clickable { expanded = !expanded },
+                contentAlignment = Alignment.Center
+            ) {
+                PhosphorIcon(
+                    resId = R.drawable.ic_ph_caret_right_regular,
+                    contentDescription = if (expanded) "Collapse history" else "Expand history",
+                    tint = c.textSecondary,
+                    modifier = Modifier
+                        .size(14.dp)
+                        .graphicsLayer { rotationZ = expandChevronRotation }
                 )
             }
         }
+
+        AnimatedVisibility(
+            visible = expanded && history.isNotEmpty(),
+            enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+            exit = shrinkVertically(tween(180)) + fadeOut(tween(140))
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 176.dp)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val pairs = history.chunked(2)
+                    pairs.forEachIndexed { pairIdx, pair ->
+                        val whiteIdx = pairIdx * 2
+                        val blackIdx = whiteIdx + 1
+                        val whiteRec = pair[0]
+                        val blackRec = pair.getOrNull(1)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${pairIdx + 1}.",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.textMuted,
+                                modifier = Modifier.width(30.dp)
+                            )
+                            MoveHistoryCell(
+                                san = whiteRec.san,
+                                selected = whiteIdx == activePlyIndex,
+                                onClick = { onSelectPly(whiteIdx) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            if (blackRec != null) {
+                                MoveHistoryCell(
+                                    san = blackRec.san,
+                                    selected = blackIdx == activePlyIndex,
+                                    onClick = { onSelectPly(blackIdx) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoveHistoryCell(
+    san: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = ChessTheme.colors
+    val isCheck = san.endsWith("+") || san.endsWith("#")
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) c.accentBg else c.cardElevatedBg)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text = san,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = when {
+                selected -> c.accentFg
+                isCheck -> c.danger
+                else -> c.textPrimary
+            }
+        )
     }
 }
 
@@ -954,15 +1175,25 @@ private fun PlayerStrip(
                 }
             }
             if (showCaptured && captured.isNotEmpty()) {
+                val capturedPieceColor = color.opposite()
+                val trayBg = if (capturedPieceColor == PieceColor.WHITE) {
+                    Color(0xFF3A3A44)
+                } else {
+                    Color(0xFFE4E4E8)
+                }
                 Row(
                     modifier = Modifier
-                        .padding(top = 2.dp)
+                        .padding(top = 3.dp)
+                        .clip(CircleShape)
+                        .background(trayBg)
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
                         .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy((-4).dp)
+                    horizontalArrangement = Arrangement.spacedBy((-3).dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     captured.forEach { pieceType ->
                         ChessPieceGraphic(
-                            piece = Piece(pieceType, color.opposite()),
+                            piece = Piece(pieceType, capturedPieceColor),
                             style = pieceStyle,
                             modifier = Modifier.size(16.dp)
                         )

@@ -400,11 +400,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         val cfg = _uiState.value.config
         val initial = ChessEngine.initialState()
         val whiteName = when (cfg.mode) {
-            GameMode.VS_AI -> if (cfg.playerColor == PieceColor.WHITE) "You" else "AI (${cfg.aiDifficulty.displayName})"
+            GameMode.VS_AI -> if (cfg.playerColor == PieceColor.WHITE) "You" else "Computer (${cfg.aiDifficulty.displayName})"
             else -> "White"
         }
         val blackName = when (cfg.mode) {
-            GameMode.VS_AI -> if (cfg.playerColor == PieceColor.BLACK) "You" else "AI (${cfg.aiDifficulty.displayName})"
+            GameMode.VS_AI -> if (cfg.playerColor == PieceColor.BLACK) "You" else "Computer (${cfg.aiDifficulty.displayName})"
             else -> "Black"
         }
 
@@ -627,11 +627,12 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         aiJob = viewModelScope.launch {
             _uiState.update { it.copy(isAiThinking = true) }
             val start = SystemClock.elapsedRealtime()
+            val minThinkMs = (800L..1250L).random()
             val bestMove = withContext(Dispatchers.Default) {
                 ChessAI.findBestMove(st.gameState, st.config.aiDifficulty)
             }
             val elapsed = SystemClock.elapsedRealtime() - start
-            if (elapsed < 280L) delay(280L - elapsed)
+            if (elapsed < minThinkMs) delay(minThinkMs - elapsed)
 
             _uiState.update { it.copy(isAiThinking = false) }
             if (bestMove != null && isActive) {

@@ -340,7 +340,8 @@ fun <T> AnimatedSegmentedToggle(
     selected: T,
     labelOf: (T) -> String,
     onSelect: (T) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    iconOf: ((option: T, isSelected: Boolean) -> Int)? = null
 ) {
     val c = ChessTheme.colors
     val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
@@ -378,7 +379,7 @@ fun <T> AnimatedSegmentedToggle(
                     animationSpec = tween(180),
                     label = "segLabelColor"
                 )
-                Box(
+                Row(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
@@ -386,8 +387,18 @@ fun <T> AnimatedSegmentedToggle(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) { onSelect(option) },
-                    contentAlignment = Alignment.Center
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (iconOf != null) {
+                        PhosphorIcon(
+                            resId = iconOf(option, isSel),
+                            contentDescription = null,
+                            tint = labelColor,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                    }
                     Text(
                         text = labelOf(option),
                         style = MaterialTheme.typography.labelLarge,

@@ -11,7 +11,7 @@ enum class AppThemeMode(val label: String) {
 }
 
 enum class GameMode(val title: String) {
-    VS_AI("Play vs AI"),
+    VS_AI("vs Computer"),
     PASS_AND_PLAY("Pass & Play"),
     HOTSPOT_MULTIPLAYER("Hotspot / Wi-Fi"),
     BLUETOOTH_MULTIPLAYER("Bluetooth")
