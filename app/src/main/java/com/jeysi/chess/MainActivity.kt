@@ -18,13 +18,17 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -35,6 +39,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -80,9 +85,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -101,6 +109,7 @@ import com.jeysi.chess.model.PieceStyle
 import com.jeysi.chess.model.SoundPack
 import com.jeysi.chess.ui.components.AnimatedSegmentedToggle
 import com.jeysi.chess.ui.components.ChessPieceGraphic
+import com.jeysi.chess.ui.components.MinimalOutlinedSwitch
 import com.jeysi.chess.ui.components.OutlineCloseButton
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.screens.BoardEditorScreen
@@ -116,7 +125,9 @@ import com.jeysi.chess.ui.theme.ChessTheme
 import com.jeysi.chess.ui.theme.resolveIsDarkTheme
 import com.jeysi.chess.updater.GitHubUpdater
 import com.jeysi.chess.updater.UpdateState
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -154,6 +165,10 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.34.0" to listOf(
+        "+ Added the Bento Grid King Reveal app opening animation.",
+        "~ Redesigned all Settings switches to a crisp Outlined Track + Dot style."
+    ),
     "v1.33.0" to listOf(
         "+ Upgraded Sound Effects with 8 authentic open-source Lichess sound packs (Classic Wood, Woodland, Tournament, Studio Soft, Piano, Futuristic, Retro NES, Arcade SFX) plus real Atomic explosions.",
         "+ Added Profile Settings inside Multiplayer to edit your display name and pick a profile avatar.",
@@ -335,6 +350,7 @@ private fun ChessAppRoot(
     var showSettingsScreen by remember { mutableStateOf(false) }
     var showChangelogScreen by remember { mutableStateOf(false) }
     var showLegalScreen by remember { mutableStateOf(false) }
+    var showLaunchReveal by remember { mutableStateOf(true) }
     var updateDialogDismissed by remember { mutableStateOf(false) }
     var showExitAppDialog by remember { mutableStateOf(false) }
 
@@ -545,6 +561,10 @@ private fun ChessAppRoot(
             exit = slideOutVertically(targetOffsetY = { it / 6 }, animationSpec = tween(200)) + fadeOut(tween(180))
         ) {
             LegalFullScreen(onClose = { showLegalScreen = false })
+        }
+
+        if (showLaunchReveal) {
+            BentoGridKingRevealOverlay(onFinished = { showLaunchReveal = false })
         }
     }
 
@@ -1646,11 +1666,177 @@ private fun SettingsSwitchRow(
             }
         }
         Spacer(Modifier.width(12.dp))
-        Switch(
+        MinimalOutlinedSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = switchColors
+            onCheckedChange = onCheckedChange
         )
+    }
+}
+
+@Composable
+private fun BentoGridKingRevealOverlay(
+    onFinished: () -> Unit
+) {
+    val c = ChessTheme.colors
+    val tileProgress = remember { Animatable(0f) }
+    val kingScale = remember { Animatable(0.58f) }
+    val kingAlpha = remember { Animatable(0f) }
+    val titleAlpha = remember { Animatable(0f) }
+    val overlayAlpha = remember { Animatable(1f) }
+    val overlayScale = remember { Animatable(1f) }
+
+    LaunchedEffect(Unit) {
+        // Phase 1: 4 Bento tiles slide together into a crisp square
+        tileProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = 300,
+                easing = CubicBezierEasing(0.16f, 1f, 0.3f, 1f)
+            )
+        )
+        // Phase 2: King silhouette springs cleanly into the Bento grid while wordmark fades in
+        coroutineScope {
+            launch { kingAlpha.animateTo(1f, animationSpec = tween(180)) }
+            launch {
+                kingScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium)
+                )
+            }
+            launch {
+                delay(70)
+                titleAlpha.animateTo(1f, animationSpec = tween(180))
+            }
+        }
+        delay(200)
+        // Phase 3: Smooth scale-up dissolve into the Home screen
+        coroutineScope {
+            launch { overlayScale.animateTo(1.04f, animationSpec = tween(220)) }
+            launch { overlayAlpha.animateTo(0f, animationSpec = tween(220)) }
+        }
+        onFinished()
+    }
+
+    val tileShift = (1f - tileProgress.value) * 26f
+    val tileCorner = RoundedCornerShape(8.dp)
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                alpha = overlayAlpha.value
+                scaleX = overlayScale.value
+                scaleY = overlayScale.value
+            }
+            .background(c.screenBg),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(86.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                // 2x2 Bento Grid sliding together
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .graphicsLayer {
+                                    translationX = -tileShift * density
+                                    translationY = -tileShift * density
+                                    alpha = tileProgress.value
+                                }
+                                .clip(tileCorner)
+                                .background(c.cardElevatedBg)
+                                .border(1.dp, c.border, tileCorner)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .graphicsLayer {
+                                    translationX = tileShift * density
+                                    translationY = -tileShift * density
+                                    alpha = tileProgress.value
+                                }
+                                .clip(tileCorner)
+                                .background(c.cardBg)
+                                .border(1.dp, c.border, tileCorner)
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .graphicsLayer {
+                                    translationX = -tileShift * density
+                                    translationY = tileShift * density
+                                    alpha = tileProgress.value
+                                }
+                                .clip(tileCorner)
+                                .background(c.cardBg)
+                                .border(1.dp, c.border, tileCorner)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .graphicsLayer {
+                                    translationX = tileShift * density
+                                    translationY = tileShift * density
+                                    alpha = tileProgress.value
+                                }
+                                .clip(tileCorner)
+                                .background(c.cardElevatedBg)
+                                .border(1.dp, c.border, tileCorner)
+                        )
+                    }
+                }
+
+                // Exact App Logo King Silhouette revealing at center
+                Box(
+                    modifier = Modifier
+                        .size(80.dp)
+                        .graphicsLayer {
+                            alpha = kingAlpha.value
+                            scaleX = kingScale.value
+                            scaleY = kingScale.value
+                        }
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(1.dp, c.borderSelected.copy(alpha = 0.55f), RoundedCornerShape(18.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_background),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_foreground),
+                        contentDescription = "Chess",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(120.dp)
+                    )
+                }
+            }
+
+            Text(
+                text = "Chess",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = c.textPrimary,
+                modifier = Modifier.graphicsLayer {
+                    alpha = titleAlpha.value
+                    translationY = (1f - titleAlpha.value) * 8f * density
+                }
+            )
+        }
     }
 }
 

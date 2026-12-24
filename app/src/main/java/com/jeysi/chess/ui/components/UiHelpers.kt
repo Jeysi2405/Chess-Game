@@ -681,6 +681,71 @@ fun Modifier.pressBounce(
 }
 
 /**
+ * Outlined Track + Crisp Dot Switch:
+ * Hollow 1.5dp outlined track when OFF, solid high-contrast fill when ON,
+ * with a smaller floating inner circle thumb that glides smoothly with a spring.
+ */
+@Composable
+fun MinimalOutlinedSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = ChessTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+
+    val trackBg by animateColorAsState(
+        targetValue = if (checked) c.accentBg else Color.Transparent,
+        animationSpec = tween(durationMillis = 190),
+        label = "outlinedSwitchTrackBg"
+    )
+    val trackBorder by animateColorAsState(
+        targetValue = if (checked) c.accentBg else c.textMuted.copy(alpha = 0.65f),
+        animationSpec = tween(durationMillis = 190),
+        label = "outlinedSwitchTrackBorder"
+    )
+    val dotColor by animateColorAsState(
+        targetValue = if (checked) c.accentFg else c.textSecondary,
+        animationSpec = tween(durationMillis = 190),
+        label = "outlinedSwitchDotColor"
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 24.dp else 5.dp,
+        animationSpec = spring(dampingRatio = 0.66f, stiffness = Spring.StiffnessMedium),
+        label = "outlinedSwitchOffset"
+    )
+    val dotWidth by animateDpAsState(
+        targetValue = if (pressed) 18.dp else 14.dp,
+        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+        label = "outlinedSwitchStretch"
+    )
+
+    Box(
+        modifier = modifier
+            .width(46.dp)
+            .height(26.dp)
+            .clip(CircleShape)
+            .background(trackBg)
+            .border(1.5.dp, trackBorder, CircleShape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) { onCheckedChange(!checked) },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = if (pressed && checked) thumbOffset - 4.dp else thumbOffset)
+                .width(dotWidth)
+                .height(14.dp)
+                .clip(CircleShape)
+                .background(dotColor)
+        )
+    }
+}
+
+/**
  * Gentle one-shot staggered fade + slide-up entrance animation via GPU graphicsLayer.
  */
 fun Modifier.staggeredEntrance(
