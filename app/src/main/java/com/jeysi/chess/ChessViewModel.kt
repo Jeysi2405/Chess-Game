@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import com.jeysi.chess.engine.AiDifficulty
 import com.jeysi.chess.engine.ChessAI
 import com.jeysi.chess.engine.ChessEngine
+import com.jeysi.chess.engine.ChessVariant
 import com.jeysi.chess.engine.GameState
 import com.jeysi.chess.engine.GameStatus
 import com.jeysi.chess.engine.Move
@@ -64,6 +65,7 @@ data class ChessUiState(
     val autoQueenPromotion: Boolean = false,
     val gameState: GameState = ChessEngine.initialState(),
     val selectedSquare: Square? = null,
+    val selectedDropPiece: PieceType? = null,
     val legalMovesForSelection: List<Move> = emptyList(),
     val pendingPromotion: Pair<Square, Square>? = null,
     val hintMove: Move? = null,
@@ -392,13 +394,25 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     // --- Starting Games ---
 
     fun startLocalGame() {
+        startGameWithVariant(variant = ChessVariant.STANDARD, mode = _uiState.value.config.mode)
+    }
+
+    fun startVariantGame(variant: ChessVariant, mode: GameMode) {
+        if (mode == GameMode.VS_AI || mode == GameMode.PASS_AND_PLAY) {
+            lastLocalMode = mode
+        }
+        startGameWithVariant(variant = variant, mode = mode)
+    }
+
+    private fun startGameWithVariant(variant: ChessVariant, mode: GameMode) {
         aiJob?.cancel()
         hintJob?.cancel()
         clockJob?.cancel()
         multiplayer.disconnectAll()
 
-        val cfg = _uiState.value.config
-        val initial = ChessEngine.initialState()
+        val resolvedMode = if (mode == GameMode.VS_AI || mode == GameMode.PASS_AND_PLAY) mode else lastLocalMode
+        val cfg = _uiState.value.config.copy(mode = resolvedMode, variant = variant)
+        val initial = ChessEngine.initialState(variant)
         val whiteName = when (cfg.mode) {
             GameMode.VS_AI -> if (cfg.playerColor == PieceColor.WHITE) "You" else "Computer (${cfg.aiDifficulty.displayName})"
             else -> "White"
@@ -412,8 +426,10 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             it.copy(
                 screen = AppScreen.GAME,
                 backStack = pushScreen(it.backStack, AppScreen.GAME),
+                config = cfg,
                 gameState = initial,
                 selectedSquare = null,
+                selectedDropPiece = null,
                 legalMovesForSelection = emptyList(),
                 pendingPromotion = null,
                 hintMove = null,
@@ -484,18 +500,46 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     // --- Board Interaction ---
 
+    fun onSelectPocketPiece(pieceType: PieceType) {
+        val st = _uiState.value
+        if (!st.canLocalUserMove || st.gameState.variant != ChessVariant.CRAZYHOUSE) return
+        if (st.selectedDropPiece == pieceType) {
+            _uiState.update { it.copy(selectedDropPiece = null, legalMovesForSelection = emptyList()) }
+            return
+        }
+        val drops = ChessEngine.legalDropMoves(st.gameState, pieceType)
+        if (drops.isEmpty()) return
+        _uiState.update {
+            it.copy(
+                selectedSquare = null,
+                selectedDropPiece = pieceType,
+                legalMovesForSelection = drops
+            )
+        }
+    }
+
     fun onSquareTap(square: Square) {
         val st = _uiState.value
         if (!st.canLocalUserMove) return
 
+        val dropType = st.selectedDropPiece
+        if (dropType != null) {
+            if (st.legalMovesForSelection.any { it.isDrop && it.to == square }) {
+                commitDrop(dropType, square)
+                return
+            } else {
+                _uiState.update { it.copy(selectedDropPiece = null, legalMovesForSelection = emptyList()) }
+            }
+        }
+
         val selected = st.selectedSquare
         if (selected != null) {
             if (selected == square) {
-                _uiState.update { it.copy(selectedSquare = null, legalMovesForSelection = emptyList()) }
+                _uiState.update { it.copy(selectedSquare = null, selectedDropPiece = null, legalMovesForSelection = emptyList()) }
                 return
             }
             // If tapping a legal destination square, make move
-            if (st.legalMovesForSelection.any { it.to == square }) {
+            if (st.legalMovesForSelection.any { !it.isDrop && it.to == square }) {
                 attemptLocalMove(selected, square)
                 return
             }
@@ -508,11 +552,12 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     selectedSquare = square,
+                    selectedDropPiece = null,
                     legalMovesForSelection = moves
                 )
             }
         } else {
-            _uiState.update { it.copy(selectedSquare = null, legalMovesForSelection = emptyList()) }
+            _uiState.update { it.copy(selectedSquare = null, selectedDropPiece = null, legalMovesForSelection = emptyList()) }
         }
     }
 
@@ -552,6 +597,44 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     fun cancelPromotion() {
         _uiState.update { it.copy(pendingPromotion = null) }
+    }
+
+    private fun commitDrop(pieceType: PieceType, to: Square) {
+        val st = _uiState.value
+        val moverColor = st.gameState.turn
+        val nextState = ChessEngine.tryMakeDrop(st.gameState, pieceType, to) ?: return
+
+        val tc = st.config.timeControl
+        var newWhiteMs = st.whiteTimeMs
+        var newBlackMs = st.blackTimeMs
+        if (!tc.isUnlimited && st.gameState.history.isNotEmpty()) {
+            if (moverColor == PieceColor.WHITE) newWhiteMs += tc.incrementMillis
+            else newBlackMs += tc.incrementMillis
+        }
+
+        hintJob?.cancel()
+        val shouldAutoFlip = st.config.mode == GameMode.PASS_AND_PLAY &&
+            st.autoFlipPassAndPlay &&
+            !nextState.status.isGameOver
+        _uiState.update {
+            it.copy(
+                gameState = nextState,
+                selectedSquare = null,
+                selectedDropPiece = null,
+                legalMovesForSelection = emptyList(),
+                pendingPromotion = null,
+                hintMove = null,
+                isComputingHint = false,
+                flipped = if (shouldAutoFlip) nextState.turn == PieceColor.BLACK else it.flipped,
+                whiteTimeMs = newWhiteMs,
+                blackTimeMs = newBlackMs
+            )
+        }
+        if (nextState.status.isGameOver) {
+            clockJob?.cancel()
+        } else {
+            maybeTriggerAiMove()
+        }
     }
 
     private fun commitMove(
@@ -636,7 +719,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
             _uiState.update { it.copy(isAiThinking = false) }
             if (bestMove != null && isActive) {
-                commitMove(bestMove.from, bestMove.to, bestMove.promotion, isRemote = false)
+                if (bestMove.dropPiece != null) {
+                    commitDrop(bestMove.dropPiece, bestMove.to)
+                } else {
+                    commitMove(bestMove.from, bestMove.to, bestMove.promotion, isRemote = false)
+                }
             }
         }
     }
@@ -761,7 +848,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     fun requestRematch() {
         val st = _uiState.value
         if (!st.isMultiplayer) {
-            startLocalGame()
+            startGameWithVariant(variant = st.config.variant, mode = st.config.mode)
             return
         }
         multiplayer.send(WireMessage.RematchRequestMsg)

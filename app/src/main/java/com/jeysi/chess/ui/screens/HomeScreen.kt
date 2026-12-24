@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import com.jeysi.chess.ChessUiState
 import com.jeysi.chess.R
 import com.jeysi.chess.engine.AiDifficulty
+import com.jeysi.chess.engine.ChessVariant
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.model.BoardTheme
 import com.jeysi.chess.model.GameMode
@@ -61,6 +62,7 @@ import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.multiplayer.MultiplayerTransportType
 import com.jeysi.chess.ui.components.AnimatedColorToggle
 import com.jeysi.chess.ui.components.AnimatedIconButton
+import com.jeysi.chess.ui.components.AnimatedSegmentedToggle
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.SmoothBottomSheet
 import com.jeysi.chess.ui.components.TimeControlSheet
@@ -75,6 +77,7 @@ fun HomeScreen(
     onSelectDifficulty: (AiDifficulty) -> Unit,
     onSelectTimeControl: (TimeControl) -> Unit,
     onStartLocalGame: () -> Unit,
+    onStartVariantGame: (ChessVariant, GameMode) -> Unit,
     onOpenMultiplayerLobby: (MultiplayerTransportType) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenUpdate: () -> Unit
@@ -83,6 +86,9 @@ fun HomeScreen(
     val hasUpdate = uiState.updateState is UpdateState.UpdateAvailable
     var showTimeSheet by remember { mutableStateOf(false) }
     var showDifficultySheet by remember { mutableStateOf(false) }
+    var showOtherGamesSheet by remember { mutableStateOf(false) }
+    var pickedVariant by remember { mutableStateOf(ChessVariant.CRAZYHOUSE) }
+    var pickedVariantMode by remember { mutableStateOf(GameMode.VS_AI) }
 
     Scaffold(
         containerColor = c.screenBg,
@@ -134,18 +140,22 @@ fun HomeScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(36.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF09090B))
-                            .border(1.dp, c.border, RoundedCornerShape(10.dp)),
+                            .border(0.75.dp, c.border, RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
                     ) {
                         Image(
+                            painter = painterResource(R.drawable.ic_launcher_background),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Image(
                             painter = painterResource(R.drawable.ic_launcher_foreground),
                             contentDescription = "Chess logo",
-                            contentScale = ContentScale.Crop,
-                            colorFilter = ColorFilter.tint(Color(0xFFFAFAFA)),
-                            modifier = Modifier.size(44.dp)
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(54.dp)
                         )
                     }
                     Text(
@@ -203,11 +213,19 @@ fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 BentoHeroCard(
                     title = GameMode.VS_AI.title,
-                    meta = "${uiState.config.aiDifficulty.displayName} · ${if (uiState.config.playerColor == PieceColor.WHITE) "White" else "Black"}",
+                    meta = "${uiState.config.aiDifficulty.displayName} × ${if (uiState.config.playerColor == PieceColor.WHITE) "White" else "Black"}",
                     regularIcon = R.drawable.ic_ph_robot_regular,
                     filledIcon = R.drawable.ic_ph_robot_fill,
                     selected = uiState.config.mode == GameMode.VS_AI,
                     onClick = { onSelectMode(GameMode.VS_AI) }
+                )
+
+                // Other Chess Game menu card directly under vs Computer
+                BentoActionRowCard(
+                    title = "Other Chess Game",
+                    meta = "Crazyhouse × Suicide",
+                    iconRes = R.drawable.ic_ph_list_bullets_regular,
+                    onClick = { showOtherGamesSheet = true }
                 )
 
                 Row(
@@ -231,7 +249,7 @@ fun HomeScreen(
 
                     BentoTallCard(
                         title = "Multiplayer",
-                        meta = "Wi-Fi · Bluetooth",
+                        meta = "Wi-Fi × Bluetooth",
                         regularIcon = R.drawable.ic_ph_broadcast_regular,
                         filledIcon = R.drawable.ic_ph_broadcast_fill,
                         selected = false,
@@ -293,6 +311,99 @@ fun HomeScreen(
             }
 
             Spacer(Modifier.height(16.dp))
+        }
+    }
+
+    if (showOtherGamesSheet) {
+        val variantChoices = listOf(ChessVariant.CRAZYHOUSE, ChessVariant.SUICIDE)
+        val modeChoices = listOf(GameMode.VS_AI, GameMode.PASS_AND_PLAY)
+        SmoothBottomSheet(
+            title = "Other Chess Game",
+            onDismiss = { showOtherGamesSheet = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                val containerShape = RoundedCornerShape(18.dp)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(containerShape)
+                        .background(c.screenBg)
+                        .border(1.dp, c.border, containerShape)
+                ) {
+                    variantChoices.forEachIndexed { idx, variant ->
+                        val isSel = pickedVariant == variant
+                        val rowBg by animateColorAsState(
+                            targetValue = if (isSel) c.cardSelectedBg else c.screenBg,
+                            animationSpec = tween(180),
+                            label = "variantRowBg"
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(rowBg)
+                                .clickable { pickedVariant = variant }
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = variant.displayName,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = c.textPrimary
+                                )
+                                Text(
+                                    text = variant.subtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.textSecondary
+                                )
+                            }
+                            if (isSel) {
+                                PhosphorIcon(
+                                    resId = R.drawable.ic_ph_check_regular,
+                                    contentDescription = null,
+                                    tint = c.iconActive,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        if (idx < variantChoices.lastIndex) {
+                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionLabel("OPPONENT")
+                    AnimatedSegmentedToggle(
+                        options = modeChoices,
+                        selected = pickedVariantMode,
+                        labelOf = { it.title },
+                        onSelect = { pickedVariantMode = it }
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        showOtherGamesSheet = false
+                        onStartVariantGame(pickedVariant, pickedVariantMode)
+                    },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = c.accentBg,
+                        contentColor = c.accentFg
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                ) {
+                    Text(
+                        text = "Start ${pickedVariant.displayName}",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
     }
 
@@ -363,6 +474,54 @@ fun HomeScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BentoActionRowCard(
+    title: String,
+    meta: String,
+    @DrawableRes iconRes: Int,
+    onClick: () -> Unit
+) {
+    val c = ChessTheme.colors
+    val shape = RoundedCornerShape(20.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(c.cardBg)
+            .border(1.dp, c.border, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PhosphorIcon(
+            resId = iconRes,
+            contentDescription = null,
+            tint = c.iconDefault,
+            modifier = Modifier.size(22.dp)
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = c.textPrimary
+            )
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = c.textSecondary
+            )
+        }
+        PhosphorIcon(
+            resId = R.drawable.ic_ph_caret_right_regular,
+            contentDescription = null,
+            tint = c.textMuted,
+            modifier = Modifier.size(16.dp)
+        )
     }
 }
 

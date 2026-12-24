@@ -29,9 +29,10 @@ object ChessEngine {
 
     private val QUEEN_DIRS = BISHOP_DIRS + ROOK_DIRS
 
-    fun initialState(): GameState = fromFen(INITIAL_FEN)
+    fun initialState(variant: ChessVariant = ChessVariant.STANDARD): GameState =
+        fromFen(INITIAL_FEN, variant)
 
-    fun fromFen(fen: String): GameState {
+    fun fromFen(fen: String, variant: ChessVariant = ChessVariant.STANDARD): GameState {
         val parts = fen.trim().split(Regex("\\s+"))
         require(parts.size >= 4) { "Invalid FEN: $fen" }
 
@@ -57,7 +58,11 @@ object ChessEngine {
         }
 
         val turn = if (parts[1] == "b") PieceColor.BLACK else PieceColor.WHITE
-        val castleRights = CastleRights.fromFen(parts[2])
+        val castleRights = if (variant == ChessVariant.SUICIDE) {
+            CastleRights(false, false, false, false)
+        } else {
+            CastleRights.fromFen(parts[2])
+        }
         val epTarget = if (parts[3] == "-") null else Square.fromAlgebraic(parts[3])
         val halfMove = parts.getOrNull(4)?.toIntOrNull() ?: 0
         val fullMove = parts.getOrNull(5)?.toIntOrNull() ?: 1
@@ -68,7 +73,8 @@ object ChessEngine {
             castleRights = castleRights,
             enPassantTarget = epTarget,
             halfMoveClock = halfMove,
-            fullMoveNumber = fullMove
+            fullMoveNumber = fullMove,
+            variant = variant
         )
         val key = positionKey(baseState)
         val withCounts = baseState.copy(positionCounts = mapOf(key to 1))
@@ -121,6 +127,16 @@ object ChessEngine {
             sb.append(ep.toAlgebraic())
         } else {
             sb.append('-')
+        }
+        if (state.variant == ChessVariant.CRAZYHOUSE) {
+            sb.append('|')
+            for (t in PieceType.pocketOrder) {
+                sb.append(state.whitePocket[t] ?: 0)
+            }
+            sb.append('/')
+            for (t in PieceType.pocketOrder) {
+                sb.append(state.blackPocket[t] ?: 0)
+            }
         }
         return sb.toString()
     }
@@ -234,6 +250,9 @@ object ChessEngine {
 
     fun legalMovesFrom(state: GameState, square: Square): List<Move> {
         if (state.status.isGameOver) return emptyList()
+        if (state.variant == ChessVariant.SUICIDE) {
+            return generateLegalMovesInternal(state).filter { !it.isDrop && it.from == square }
+        }
         val piece = state.pieceAt(square) ?: return emptyList()
         if (piece.color != state.turn) return emptyList()
         val pseudo = mutableListOf<Move>()
@@ -244,6 +263,24 @@ object ChessEngine {
         }
     }
 
+    fun legalDropMoves(state: GameState, pieceType: PieceType): List<Move> {
+        if (state.status.isGameOver || state.variant != ChessVariant.CRAZYHOUSE) return emptyList()
+        val count = state.pocketFor(state.turn)[pieceType] ?: 0
+        if (count <= 0) return emptyList()
+        val result = mutableListOf<Move>()
+        for (i in 0 until 64) {
+            if (state.board[i] != null) continue
+            val sq = Square.fromIndex(i)
+            if (pieceType == PieceType.PAWN && (sq.rank == 0 || sq.rank == 7)) continue
+            val move = Move(from = sq, to = sq, dropPiece = pieceType)
+            val nextBoard = applyMoveToBoard(state.board, move, state.turn)
+            if (!isInCheck(nextBoard, state.turn)) {
+                result.add(move)
+            }
+        }
+        return result
+    }
+
     private fun generateLegalMovesInternal(state: GameState): List<Move> {
         val pseudo = mutableListOf<Move>()
         for (i in 0 until 64) {
@@ -251,10 +288,36 @@ object ChessEngine {
             if (piece.color != state.turn) continue
             generatePseudoMovesForSquare(state, Square.fromIndex(i), piece, pseudo)
         }
-        return pseudo.filter { move ->
+
+        if (state.variant == ChessVariant.SUICIDE) {
+            val captures = pseudo.filter { move ->
+                state.board[move.to.index] != null || move.isEnPassant
+            }
+            return if (captures.isNotEmpty()) captures else pseudo
+        }
+
+        val legal = pseudo.filter { move ->
             val nextBoard = applyMoveToBoard(state.board, move, state.turn)
             !isInCheck(nextBoard, state.turn)
+        }.toMutableList()
+
+        if (state.variant == ChessVariant.CRAZYHOUSE) {
+            val pocket = state.pocketFor(state.turn)
+            for (pieceType in PieceType.pocketOrder) {
+                if ((pocket[pieceType] ?: 0) <= 0) continue
+                for (i in 0 until 64) {
+                    if (state.board[i] != null) continue
+                    val sq = Square.fromIndex(i)
+                    if (pieceType == PieceType.PAWN && (sq.rank == 0 || sq.rank == 7)) continue
+                    val move = Move(from = sq, to = sq, dropPiece = pieceType)
+                    val nextBoard = applyMoveToBoard(state.board, move, state.turn)
+                    if (!isInCheck(nextBoard, state.turn)) {
+                        legal.add(move)
+                    }
+                }
+            }
         }
+        return legal
     }
 
     private fun generatePseudoMovesForSquare(
@@ -276,7 +339,7 @@ object ChessEngine {
                 val oneAheadRank = from.rank + dir
                 if (oneAheadRank in 0..7 && board[oneAheadRank * 8 + from.file] == null) {
                     val to = Square(oneAheadRank, from.file)
-                    addPawnMove(from, to, promoRank, out)
+                    addPawnMove(state.variant, from, to, promoRank, out)
 
                     val twoAheadRank = from.rank + 2 * dir
                     if (from.rank == startRank && board[twoAheadRank * 8 + from.file] == null) {
@@ -290,7 +353,7 @@ object ChessEngine {
                         val to = Square(oneAheadRank, f)
                         val target = board[to.index]
                         if (target != null && target.color == enemy) {
-                            addPawnMove(from, to, promoRank, out)
+                            addPawnMove(state.variant, from, to, promoRank, out)
                         } else if (state.enPassantTarget == to) {
                             out.add(Move(from, to, isEnPassant = true))
                         }
@@ -326,14 +389,21 @@ object ChessEngine {
                         }
                     }
                 }
-                generateCastlingMoves(state, from, color, out)
+                if (state.variant != ChessVariant.SUICIDE) {
+                    generateCastlingMoves(state, from, color, out)
+                }
             }
         }
     }
 
-    private fun addPawnMove(from: Square, to: Square, promoRank: Int, out: MutableList<Move>) {
+    private fun addPawnMove(variant: ChessVariant, from: Square, to: Square, promoRank: Int, out: MutableList<Move>) {
         if (to.rank == promoRank) {
-            for (promo in PieceType.promotionChoices) {
+            val choices = if (variant == ChessVariant.SUICIDE) {
+                PieceType.suicidePromotionChoices
+            } else {
+                PieceType.promotionChoices
+            }
+            for (promo in choices) {
                 out.add(Move(from, to, promotion = promo))
             }
         } else {
@@ -417,6 +487,10 @@ object ChessEngine {
 
     internal fun applyMoveToBoard(board: List<Piece?>, move: Move, color: PieceColor): List<Piece?> {
         val next = board.toMutableList()
+        if (move.dropPiece != null) {
+            next[move.to.index] = Piece(move.dropPiece, color)
+            return next
+        }
         val movingPiece = next[move.from.index] ?: return next
         next[move.from.index] = null
 
@@ -465,23 +539,44 @@ object ChessEngine {
         return applyMove(state, chosen)
     }
 
+    fun tryMakeDrop(
+        state: GameState,
+        pieceType: PieceType,
+        to: Square
+    ): GameState? {
+        val dropMove = legalDropMoves(state, pieceType).firstOrNull { it.to == to } ?: return null
+        return applyMove(state, dropMove)
+    }
+
     fun applyMove(state: GameState, move: Move): GameState {
-        val movingPiece = state.pieceAt(move.from)
-            ?: throw IllegalArgumentException("No piece at ${move.from.toAlgebraic()}")
+        val movingPiece = if (move.dropPiece != null) {
+            Piece(move.dropPiece, state.turn)
+        } else {
+            state.pieceAt(move.from)
+                ?: throw IllegalArgumentException("No piece at ${move.from.toAlgebraic()}")
+        }
         val allLegalBefore = generateLegalMovesInternal(state)
         require(move in allLegalBefore) { "Illegal move: ${move.toUci()}" }
 
-        val capturedPiece = if (move.isEnPassant) {
-            val capRank = if (state.turn == PieceColor.WHITE) move.to.rank - 1 else move.to.rank + 1
-            state.pieceAt(capRank, move.to.file)
-        } else {
-            state.pieceAt(move.to)
+        val capturedIndex = when {
+            move.isDrop -> -1
+            move.isEnPassant -> {
+                val capRank = if (state.turn == PieceColor.WHITE) move.to.rank - 1 else move.to.rank + 1
+                capRank * 8 + move.to.file
+            }
+            else -> move.to.index
         }
+        val capturedPiece = if (capturedIndex in 0..63) state.board[capturedIndex] else null
 
         val nextBoard = applyMoveToBoard(state.board, move, state.turn)
         val nextTurn = state.turn.opposite()
-        val nextCastleRights = updateCastleRights(state.castleRights, move, movingPiece)
+        val nextCastleRights = if (state.variant == ChessVariant.SUICIDE || move.isDrop) {
+            state.castleRights
+        } else {
+            updateCastleRights(state.castleRights, move, movingPiece)
+        }
         val nextEnPassant = if (
+            !move.isDrop &&
             movingPiece.type == PieceType.PAWN &&
             kotlin.math.abs(move.to.rank - move.from.rank) == 2
         ) {
@@ -490,7 +585,40 @@ object ChessEngine {
             null
         }
 
-        val nextHalfMove = if (movingPiece.type == PieceType.PAWN || capturedPiece != null) {
+        // Update Crazyhouse pockets & promoted piece tracking
+        var nextWhitePocket = state.whitePocket
+        var nextBlackPocket = state.blackPocket
+        var nextPromoted = state.promotedSquares
+
+        if (state.variant == ChessVariant.CRAZYHOUSE) {
+            val wPocket = state.whitePocket.toMutableMap()
+            val bPocket = state.blackPocket.toMutableMap()
+            val promoted = state.promotedSquares.toMutableSet()
+
+            if (move.dropPiece != null) {
+                val map = if (state.turn == PieceColor.WHITE) wPocket else bPocket
+                val remaining = (map[move.dropPiece] ?: 0) - 1
+                if (remaining > 0) map[move.dropPiece] = remaining else map.remove(move.dropPiece)
+            } else {
+                val wasPromoted = promoted.remove(move.from.index)
+                if (capturedPiece != null) {
+                    val capturedWasPromoted = promoted.remove(capturedIndex)
+                    val pocketType = if (capturedWasPromoted) PieceType.PAWN else capturedPiece.type
+                    if (pocketType != PieceType.KING) {
+                        val map = if (state.turn == PieceColor.WHITE) wPocket else bPocket
+                        map[pocketType] = (map[pocketType] ?: 0) + 1
+                    }
+                }
+                if (move.promotion != null || wasPromoted) {
+                    promoted.add(move.to.index)
+                }
+            }
+            nextWhitePocket = wPocket
+            nextBlackPocket = bPocket
+            nextPromoted = promoted
+        }
+
+        val nextHalfMove = if (movingPiece.type == PieceType.PAWN || capturedPiece != null || move.isDrop) {
             0
         } else {
             state.halfMoveClock + 1
@@ -509,7 +637,11 @@ object ChessEngine {
             halfMoveClock = nextHalfMove,
             fullMoveNumber = nextFullMove,
             history = state.history,
-            positionCounts = state.positionCounts
+            positionCounts = state.positionCounts,
+            variant = state.variant,
+            whitePocket = nextWhitePocket,
+            blackPocket = nextBlackPocket,
+            promotedSquares = nextPromoted
         )
 
         val key = positionKey(provisionalState)
@@ -568,6 +700,31 @@ object ChessEngine {
     }
 
     private fun evaluateStatus(state: GameState): GameStatus {
+        if (state.variant == ChessVariant.SUICIDE) {
+            val whiteCount = state.board.count { it?.color == PieceColor.WHITE }
+            val blackCount = state.board.count { it?.color == PieceColor.BLACK }
+            if (whiteCount == 0) {
+                return GameStatus.VariantWin(PieceColor.WHITE, "White wins — All pieces lost!")
+            }
+            if (blackCount == 0) {
+                return GameStatus.VariantWin(PieceColor.BLACK, "Black wins — All pieces lost!")
+            }
+            val nextLegal = generateLegalMovesInternal(state)
+            if (nextLegal.isEmpty()) {
+                val winner = state.turn
+                val name = if (winner == PieceColor.WHITE) "White" else "Black"
+                return GameStatus.VariantWin(winner, "$name wins — No legal moves left!")
+            }
+            val currentKey = positionKey(state)
+            if ((state.positionCounts[currentKey] ?: 0) >= 3) {
+                return GameStatus.DrawThreefoldRepetition
+            }
+            if (state.halfMoveClock >= 100) {
+                return GameStatus.DrawFiftyMoveRule
+            }
+            return GameStatus.InProgress
+        }
+
         val nextLegal = generateLegalMovesInternal(state)
         val inCheck = isInCheck(state.board, state.turn)
 
@@ -579,7 +736,9 @@ object ChessEngine {
             }
         }
 
-        if (isInsufficientMaterial(state.board)) {
+        val hasPocketPieces = state.variant == ChessVariant.CRAZYHOUSE &&
+            (state.whitePocket.values.sum() > 0 || state.blackPocket.values.sum() > 0)
+        if (!hasPocketPieces && isInsufficientMaterial(state.board)) {
             return GameStatus.DrawInsufficientMaterial
         }
 
@@ -648,7 +807,11 @@ object ChessEngine {
     ): String {
         val sb = StringBuilder()
 
-        if (move.isCastleKingside) {
+        if (move.dropPiece != null) {
+            sb.append(move.dropPiece.sanLetter)
+            sb.append('@')
+            sb.append(move.to.toAlgebraic())
+        } else if (move.isCastleKingside) {
             sb.append("O-O")
         } else if (move.isCastleQueenside) {
             sb.append("O-O-O")
@@ -666,7 +829,8 @@ object ChessEngine {
                 sb.append(movingPiece.type.sanLetter)
                 // Disambiguation if another identical piece can move to the same target square
                 val ambiguous = allLegalMoves.filter { other ->
-                    other.from != move.from &&
+                    !other.isDrop &&
+                        other.from != move.from &&
                         other.to == move.to &&
                         boardBefore[other.from.index] == movingPiece
                 }
@@ -708,7 +872,11 @@ object ChessEngine {
             fullMoveNumber = restored.fullMoveNumber,
             history = remainingHistory,
             positionCounts = restored.positionCounts,
-            status = restored.status
+            status = restored.status,
+            variant = restored.variant,
+            whitePocket = restored.whitePocket,
+            blackPocket = restored.blackPocket,
+            promotedSquares = restored.promotedSquares
         )
     }
 

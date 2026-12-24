@@ -116,6 +116,17 @@ object ChessAI {
         if (legal.isEmpty()) return null
         if (legal.size == 1) return legal.first()
 
+        val effectiveDepth = when (state.variant) {
+            ChessVariant.CRAZYHOUSE -> minOf(difficulty.searchDepth, 2)
+            ChessVariant.SUICIDE -> minOf(difficulty.searchDepth, 3)
+            ChessVariant.STANDARD -> difficulty.searchDepth
+        }
+        val effectiveQDepth = when (state.variant) {
+            ChessVariant.CRAZYHOUSE -> minOf(difficulty.quiescenceDepth, 2)
+            ChessVariant.SUICIDE -> minOf(difficulty.quiescenceDepth, 2)
+            ChessVariant.STANDARD -> difficulty.quiescenceDepth
+        }
+
         val ordered = orderMoves(state, legal)
         val isWhite = state.turn == PieceColor.WHITE
         val scoredMoves = mutableListOf<Pair<Move, Int>>()
@@ -133,8 +144,8 @@ object ChessAI {
             val score = if (isWhite) {
                 minimax(
                     state = next,
-                    depth = difficulty.searchDepth - 1,
-                    qDepth = difficulty.quiescenceDepth,
+                    depth = effectiveDepth - 1,
+                    qDepth = effectiveQDepth,
                     alpha = searchAlpha,
                     beta = beta,
                     maximizingWhite = false,
@@ -143,8 +154,8 @@ object ChessAI {
             } else {
                 -minimax(
                     state = next,
-                    depth = difficulty.searchDepth - 1,
-                    qDepth = difficulty.quiescenceDepth,
+                    depth = effectiveDepth - 1,
+                    qDepth = effectiveQDepth,
                     alpha = -beta,
                     beta = -searchAlpha,
                     maximizingWhite = true,
@@ -177,6 +188,9 @@ object ChessAI {
     ): Int {
         when (val st = state.status) {
             is GameStatus.Checkmate -> {
+                return if (st.winner == PieceColor.WHITE) MATE_SCORE - ply else -(MATE_SCORE - ply)
+            }
+            is GameStatus.VariantWin -> {
                 return if (st.winner == PieceColor.WHITE) MATE_SCORE - ply else -(MATE_SCORE - ply)
             }
             GameStatus.Stalemate,
@@ -303,18 +317,23 @@ object ChessAI {
     private fun orderMoves(state: GameState, moves: List<Move>): List<Move> {
         return moves.sortedByDescending { move ->
             var score = 0
-            val attacker = state.pieceAt(move.from)
-            val victim = state.pieceAt(move.to)
-            if (victim != null) {
-                score += 10 * (PIECE_VALUES[victim.type] ?: 0) - (PIECE_VALUES[attacker?.type] ?: 0)
-            } else if (move.isEnPassant) {
-                score += 900
-            }
-            if (move.promotion != null) {
-                score += PIECE_VALUES[move.promotion] ?: 0
-            }
-            if (move.isCastleKingside || move.isCastleQueenside) {
-                score += 60
+            if (move.dropPiece != null) {
+                val centerBonus = if (move.to.rank in 2..5 && move.to.file in 2..5) 45 else 15
+                score += (PIECE_VALUES[move.dropPiece] ?: 100) / 3 + centerBonus
+            } else {
+                val attacker = state.pieceAt(move.from)
+                val victim = state.pieceAt(move.to)
+                if (victim != null) {
+                    score += 10 * (PIECE_VALUES[victim.type] ?: 0) - (PIECE_VALUES[attacker?.type] ?: 0)
+                } else if (move.isEnPassant) {
+                    score += 900
+                }
+                if (move.promotion != null) {
+                    score += PIECE_VALUES[move.promotion] ?: 0
+                }
+                if (move.isCastleKingside || move.isCastleQueenside) {
+                    score += 60
+                }
             }
             score
         }
@@ -324,6 +343,24 @@ object ChessAI {
      * Static board evaluation in centipawns from White's perspective.
      */
     fun evaluate(state: GameState): Int {
+        if (state.variant == ChessVariant.SUICIDE) {
+            // In Suicide / Antichess, having fewer pieces is strongly advantageous
+            var score = 0
+            for (p in state.board) {
+                if (p == null) continue
+                val weight = when (p.type) {
+                    PieceType.PAWN -> 120
+                    PieceType.KNIGHT -> 200
+                    PieceType.BISHOP -> 220
+                    PieceType.ROOK -> 260
+                    PieceType.QUEEN -> 320
+                    PieceType.KING -> 180
+                }
+                if (p.color == PieceColor.WHITE) score -= weight else score += weight
+            }
+            return score
+        }
+
         var nonPawnMaterial = 0
         for (p in state.board) {
             if (p != null && p.type != PieceType.PAWN && p.type != PieceType.KING) {
@@ -353,6 +390,15 @@ object ChessAI {
             }
             val total = base + positional
             if (p.color == PieceColor.WHITE) score += total else score -= total
+        }
+
+        if (state.variant == ChessVariant.CRAZYHOUSE) {
+            for ((type, count) in state.whitePocket) {
+                score += ((PIECE_VALUES[type] ?: 100) * 11 / 10) * count
+            }
+            for ((type, count) in state.blackPocket) {
+                score -= ((PIECE_VALUES[type] ?: 100) * 11 / 10) * count
+            }
         }
         return score
     }

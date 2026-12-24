@@ -458,7 +458,7 @@ private fun HotspotWifiBentoSection(
         LobbySectionLabel("HOST")
         if (localIps.isNotEmpty()) {
             Text(
-                text = "Your IP · ${localIps.joinToString(", ")}",
+                text = "Your IP × ${localIps.joinToString(", ")}",
                 style = MaterialTheme.typography.bodySmall,
                 color = c.textSecondary
             )
@@ -512,7 +512,7 @@ private fun HotspotWifiBentoSection(
                             color = c.textPrimary
                         )
                         Text(
-                            text = "${peer.address} · ${tc.shortSummary()}",
+                            text = "${peer.address} × ${tc.shortSummary()}",
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textSecondary
                         )
@@ -717,7 +717,7 @@ private fun BluetoothBentoSection(
                             color = c.textPrimary
                         )
                         Text(
-                            text = if (peer.isPaired) "Paired · ${peer.address}" else peer.address,
+                            text = if (peer.isPaired) "Paired × ${peer.address}" else peer.address,
                             style = MaterialTheme.typography.bodySmall,
                             color = c.textSecondary
                         )

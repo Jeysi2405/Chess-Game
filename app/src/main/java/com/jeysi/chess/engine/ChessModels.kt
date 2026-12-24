@@ -1,5 +1,11 @@
 package com.jeysi.chess.engine
 
+enum class ChessVariant(val displayName: String, val subtitle: String) {
+    STANDARD("Standard", "Classic chess rules"),
+    CRAZYHOUSE("Crazyhouse", "Drop captured pieces back onto the board"),
+    SUICIDE("Suicide", "Captures are forced × lose all pieces to win")
+}
+
 enum class PieceColor {
     WHITE,
     BLACK;
@@ -17,6 +23,8 @@ enum class PieceType(val materialValue: Int, val sanLetter: String, val fenChar:
 
     companion object {
         val promotionChoices = listOf(QUEEN, ROOK, BISHOP, KNIGHT)
+        val suicidePromotionChoices = listOf(QUEEN, ROOK, BISHOP, KNIGHT, KING)
+        val pocketOrder = listOf(QUEEN, ROOK, BISHOP, KNIGHT, PAWN)
 
         fun fromFenChar(c: Char): PieceType? = when (c.lowercaseChar()) {
             'p' -> PAWN
@@ -69,14 +77,22 @@ data class Move(
     val promotion: PieceType? = null,
     val isEnPassant: Boolean = false,
     val isCastleKingside: Boolean = false,
-    val isCastleQueenside: Boolean = false
+    val isCastleQueenside: Boolean = false,
+    val dropPiece: PieceType? = null
 ) {
+    val isDrop: Boolean get() = dropPiece != null
+
     fun toUci(): String {
+        if (dropPiece != null) {
+            val letter = if (dropPiece == PieceType.PAWN) "P" else dropPiece.sanLetter
+            return "$letter@${to.toAlgebraic()}"
+        }
         val promo = when (promotion) {
             PieceType.QUEEN -> "q"
             PieceType.ROOK -> "r"
             PieceType.BISHOP -> "b"
             PieceType.KNIGHT -> "n"
+            PieceType.KING -> "k"
             else -> ""
         }
         return "${from.toAlgebraic()}${to.toAlgebraic()}$promo"
@@ -112,6 +128,7 @@ sealed class GameStatus {
     data object InProgress : GameStatus()
     data class Check(val checkedColor: PieceColor) : GameStatus()
     data class Checkmate(val winner: PieceColor) : GameStatus()
+    data class VariantWin(val winner: PieceColor, val reason: String) : GameStatus()
     data object Stalemate : GameStatus()
     data object DrawInsufficientMaterial : GameStatus()
     data object DrawThreefoldRepetition : GameStatus()
@@ -126,6 +143,7 @@ sealed class GameStatus {
 
     fun pgnResult(): String = when (this) {
         is Checkmate -> if (winner == PieceColor.WHITE) "1-0" else "0-1"
+        is VariantWin -> if (winner == PieceColor.WHITE) "1-0" else "0-1"
         is Resigned -> if (winner == PieceColor.WHITE) "1-0" else "0-1"
         is Timeout -> if (winner == PieceColor.WHITE) "1-0" else "0-1"
         Stalemate,
@@ -141,6 +159,7 @@ sealed class GameStatus {
         InProgress -> "In Progress"
         is Check -> "${if (checkedColor == PieceColor.WHITE) "White" else "Black"} is in Check"
         is Checkmate -> "Checkmate! ${if (winner == PieceColor.WHITE) "White" else "Black"} wins"
+        is VariantWin -> reason
         Stalemate -> "Draw by Stalemate"
         DrawInsufficientMaterial -> "Draw — Insufficient Material"
         DrawThreefoldRepetition -> "Draw — Threefold Repetition"
@@ -160,7 +179,11 @@ data class StateSnapshot(
     val halfMoveClock: Int,
     val fullMoveNumber: Int,
     val positionCounts: Map<String, Int>,
-    val status: GameStatus
+    val status: GameStatus,
+    val variant: ChessVariant = ChessVariant.STANDARD,
+    val whitePocket: Map<PieceType, Int> = emptyMap(),
+    val blackPocket: Map<PieceType, Int> = emptyMap(),
+    val promotedSquares: Set<Int> = emptySet()
 )
 
 data class MoveRecord(
@@ -180,13 +203,20 @@ data class GameState(
     val fullMoveNumber: Int = 1,
     val history: List<MoveRecord> = emptyList(),
     val positionCounts: Map<String, Int> = emptyMap(),
-    val status: GameStatus = GameStatus.InProgress
+    val status: GameStatus = GameStatus.InProgress,
+    val variant: ChessVariant = ChessVariant.STANDARD,
+    val whitePocket: Map<PieceType, Int> = emptyMap(),
+    val blackPocket: Map<PieceType, Int> = emptyMap(),
+    val promotedSquares: Set<Int> = emptySet()
 ) {
     fun pieceAt(square: Square): Piece? =
         if (square.isValid()) board[square.index] else null
 
     fun pieceAt(rank: Int, file: Int): Piece? =
         if (rank in 0..7 && file in 0..7) board[rank * 8 + file] else null
+
+    fun pocketFor(color: PieceColor): Map<PieceType, Int> =
+        if (color == PieceColor.WHITE) whitePocket else blackPocket
 
     val lastMove: Move? get() = history.lastOrNull()?.move
 
@@ -198,6 +228,10 @@ data class GameState(
         halfMoveClock = halfMoveClock,
         fullMoveNumber = fullMoveNumber,
         positionCounts = positionCounts,
-        status = status
+        status = status,
+        variant = variant,
+        whitePocket = whitePocket,
+        blackPocket = blackPocket,
+        promotedSquares = promotedSquares
     )
 }

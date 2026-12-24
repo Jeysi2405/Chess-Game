@@ -116,4 +116,50 @@ class ChessEngineTest {
         assertEquals(Square.fromAlgebraic("h5"), best!!.from)
         assertEquals(Square.fromAlgebraic("f7"), best.to)
     }
+
+    @Test
+    fun crazyhouseCaptureAddsToPocketAndDropWorks() {
+        var state = ChessEngine.initialState(ChessVariant.CRAZYHOUSE)
+        state = requireNotNull(ChessEngine.tryMakeMove(state, Square.fromAlgebraic("e2")!!, Square.fromAlgebraic("e4")!!))
+        state = requireNotNull(ChessEngine.tryMakeMove(state, Square.fromAlgebraic("d7")!!, Square.fromAlgebraic("d5")!!))
+        state = requireNotNull(ChessEngine.tryMakeMove(state, Square.fromAlgebraic("e4")!!, Square.fromAlgebraic("d5")!!))
+
+        assertEquals(1, state.whitePocket[PieceType.PAWN])
+        state = requireNotNull(ChessEngine.tryMakeMove(state, Square.fromAlgebraic("e7")!!, Square.fromAlgebraic("e6")!!))
+
+        // White drops captured Pawn on c4
+        val dropMoves = ChessEngine.legalDropMoves(state, PieceType.PAWN)
+        assertTrue(dropMoves.none { it.to.rank == 0 || it.to.rank == 7 })
+        state = requireNotNull(ChessEngine.tryMakeDrop(state, PieceType.PAWN, Square.fromAlgebraic("c4")!!))
+        assertEquals(Piece(PieceType.PAWN, PieceColor.WHITE), state.pieceAt(Square.fromAlgebraic("c4")!!))
+        assertEquals(0, state.whitePocket[PieceType.PAWN] ?: 0)
+        assertEquals("@c4", state.history.last().san)
+    }
+
+    @Test
+    fun suicideForcesCapturesAndDetectsLoseAllPiecesWin() {
+        var state = ChessEngine.fromFen("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1", ChessVariant.SUICIDE)
+        val legal = ChessEngine.legalMoves(state)
+        assertEquals(1, legal.size)
+        assertEquals(Square.fromAlgebraic("d5"), legal.first().to)
+
+        // Losing last piece wins immediately
+        val endgame = ChessEngine.fromFen("8/8/8/3p4/4P3/8/8/8 w - - 0 1", ChessVariant.SUICIDE)
+        val afterCapture = requireNotNull(
+            ChessEngine.tryMakeMove(endgame, Square.fromAlgebraic("e4")!!, Square.fromAlgebraic("d5")!!)
+        )
+        assertTrue(afterCapture.status is GameStatus.VariantWin)
+        assertEquals(PieceColor.BLACK, (afterCapture.status as GameStatus.VariantWin).winner)
+    }
+
+    @Test
+    fun computerPlaysCrazyhouseAndSuicideLegally() {
+        val zh = ChessEngine.initialState(ChessVariant.CRAZYHOUSE)
+        val zhMove = ChessAI.findBestMove(zh, AiDifficulty.CASUAL)
+        assertNotNull(zhMove)
+
+        val suicide = ChessEngine.initialState(ChessVariant.SUICIDE)
+        val suicideMove = ChessAI.findBestMove(suicide, AiDifficulty.CASUAL)
+        assertNotNull(suicideMove)
+    }
 }

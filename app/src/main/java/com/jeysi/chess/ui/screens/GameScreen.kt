@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import com.jeysi.chess.ChessUiState
 import com.jeysi.chess.R
 import com.jeysi.chess.engine.ChessEngine
+import com.jeysi.chess.engine.ChessVariant
 import com.jeysi.chess.engine.GameStatus
 import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.PieceColor
@@ -101,6 +102,7 @@ fun GameScreen(
     uiState: ChessUiState,
     onSquareTap: (Square) -> Unit,
     onDragMove: (Square, Square) -> Unit,
+    onSelectPocketPiece: (PieceType) -> Unit,
     onConfirmPromotion: (PieceType) -> Unit,
     onCancelPromotion: () -> Unit,
     onRequestHint: () -> Unit,
@@ -182,7 +184,15 @@ fun GameScreen(
         uiState.gameState.status is GameStatus.Check -> "Check"
         uiState.gameState.status.isGameOver -> uiState.gameState.status.pgnResult()
         uiState.isAiThinking -> "Thinking…"
-        uiState.config.mode == GameMode.VS_AI -> "Computer · ${uiState.config.aiDifficulty.displayName}"
+        uiState.gameState.variant != ChessVariant.STANDARD -> {
+            val modeLabel = if (uiState.config.mode == GameMode.VS_AI) {
+                "Computer"
+            } else {
+                uiState.config.mode.title
+            }
+            "${uiState.gameState.variant.displayName} × $modeLabel"
+        }
+        uiState.config.mode == GameMode.VS_AI -> "Computer × ${uiState.config.aiDifficulty.displayName}"
         else -> uiState.config.mode.title
     }
 
@@ -341,10 +351,22 @@ fun GameScreen(
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == topColor,
                 captured = if (topColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (topColor == PieceColor.WHITE) materialDiff else -materialDiff,
-                showCaptured = uiState.showCapturedPieces,
+                showCaptured = uiState.showCapturedPieces && uiState.gameState.variant != ChessVariant.CRAZYHOUSE,
                 timeMs = if (topColor == PieceColor.WHITE) uiState.whiteTimeMs else uiState.blackTimeMs,
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
+
+            if (uiState.gameState.variant == ChessVariant.CRAZYHOUSE) {
+                CrazyhousePocketTray(
+                    color = topColor,
+                    pocket = uiState.gameState.pocketFor(topColor),
+                    pieceStyle = uiState.pieceStyle,
+                    boardTheme = uiState.boardTheme,
+                    canSelect = uiState.canLocalUserMove && reviewedBoard == null && uiState.gameState.turn == topColor,
+                    selectedDropPiece = if (uiState.gameState.turn == topColor) uiState.selectedDropPiece else null,
+                    onSelectPiece = onSelectPocketPiece
+                )
+            }
 
             ChessBoardView(
                 gameState = uiState.gameState,
@@ -366,6 +388,18 @@ fun GameScreen(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            if (uiState.gameState.variant == ChessVariant.CRAZYHOUSE) {
+                CrazyhousePocketTray(
+                    color = bottomColor,
+                    pocket = uiState.gameState.pocketFor(bottomColor),
+                    pieceStyle = uiState.pieceStyle,
+                    boardTheme = uiState.boardTheme,
+                    canSelect = uiState.canLocalUserMove && reviewedBoard == null && uiState.gameState.turn == bottomColor,
+                    selectedDropPiece = if (uiState.gameState.turn == bottomColor) uiState.selectedDropPiece else null,
+                    onSelectPiece = onSelectPocketPiece
+                )
+            }
+
             PlayerStrip(
                 name = if (bottomColor == PieceColor.WHITE) uiState.whitePlayerName else uiState.blackPlayerName,
                 color = bottomColor,
@@ -373,7 +407,7 @@ fun GameScreen(
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == bottomColor,
                 captured = if (bottomColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (bottomColor == PieceColor.WHITE) materialDiff else -materialDiff,
-                showCaptured = uiState.showCapturedPieces,
+                showCaptured = uiState.showCapturedPieces && uiState.gameState.variant != ChessVariant.CRAZYHOUSE,
                 timeMs = if (bottomColor == PieceColor.WHITE) uiState.whiteTimeMs else uiState.blackTimeMs,
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
@@ -460,6 +494,11 @@ fun GameScreen(
     }
 
     if (uiState.pendingPromotion != null) {
+        val promoChoices = if (uiState.gameState.variant == ChessVariant.SUICIDE) {
+            PieceType.suicidePromotionChoices
+        } else {
+            PieceType.promotionChoices
+        }
         AlertDialog(
             onDismissRequest = onCancelPromotion,
             containerColor = c.cardBg,
@@ -471,7 +510,7 @@ fun GameScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    PieceType.promotionChoices.forEach { choice ->
+                    promoChoices.forEach { choice ->
                         val promoBg = if (uiState.gameState.turn == PieceColor.WHITE) {
                             uiState.boardTheme.darkSquare
                         } else {
@@ -481,7 +520,7 @@ fun GameScreen(
                             shape = RoundedCornerShape(14.dp),
                             color = promoBg,
                             modifier = Modifier
-                                .size(60.dp)
+                                .size(if (promoChoices.size > 4) 50.dp else 60.dp)
                                 .border(1.dp, c.border, RoundedCornerShape(14.dp))
                                 .clickable { onConfirmPromotion(choice) }
                         ) {
@@ -489,7 +528,7 @@ fun GameScreen(
                                 ChessPieceGraphic(
                                     piece = Piece(choice, uiState.gameState.turn),
                                     style = uiState.pieceStyle,
-                                    modifier = Modifier.size(46.dp)
+                                    modifier = Modifier.size(if (promoChoices.size > 4) 38.dp else 46.dp)
                                 )
                             }
                         }
@@ -511,66 +550,20 @@ fun GameScreen(
             titleContentColor = c.textPrimary,
             textContentColor = c.textSecondary,
             title = { Text("Leave Game?") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "Choose how you want to end or leave this match.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.textSecondary
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Button(
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
-                        onClick = {
-                            showLeaveGameDialog = false
-                            onResign()
-                        },
-                        modifier = Modifier.fillMaxWidth().height(44.dp)
-                    ) {
-                        PhosphorIcon(
-                            resId = R.drawable.ic_ph_flag_fill,
-                            contentDescription = null,
-                            tint = c.accentFg,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("Resign", fontWeight = FontWeight.SemiBold)
+            text = { Text("Do you want to quit the current match or keep playing?") },
+            confirmButton = {
+                Button(
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
+                    onClick = {
+                        showLeaveGameDialog = false
+                        onBack()
                     }
-                    OutlinedButton(
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, c.border),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
-                        onClick = {
-                            showLeaveGameDialog = false
-                            onOfferDraw()
-                        },
-                        modifier = Modifier.fillMaxWidth().height(44.dp)
-                    ) {
-                        PhosphorIcon(
-                            resId = R.drawable.ic_ph_handshake_regular,
-                            contentDescription = null,
-                            tint = c.textPrimary,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(if (uiState.isMultiplayer) "Offer Draw" else "Draw")
-                    }
-                    OutlinedButton(
-                        shape = CircleShape,
-                        border = BorderStroke(1.dp, c.danger.copy(alpha = 0.55f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.danger),
-                        onClick = {
-                            showLeaveGameDialog = false
-                            onBack()
-                        },
-                        modifier = Modifier.fillMaxWidth().height(44.dp)
-                    ) {
-                        Text("Quit Game", fontWeight = FontWeight.Medium)
-                    }
+                ) {
+                    Text("Quit", fontWeight = FontWeight.SemiBold)
                 }
             },
-            confirmButton = {
+            dismissButton = {
                 TextButton(onClick = { showLeaveGameDialog = false }, shape = CircleShape) {
                     Text("Keep Playing", color = c.textSecondary)
                 }
@@ -1054,6 +1047,84 @@ private fun FlatToolbarAction(
             color = c.textSecondary,
             maxLines = 1
         )
+    }
+}
+
+@Composable
+private fun CrazyhousePocketTray(
+    color: PieceColor,
+    pocket: Map<PieceType, Int>,
+    pieceStyle: PieceStyle,
+    boardTheme: com.jeysi.chess.model.BoardTheme,
+    canSelect: Boolean,
+    selectedDropPiece: PieceType?,
+    onSelectPiece: (PieceType) -> Unit
+) {
+    val c = ChessTheme.colors
+    val slotBg = if (color == PieceColor.WHITE) boardTheme.darkSquare else boardTheme.lightSquare
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(c.cardBg)
+            .border(1.dp, c.border, RoundedCornerShape(14.dp))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = "RESERVE",
+            style = MaterialTheme.typography.labelSmall,
+            fontSize = 9.sp,
+            color = c.textMuted,
+            letterSpacing = 0.8.sp,
+            modifier = Modifier.padding(end = 4.dp)
+        )
+        PieceType.pocketOrder.forEach { pieceType ->
+            val count = pocket[pieceType] ?: 0
+            val isSelected = canSelect && selectedDropPiece == pieceType && count > 0
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(34.dp)
+                    .alpha(if (count > 0) 1f else 0.28f)
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(if (count > 0) slotBg else c.cardElevatedBg)
+                    .border(
+                        width = if (isSelected) 2.dp else 0.75.dp,
+                        color = if (isSelected) c.borderSelected else c.border,
+                        shape = RoundedCornerShape(9.dp)
+                    )
+                    .clickable(enabled = canSelect && count > 0) { onSelectPiece(pieceType) },
+                contentAlignment = Alignment.Center
+            ) {
+                ChessPieceGraphic(
+                    piece = Piece(pieceType, color),
+                    style = pieceStyle,
+                    modifier = Modifier.size(26.dp)
+                )
+                if (count > 0) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(2.dp)
+                            .clip(CircleShape)
+                            .background(c.accentBg)
+                            .padding(horizontal = 4.dp, vertical = 0.5.dp)
+                    ) {
+                        Text(
+                            text = count.toString(),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = c.accentFg
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

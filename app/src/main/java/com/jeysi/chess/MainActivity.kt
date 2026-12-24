@@ -143,92 +143,92 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.19.0" to listOf(
+        "+ Added Mac Chess variants: Crazyhouse (with reserve drop tray) and Suicide / Antichess.",
+        "+ Added Other Chess Game menu card under vs Computer on the home screen.",
+        "~ Simplified Leave Game prompt to ask Quit or Keep Playing.",
+        "~ Updated app logo beside Chess to match the exact launcher icon.",
+        "~ Replaced middle dot separators with × between paired labels.",
+        "~ Updated Changelog and update notes to use +, ~, and - prefixes."
+    ),
     "v1.18.0" to listOf(
-        "Added a Leave Game prompt asking to Resign, Draw, or Quit whenever backing out of an active match.",
-        "Added contrasting square backdrops for chess piece previews, promotion choices, and captured pieces across Light and Dark themes.",
-        "Made the Computer pause and think naturally with a live spinner before moving, and renamed AI labels to Computer / vs Computer.",
-        "Made the gameplay move history bar expandable into a full 2-column move list.",
-        "Added the app logo beside Chess on the home screen, added icons to Auto / Light / Dark appearance buttons, removed the outline on the Display icon, replaced • with ×, and auto-focused collapsible Settings menus when expanded."
+        "+ Added a Leave Game confirmation prompt when backing out of a match.",
+        "+ Made gameplay move history expandable into a full 2-column move list.",
+        "+ Added app logo beside Chess and icons for Auto, Light, and Dark appearance.",
+        "~ Improved chess piece contrast against backgrounds across Settings, promotions, and captured trays.",
+        "~ Made the Computer pause naturally before moving and renamed AI to Computer / vs Computer.",
+        "~ Auto-focused expanded Settings menus into view.",
+        "- Removed the outline box around the Display settings icon."
     ),
     "v1.17.0" to listOf(
-        "Added 12 new board themes: Maple, Rosewood, Espresso, Tournament, Sage, Ice, Nordic, Lavender, Sakura, Amber, Graphite, and Newspaper (24 themes total)."
+        "+ Added 12 new board themes: Maple, Rosewood, Espresso, Tournament, Sage, Ice, Nordic, Lavender, Sakura, Amber, Graphite, and Newspaper (24 themes total)."
     ),
     "v1.16.0" to listOf(
-        "Added 14 more open-source 3D chess piece sets: Staunty Wood, Maestro Wood, Patina, Dubrovny Wood, Camelot, Gioco Wood, Gioco Metal, Tatiana Wood, RhosGFX, Riohacha, Papercut, FreeStaunton, Maya, and Kilfiger (28 3D sets, 44 total)."
+        "+ Added 14 more open-source 3D chess piece sets: Staunty Wood, Maestro Wood, Patina, Dubrovny Wood, Camelot, Gioco Wood, Gioco Metal, Tatiana Wood, RhosGFX, Riohacha, Papercut, FreeStaunton, Maya, and Kilfiger (28 3D sets, 44 total)."
     ),
     "v1.15.0" to listOf(
-        "Added 18 more open-source chess piece sets (8 sculpted 3D sets: Gioco, Spatial, Tatiana, Companion, Monarchy, Fantasy, Anarcandy, Shahi Ivory; 10 crisp 2D sets: Alpha, California, Chessnut, Cooke, Leipzig, Pirouetti, Warmth, Kiwen Suwi, Reilly, Horsey) for 30 total piece sets.",
-        "Upgraded piece rendering to 320px high-DPI bitmaps with aspect-ratio fitting, clean board margins, crisp pixel art scaling, and subtle 3D shadows.",
-        "Made Display settings a clean collapsible menu inside Settings."
+        "+ Added 18 more open-source chess piece sets (8 sculpted 3D and 10 crisp 2D sets).",
+        "~ Upgraded piece rendering to high-DPI bitmaps with aspect-ratio fitting, clean board margins, crisp pixel scaling, and softer 3D shadows.",
+        "~ Made Display settings a clean collapsible menu."
     ),
     "v1.14.0" to listOf(
-        "Added 7 new Display settings: Last Move Highlight, Piece Animations, Auto-Flip Board (Pass & Play), Move History Bar, Captured Pieces & Score, Keep Screen Awake, and Auto-Queen Promotion."
+        "+ Added 7 new Display settings: Last Move Highlight, Piece Animations, Auto-Flip Board, Move History Bar, Captured Pieces & Score, Keep Screen Awake, and Auto-Queen Promotion."
     ),
     "v1.13.0" to listOf(
-        "Unified Wi-Fi/Hotspot and Bluetooth into one Multiplayer card that opens the lobby directly.",
-        "Added customizable match time controls directly inside the Multiplayer lobby (presets plus custom minutes and increment).",
-        "Turned Board Theme, 3D Chess Pieces, and 2D Chess Pieces in Settings into clean collapsible menus.",
-        "Added dedicated Light, Dark, and Auto app theme modes with tailored colors and matching system bars."
+        "+ Added customizable match time controls directly inside the Multiplayer lobby.",
+        "+ Added dedicated Auto, Light, and Dark app theme modes with matching system bars.",
+        "~ Unified Wi-Fi/Hotspot and Bluetooth into one Multiplayer card opening the lobby directly.",
+        "~ Turned Board Theme, 3D Chess Pieces, and 2D Chess Pieces into collapsible menus."
     ),
     "v1.12.0" to listOf(
-        "Replaced top-down 3D pieces with 6 front-facing 3D sculpted sets (Staunty, Maestro, Governor, Dubrovny, Fresca, Caliente) and 6 crisp 2D sets (Classic 2D, Merida, Cardinal, Kosal, Celtic, Pixel).",
-        "Expanded board themes to 12 curated designs (Wood, Emerald, Slate, Obsidian, Midnight, Walnut, Marble, Crimson, Sandstone, Forest, Ocean, Carbon).",
-        "Fixed the last-move indicator with clear tinted squares and crisp accent borders on every board theme.",
-        "Added a live pulsing TURN indicator and turn status in gameplay so it is always clear whose move it is."
+        "+ Added 6 front-facing 3D sculpted sets and 6 crisp 2D piece sets.",
+        "+ Expanded board themes to 12 curated designs.",
+        "+ Added a live pulsing TURN indicator and turn status in gameplay.",
+        "~ Fixed the last-move indicator with tinted squares and accent borders."
     ),
     "v1.11.0" to listOf(
-        "Added real studio-rendered 3D chess piece sets fetched from Lichess (3D Ceramic, 3D Metallic, and 3D Wood).",
-        "Upgraded gameplay move history into an interactive pill timeline with step arrows and move-by-move board review."
+        "+ Added studio-rendered 3D chess piece sets.",
+        "~ Upgraded move history into an interactive pill timeline with step arrows and board review."
     ),
     "v1.10.0" to listOf(
-        "Added realistic parabolic piece arc glide, dynamic ground shadows, captured-piece fade, and pop-in legal move dots.",
-        "Smoothed 3D chess piece silhouettes with softer studio rim lighting and finer natural edges.",
-        "Removed default click ripple flashes in favor of responsive spring icon and button animations.",
-        "Added a live mini chessboard preview inside Settings so theme, piece, coordinate, and dot changes show instantly."
+        "+ Added realistic parabolic piece glide, ground shadows, captured-piece fade, and pop-in legal dots.",
+        "+ Added a live mini chessboard preview inside Settings.",
+        "- Removed harsh default click ripples in favor of smooth spring animations."
     ),
     "v1.9.0" to listOf(
-        "Upgraded 3D chess pieces with realistic studio shading, turned collars, specular gloss, and soft cast shadows.",
-        "Added subtle 3D tactile lighting across board squares.",
-        "Fixed dark text colors on Settings and Changelog screens for crisp contrast.",
-        "Refined Settings and Changelog layouts for a cleaner, more natural look."
+        "~ Upgraded 3D chess piece shading and subtle board square lighting.",
+        "~ Fixed text contrast and refined Settings and Changelog layouts."
     ),
     "v1.8.0" to listOf(
-        "Added 3 new 3D chess piece sets: 3D Ceramic, 3D Metallic, and 3D Classic.",
-        "Added smooth sliding animations when chess pieces move.",
-        "Upgraded Settings to a clean full-screen view.",
-        "Fixed Back navigation so it always returns to the exact previous screen.",
-        "Removed PGN export and history sheet for a simpler game screen.",
-        "Added a clearer Changelog label on the Changelog screen."
+        "+ Added smooth sliding piece animations and full-screen Settings.",
+        "~ Fixed Back navigation to return to the exact previous screen.",
+        "- Removed PGN export and history sheet."
     ),
     "v1.7.0" to listOf(
-        "Pressing Back in gameplay or multiplayer now returns to the previous screen instead of closing the app.",
-        "Moved rank numbers and file letters inside the board squares.",
-        "Made legal move dots automatically adapt to each board theme.",
-        "Grouped all board themes and AI level choices into unified outlined containers.",
-        "Added smooth screen and button animations across the app."
+        "~ Moved rank numbers and file letters inside board squares.",
+        "~ Made legal move dots adapt to each board theme."
     ),
     "v1.6.0" to listOf(
-        "Added 3 new board themes: Obsidian, Midnight, and Walnut.",
-        "Updated all text and numbers across the app to Google Sans.",
-        "Cleaned up unused fonts and code for a tidier build."
+        "+ Added Obsidian, Midnight, and Walnut board themes.",
+        "~ Switched all text and numbers to Google Sans.",
+        "- Removed unused fonts and code."
     ),
     "v1.5.0" to listOf(
-        "Made Changelog full-screen with an outlined close button.",
-        "Added outlined close buttons, smooth animations, and a download indicator when updates are found."
+        "+ Added download indicator when updates are available.",
+        "~ Made Changelog full-screen with outlined close buttons."
     ),
     "v1.4.0" to listOf(
-        "Updated app logo to the Bento Grid King monochrome icon."
+        "~ Updated app logo to the Bento Grid King monochrome icon."
     ),
     "v1.3.0" to listOf(
-        "Added Android notifications whenever a new update is ready.",
-        "Added a Changelog viewer inside Settings and a spinning refresh icon when checking for updates.",
-        "Made the gameplay bottom bar a floating rounded pill with person icons."
+        "+ Added Android notifications for available updates and in-app Changelog viewer.",
+        "~ Made gameplay bottom bar a floating rounded pill."
     ),
     "v1.2.0" to listOf(
-        "Switched to a deeper dark monochrome theme with outlined Bento mode cards and rounded buttons."
+        "~ Switched to deep dark monochrome theme with outlined Bento cards and rounded buttons."
     ),
     "v1.0.0" to listOf(
-        "Initial release with full chess rules, AI, Pass & Play, Hotspot/Wi-Fi, Bluetooth, clocks, hints, and in-app updates."
+        "+ Initial release with full chess rules, Computer, Pass & Play, Hotspot/Wi-Fi, Bluetooth, clocks, hints, and in-app updates."
     )
 )
 
@@ -300,6 +300,7 @@ private fun ChessAppRoot(
                     onSelectDifficulty = vm::setAiDifficulty,
                     onSelectTimeControl = vm::setTimeControl,
                     onStartLocalGame = vm::startLocalGame,
+                    onStartVariantGame = vm::startVariantGame,
                     onOpenMultiplayerLobby = vm::openMultiplayerLobby,
                     onOpenSettings = { showSettingsScreen = true },
                     onOpenUpdate = { updateDialogDismissed = false }
@@ -324,6 +325,7 @@ private fun ChessAppRoot(
                     uiState = uiState,
                     onSquareTap = vm::onSquareTap,
                     onDragMove = vm::onDragMove,
+                    onSelectPocketPiece = vm::onSelectPocketPiece,
                     onConfirmPromotion = vm::confirmPromotion,
                     onCancelPromotion = vm::cancelPromotion,
                     onRequestHint = vm::requestHint,
@@ -1274,12 +1276,8 @@ private fun ChangelogFullScreen(onClose: () -> Unit) {
                                 )
                             }
                         }
-                        items.forEach { bullet ->
-                            Text(
-                                text = "×  $bullet",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = c.textSecondary
-                            )
+                        items.forEach { entry ->
+                            ChangelogBulletRow(entry)
                         }
                     }
                 }
@@ -1332,11 +1330,7 @@ private fun UpdateDialogHost(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         cleanLines.forEach { line ->
-                            Text(
-                                text = "× $line",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = c.textSecondary
-                            )
+                            ChangelogBulletRow(line)
                         }
                     }
                 },
@@ -1438,6 +1432,46 @@ private fun UpdateDialogHost(
     }
 }
 
+@Composable
+private fun ChangelogBulletRow(entry: String) {
+    val c = ChessTheme.colors
+    val trimmed = entry.trim()
+    val symbol = when {
+        trimmed.startsWith("+") -> "+"
+        trimmed.startsWith("~") -> "~"
+        trimmed.startsWith("-") -> "-"
+        else -> "+"
+    }
+    val body = if (trimmed.startsWith("+") || trimmed.startsWith("~") || trimmed.startsWith("-")) {
+        trimmed.drop(1).trim()
+    } else {
+        trimmed
+    }
+    val symbolColor = when (symbol) {
+        "+" -> c.turnDot
+        "-" -> c.danger
+        else -> c.textPrimary
+    }
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.Top
+    ) {
+        Text(
+            text = symbol,
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Bold,
+            color = symbolColor,
+            modifier = Modifier.width(18.dp)
+        )
+        Text(
+            text = body,
+            style = MaterialTheme.typography.bodyMedium,
+            color = c.textSecondary,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
 private fun formatUpdateNotes(raw: String): List<String> {
     val lines = raw.lineSequence()
         .map { it.trim() }
@@ -1445,13 +1479,15 @@ private fun formatUpdateNotes(raw: String): List<String> {
         .map { it.trimStart('#').trim() }
         .filterNot { it.startsWith("what's new", ignoreCase = true) }
         .map { line ->
-            line.removePrefix("- ")
-                .removePrefix("* ")
-                .removePrefix("• ")
-                .replace("**", "")
-                .trim()
+            val cleaned = line.replace("**", "").trim()
+            when {
+                cleaned.startsWith("+ ") || cleaned.startsWith("~ ") || cleaned.startsWith("- ") -> cleaned
+                cleaned.startsWith("* ") -> "+ " + cleaned.removePrefix("* ").trim()
+                cleaned.startsWith("• ") -> "+ " + cleaned.removePrefix("• ").trim()
+                else -> cleaned
+            }
         }
         .filter { it.isNotBlank() }
         .toList()
-    return lines.ifEmpty { listOf("New improvements and fixes.") }
+    return lines.ifEmpty { listOf("~ New improvements and fixes.") }
 }

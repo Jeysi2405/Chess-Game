@@ -2,6 +2,7 @@ package com.jeysi.chess.model
 
 import androidx.compose.ui.graphics.Color
 import com.jeysi.chess.engine.AiDifficulty
+import com.jeysi.chess.engine.ChessVariant
 import com.jeysi.chess.engine.PieceColor
 
 enum class AppThemeMode(val label: String) {
@@ -38,8 +39,8 @@ data class TimeControl(
 
     fun shortSummary(): String = when {
         isUnlimited -> "Unlimited"
-        isCustom -> "$label · Custom"
-        else -> "$label · ${category.label}"
+        isCustom -> "$label × Custom"
+        else -> "$label × ${category.label}"
     }
 
     fun pgnLabel(): String = if (isUnlimited) "-" else "${initialMinutes * 60}+$incrementSeconds"
@@ -410,6 +411,7 @@ enum class PieceStyle(
 
 data class NewGameConfig(
     val mode: GameMode = GameMode.VS_AI,
+    val variant: ChessVariant = ChessVariant.STANDARD,
     val playerColor: PieceColor = PieceColor.WHITE,
     val aiDifficulty: AiDifficulty = AiDifficulty.CASUAL,
     val timeControl: TimeControl = TimeControl.default
