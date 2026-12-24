@@ -139,6 +139,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.16.0" to listOf(
+        "Added 14 more open-source 3D chess piece sets: Staunty Wood, Maestro Wood, Patina, Dubrovny Wood, Camelot, Gioco Wood, Gioco Metal, Tatiana Wood, RhosGFX, Riohacha, Papercut, FreeStaunton, Maya, and Kilfiger (28 3D sets, 44 total)."
+    ),
     "v1.15.0" to listOf(
         "Added 18 more open-source chess piece sets (8 sculpted 3D sets: Gioco, Spatial, Tatiana, Companion, Monarchy, Fantasy, Anarcandy, Shahi Ivory; 10 crisp 2D sets: Alpha, California, Chessnut, Cooke, Leipzig, Pirouetti, Warmth, Kiwen Suwi, Reilly, Horsey) for 30 total piece sets.",
         "Upgraded piece rendering to 320px high-DPI bitmaps with aspect-ratio fitting, clean board margins, crisp pixel art scaling, and subtle 3D shadows.",

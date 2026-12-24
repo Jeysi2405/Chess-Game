@@ -239,21 +239,35 @@ enum class PieceStyle(
     val is3D: Boolean,
     val isWebp: Boolean = false
 ) {
-    // Front-facing 3D sculpted & shaded sets (14)
+    // Front-facing 3D sculpted, wood, metal & shaded sets (28)
     STAUNTY("Staunty", "staunty", true),
+    STAUNTY_WOOD("Staunty Wood", "staunty_wood", true),
     MAESTRO("Maestro", "maestro", true),
+    MAESTRO_WOOD("Maestro Wood", "maestro_brown", true),
     GOVERNOR("Governor", "governor", true),
+    GOVERNOR_PATINA("Patina", "governor_patina", true),
     DUBROVNY("Dubrovny", "dubrovny", true),
+    DUBROVNY_WOOD("Dubrovny Wood", "dubrovny_brown", true),
     FRESCA("Fresca", "fresca", true),
+    CAMELOT("Camelot", "fresca_camelot", true),
     CALIENTE("Caliente", "caliente", true),
     GIOCO("Gioco", "gioco", true),
+    GIOCO_WOOD("Gioco Wood", "gioco_wood", true),
+    GIOCO_METAL("Gioco Metal", "gioco_metal", true),
     SPATIAL("Spatial", "spatial", true),
     TATIANA("Tatiana", "tatiana", true),
+    TATIANA_WOOD("Tatiana Wood", "tatiana_wood", true),
     COMPANION("Companion", "companion", true),
     MONARCHY("Monarchy", "monarchy", true, isWebp = true),
     FANTASY("Fantasy", "fantasy", true),
     ANARCANDY("Anarcandy", "anarcandy", true),
     SHAHI_IVORY("Shahi Ivory", "shahi-ivory-brown", true),
+    RHOSGFX("RhosGFX", "rhosgfx", true),
+    RIOHACHA("Riohacha", "riohacha", true),
+    PAPERCUT("Papercut", "papercut", true),
+    FREESTAUNTON("FreeStaunton", "freestaunton", true),
+    MAYA("Maya", "maya", true),
+    KILFIGER("Kilfiger", "kilfiger", true),
 
     // Crisp 2D classic & minimal sets (16)
     CBURNETT("Classic 2D", "cburnett", false),
