@@ -349,12 +349,30 @@ fun GameScreen(
 
             Spacer(Modifier.weight(1f))
 
+    val topThinking = !uiState.gameState.status.isGameOver && uiState.isAiThinking && uiState.gameState.turn == topColor
+    val bottomThinking = !uiState.gameState.status.isGameOver && uiState.isAiThinking && uiState.gameState.turn == bottomColor
+
+            AnimatedVisibility(
+                visible = topThinking,
+                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    ThinkingDotsBadge()
+                }
+            }
+
             PlayerStrip(
                 name = if (topColor == PieceColor.WHITE) uiState.whitePlayerName else uiState.blackPlayerName,
                 color = topColor,
                 pieceStyle = uiState.pieceStyle,
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == topColor,
-                isThinking = !uiState.gameState.status.isGameOver && uiState.isAiThinking && uiState.gameState.turn == topColor,
+                isThinking = topThinking,
                 captured = if (topColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (topColor == PieceColor.WHITE) materialDiff else -materialDiff,
                 showCaptured = uiState.showCapturedPieces && uiState.gameState.variant != ChessVariant.CRAZYHOUSE,
@@ -440,7 +458,7 @@ fun GameScreen(
                 color = bottomColor,
                 pieceStyle = uiState.pieceStyle,
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == bottomColor,
-                isThinking = !uiState.gameState.status.isGameOver && uiState.isAiThinking && uiState.gameState.turn == bottomColor,
+                isThinking = bottomThinking,
                 captured = if (bottomColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (bottomColor == PieceColor.WHITE) materialDiff else -materialDiff,
                 showCaptured = uiState.showCapturedPieces && uiState.gameState.variant != ChessVariant.CRAZYHOUSE,
@@ -450,6 +468,21 @@ fun GameScreen(
                 clockStateFlow = clockStateFlow,
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
+
+            AnimatedVisibility(
+                visible = bottomThinking,
+                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
+                exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    ThinkingDotsBadge()
+                }
+            }
 
             Spacer(Modifier.weight(1f))
 
@@ -1793,11 +1826,6 @@ private fun PlayerStrip(
         Spacer(Modifier.width(10.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            if (isThinking) {
-                Box(modifier = Modifier.padding(bottom = 3.dp)) {
-                    ThinkingDotsBadge()
-                }
-            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = name,

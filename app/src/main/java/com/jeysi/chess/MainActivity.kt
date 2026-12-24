@@ -165,6 +165,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.36.0" to listOf(
+        "~ Moved the Computer thinking badge and 3-dot animation cleanly outside of the opponent's name strip."
+    ),
     "v1.35.0" to listOf(
         "~ Updated all Settings switches to a Minimal Pill Switch with a morphing Check/Dash indicator.",
         "~ Slowed down and polished the Bento Grid King Reveal app opening animation for a calmer entrance."
