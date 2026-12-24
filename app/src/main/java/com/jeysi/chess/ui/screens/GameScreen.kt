@@ -352,16 +352,17 @@ fun GameScreen(
     val topThinking = !uiState.gameState.status.isGameOver && uiState.isAiThinking && uiState.gameState.turn == topColor
     val bottomThinking = !uiState.gameState.status.isGameOver && uiState.isAiThinking && uiState.gameState.turn == bottomColor
 
-            AnimatedVisibility(
-                visible = topThinking,
-                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
-                exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(22.dp)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.CenterStart
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = topThinking,
+                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(180)),
+                    exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.92f, animationSpec = tween(150))
                 ) {
                     ThinkingDotsBadge()
                 }
@@ -469,16 +470,17 @@ fun GameScreen(
                 isUnlimited = uiState.config.timeControl.isUnlimited
             )
 
-            AnimatedVisibility(
-                visible = bottomThinking,
-                enter = fadeIn(tween(180)) + expandVertically(tween(180)),
-                exit = fadeOut(tween(150)) + shrinkVertically(tween(150))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(22.dp)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.CenterStart
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 2.dp),
-                    contentAlignment = Alignment.CenterStart
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = bottomThinking,
+                    enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.92f, animationSpec = tween(180)),
+                    exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.92f, animationSpec = tween(150))
                 ) {
                     ThinkingDotsBadge()
                 }

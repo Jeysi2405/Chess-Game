@@ -165,6 +165,9 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.37.0" to listOf(
+        "~ Reserved a fixed space for the Computer thinking badge so the opponent strip and chessboard never shift when it appears."
+    ),
     "v1.36.0" to listOf(
         "~ Moved the Computer thinking badge and 3-dot animation cleanly outside of the opponent's name strip."
     ),
