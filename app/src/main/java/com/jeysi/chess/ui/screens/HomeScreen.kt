@@ -477,7 +477,7 @@ fun HomeScreen(
             title = "Computer Level",
             onDismiss = { showDifficultySheet = false }
         ) {
-            val containerShape = RoundedCornerShape(18.dp)
+            val containerShape = RoundedCornerShape(20.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -492,6 +492,23 @@ fun HomeScreen(
                         animationSpec = tween(180),
                         label = "aiLevelBg"
                     )
+                    val meterBg by animateColorAsState(
+                        targetValue = if (selected) c.accentBg else c.cardElevatedBg,
+                        animationSpec = tween(180),
+                        label = "aiMeterBg"
+                    )
+                    val barActiveColor by animateColorAsState(
+                        targetValue = if (selected) c.accentFg else c.textPrimary,
+                        animationSpec = tween(180),
+                        label = "aiBarActive"
+                    )
+                    val barIdleColor by animateColorAsState(
+                        targetValue = if (selected) c.accentFg.copy(alpha = 0.25f) else c.border,
+                        animationSpec = tween(180),
+                        label = "aiBarIdle"
+                    )
+                    val activeBars = idx + 1
+
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -500,10 +517,37 @@ fun HomeScreen(
                                 onSelectDifficulty(diff)
                                 showDifficultySheet = false
                             }
-                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                            .padding(horizontal = 14.dp, vertical = 13.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        // Minimalist 4-bar strength indicator tile
+                        Row(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(meterBg)
+                                .padding(horizontal = 8.dp, vertical = 9.dp),
+                            horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            val heights = listOf(0.36f, 0.56f, 0.78f, 1f)
+                            heights.forEachIndexed { barIdx, frac ->
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(frac)
+                                        .clip(CircleShape)
+                                        .background(if (barIdx < activeBars) barActiveColor else barIdleColor)
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.width(12.dp))
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(1.dp)
+                        ) {
                             Text(
                                 text = diff.displayName,
                                 style = MaterialTheme.typography.bodyLarge,
@@ -516,17 +560,16 @@ fun HomeScreen(
                                 color = c.textSecondary
                             )
                         }
-                        if (selected) {
-                            PhosphorIcon(
-                                resId = R.drawable.ic_ph_check_regular,
-                                contentDescription = null,
-                                tint = c.iconActive,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
+
+                        Spacer(Modifier.width(10.dp))
+                        ModeSelectionIndicator(selected = selected)
                     }
                     if (idx < AiDifficulty.entries.lastIndex) {
-                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = c.divider,
+                            modifier = Modifier.padding(start = 64.dp, end = 14.dp)
+                        )
                     }
                 }
             }

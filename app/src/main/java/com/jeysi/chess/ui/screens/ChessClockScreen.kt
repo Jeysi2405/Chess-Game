@@ -267,7 +267,8 @@ fun ChessClockScreen(
                 resetClocks(tc)
                 showTimeSheet = false
             },
-            onDismiss = { showTimeSheet = false }
+            onDismiss = { showTimeSheet = false },
+            showUnlimited = false
         )
     }
 }

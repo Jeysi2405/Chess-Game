@@ -40,6 +40,10 @@ import com.jeysi.chess.ui.components.OutlineCloseButton
 import com.jeysi.chess.ui.theme.ChessTheme
 
 val APP_CHANGELOG = listOf(
+    "v1.44.0" to listOf(
+        "~ Redesigned the Time Control sheet with Presets and Custom tabs, balanced Bento time cards, a full-width Unlimited card, and a live custom clock preview.",
+        "~ Redesigned the Computer Level sheet with minimalist 4-bar strength indicators and clean check circles inside one unified card."
+    ),
     "v1.43.0" to listOf(
         "~ Redesigned the main screen with balanced Bento cards, uniform icon tiles, clear mode check indicators, a Puzzles progress bar, and a dynamic Start button.",
         "~ Added smooth animated match setup options and a subtle top header divider on scroll."

@@ -1,6 +1,7 @@
 package com.jeysi.chess.ui.components
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -8,6 +9,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,8 +23,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -519,14 +521,22 @@ fun <T> AnimatedSegmentedToggle(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private enum class TimeSheetTab(val label: String) {
+    PRESETS("Presets"),
+    CUSTOM("Custom")
+}
+
 @Composable
 fun TimeControlSheet(
     selected: TimeControl,
     onSelect: (TimeControl) -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    showUnlimited: Boolean = true
 ) {
     val c = ChessTheme.colors
+    var activeTab by remember(selected.id) {
+        mutableStateOf(if (selected.isCustom) TimeSheetTab.CUSTOM else TimeSheetTab.PRESETS)
+    }
     var customMinutes by remember(selected.id) {
         mutableIntStateOf(if (selected.isUnlimited) 10 else selected.initialMinutes.coerceIn(1, 180))
     }
@@ -544,125 +554,277 @@ fun TimeControlSheet(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            TimeControlCategory.entries.forEach { category ->
-                val items = TimeControl.presets.filter { it.category == category }
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = category.label.uppercase(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = c.textMuted,
-                        letterSpacing = 1.sp
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items.forEach { tc ->
-                            val isSel = selected.id == tc.id
-                            Box(
+            AnimatedSegmentedToggle(
+                options = TimeSheetTab.entries,
+                selected = activeTab,
+                labelOf = { it.label },
+                onSelect = { activeTab = it }
+            )
+
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = { fadeIn(tween(180)).togetherWith(fadeOut(tween(140))) },
+                label = "timeSheetTab"
+            ) { tab ->
+                if (tab == TimeSheetTab.PRESETS) {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        val timedCategories = listOf(
+                            TimeControlCategory.BULLET,
+                            TimeControlCategory.BLITZ,
+                            TimeControlCategory.RAPID
+                        )
+                        timedCategories.forEach { category ->
+                            val items = TimeControl.presets.filter { it.category == category }
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = category.label.uppercase(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = c.textMuted,
+                                    letterSpacing = 1.1.sp,
+                                    modifier = Modifier.padding(start = 2.dp)
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    items.forEach { tc ->
+                                        val isSel = selected.id == tc.id
+                                        val tileBg by animateColorAsState(
+                                            targetValue = if (isSel) c.accentBg else c.screenBg,
+                                            animationSpec = tween(160),
+                                            label = "tcBg"
+                                        )
+                                        val tileBorder by animateColorAsState(
+                                            targetValue = if (isSel) c.accentBg else c.border,
+                                            animationSpec = tween(160),
+                                            label = "tcBorder"
+                                        )
+                                        val primaryFg by animateColorAsState(
+                                            targetValue = if (isSel) c.accentFg else c.textPrimary,
+                                            animationSpec = tween(160),
+                                            label = "tcFg"
+                                        )
+                                        val secondaryFg by animateColorAsState(
+                                            targetValue = if (isSel) c.accentFg.copy(alpha = 0.72f) else c.textSecondary,
+                                            animationSpec = tween(160),
+                                            label = "tcSub"
+                                        )
+                                        val subText = if (tc.incrementSeconds > 0) {
+                                            "${tc.initialMinutes}m × +${tc.incrementSeconds}s"
+                                        } else {
+                                            "${tc.initialMinutes} min"
+                                        }
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .tactilePressScale(pressedScale = 0.96f) {
+                                                    onSelect(tc)
+                                                    onDismiss()
+                                                }
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(tileBg)
+                                                .border(if (isSel) 1.5.dp else 1.dp, tileBorder, RoundedCornerShape(16.dp))
+                                                .padding(vertical = 12.dp, horizontal = 8.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = tc.label,
+                                                style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
+                                                fontWeight = FontWeight.Bold,
+                                                color = primaryFg
+                                            )
+                                            Text(
+                                                text = subText,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                                fontSize = 10.sp,
+                                                letterSpacing = 0.sp,
+                                                color = secondaryFg
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if (showUnlimited) {
+                            val unlimited = TimeControl.presets.first { it.isUnlimited }
+                            val isSel = selected.id == unlimited.id
+                            val rowBg by animateColorAsState(
+                                targetValue = if (isSel) c.cardSelectedBg else c.screenBg,
+                                animationSpec = tween(160),
+                                label = "unlimitedBg"
+                            )
+                            val rowBorder by animateColorAsState(
+                                targetValue = if (isSel) c.borderSelected else c.border,
+                                animationSpec = tween(160),
+                                label = "unlimitedBorder"
+                            )
+                            Row(
                                 modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(if (isSel) c.accentBg else c.cardElevatedBg)
-                                    .border(1.dp, if (isSel) c.accentBg else c.border, CircleShape)
-                                    .clickable {
-                                        onSelect(tc)
+                                    .fillMaxWidth()
+                                    .tactilePressScale(pressedScale = 0.985f) {
+                                        onSelect(unlimited)
                                         onDismiss()
                                     }
-                                    .padding(horizontal = 18.dp, vertical = 9.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(rowBg)
+                                    .border(if (isSel) 1.5.dp else 1.dp, rowBorder, RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 14.dp, vertical = 13.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = tc.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (isSel) c.accentFg else c.textPrimary
-                                )
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = "Unlimited",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = c.textPrimary
+                                    )
+                                    Text(
+                                        text = "No clock × Play at your own pace",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = c.textSecondary
+                                    )
+                                }
+                                SheetCheckCircle(selected = isSel)
                             }
+                        }
+                    }
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        // Crisp centered custom readout
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(c.screenBg)
+                                .border(1.dp, c.border, RoundedCornerShape(18.dp))
+                                .padding(vertical = 18.dp, horizontal = 16.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "${customMinutes}+${customIncrement}",
+                                style = MaterialTheme.typography.headlineLarge.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = c.textPrimary
+                            )
+                            val incCaption = if (customIncrement == 0) "No increment" else "+$customIncrement sec per move"
+                            Text(
+                                text = "$customMinutes min per side × $incCaption",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = c.textSecondary
+                            )
+                        }
+
+                        // Unified stepper card
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(c.screenBg)
+                                .border(1.dp, c.border, RoundedCornerShape(18.dp))
+                                .padding(horizontal = 14.dp, vertical = 6.dp)
+                        ) {
+                            CustomTimeStepperRow(
+                                label = "Minutes per side",
+                                valueText = "$customMinutes min",
+                                canDecrease = customMinutes > 1,
+                                canIncrease = customMinutes < 180,
+                                onDecrease = {
+                                    val step = when {
+                                        customMinutes > 60 -> 10
+                                        customMinutes > 20 -> 5
+                                        else -> 1
+                                    }
+                                    customMinutes = (customMinutes - step).coerceAtLeast(1)
+                                },
+                                onIncrease = {
+                                    val step = when {
+                                        customMinutes >= 60 -> 10
+                                        customMinutes >= 20 -> 5
+                                        else -> 1
+                                    }
+                                    customMinutes = (customMinutes + step).coerceAtMost(180)
+                                }
+                            )
+
+                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+
+                            CustomTimeStepperRow(
+                                label = "Increment per move",
+                                valueText = "+${customIncrement} sec",
+                                canDecrease = customIncrement > 0,
+                                canIncrease = customIncrement < 60,
+                                onDecrease = {
+                                    val step = if (customIncrement > 15) 5 else 1
+                                    customIncrement = (customIncrement - step).coerceAtLeast(0)
+                                },
+                                onIncrease = {
+                                    val step = if (customIncrement >= 15) 5 else 1
+                                    customIncrement = (customIncrement + step).coerceAtMost(60)
+                                }
+                            )
+                        }
+
+                        val applyInteraction = remember { MutableInteractionSource() }
+                        Button(
+                            onClick = {
+                                onSelect(TimeControl.custom(customMinutes, customIncrement))
+                                onDismiss()
+                            },
+                            interactionSource = applyInteraction,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = c.accentBg,
+                                contentColor = c.accentFg
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .pressBounce(applyInteraction)
+                        ) {
+                            Text(
+                                text = "Apply ${customMinutes}+${customIncrement}",
+                                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
             }
+        }
+    }
+}
 
-            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-
-            // Custom Time Builder
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = "CUSTOM",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = c.textMuted,
-                    letterSpacing = 1.sp
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(c.screenBg)
-                        .border(1.dp, c.border, RoundedCornerShape(18.dp))
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    CustomTimeStepperRow(
-                        label = "Minutes per side",
-                        valueText = "$customMinutes min",
-                        canDecrease = customMinutes > 1,
-                        canIncrease = customMinutes < 180,
-                        onDecrease = {
-                            val step = when {
-                                customMinutes > 60 -> 10
-                                customMinutes > 20 -> 5
-                                else -> 1
-                            }
-                            customMinutes = (customMinutes - step).coerceAtLeast(1)
-                        },
-                        onIncrease = {
-                            val step = when {
-                                customMinutes >= 60 -> 10
-                                customMinutes >= 20 -> 5
-                                else -> 1
-                            }
-                            customMinutes = (customMinutes + step).coerceAtMost(180)
-                        }
-                    )
-
-                    HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-
-                    CustomTimeStepperRow(
-                        label = "Increment per move",
-                        valueText = "+${customIncrement} sec",
-                        canDecrease = customIncrement > 0,
-                        canIncrease = customIncrement < 60,
-                        onDecrease = {
-                            val step = if (customIncrement > 15) 5 else 1
-                            customIncrement = (customIncrement - step).coerceAtLeast(0)
-                        },
-                        onIncrease = {
-                            val step = if (customIncrement >= 15) 5 else 1
-                            customIncrement = (customIncrement + step).coerceAtMost(60)
-                        }
-                    )
-
-                    Button(
-                        onClick = {
-                            onSelect(TimeControl.custom(customMinutes, customIncrement))
-                            onDismiss()
-                        },
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = c.accentBg,
-                            contentColor = c.accentFg
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(44.dp)
-                    ) {
-                        Text(
-                            text = "Use ${customMinutes}+${customIncrement}",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-            }
+@Composable
+private fun SheetCheckCircle(selected: Boolean) {
+    val c = ChessTheme.colors
+    val fill by animateColorAsState(
+        targetValue = if (selected) c.accentBg else c.cardBg,
+        animationSpec = tween(160),
+        label = "sheetCheckFill"
+    )
+    val stroke by animateColorAsState(
+        targetValue = if (selected) c.accentBg else c.border,
+        animationSpec = tween(160),
+        label = "sheetCheckStroke"
+    )
+    Box(
+        modifier = Modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(fill)
+            .border(1.25.dp, stroke, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        if (selected) {
+            PhosphorIcon(
+                resId = R.drawable.ic_ph_check_regular,
+                contentDescription = "Selected",
+                tint = c.accentFg,
+                modifier = Modifier.size(12.dp)
+            )
         }
     }
 }
@@ -678,19 +840,21 @@ private fun CustomTimeStepperRow(
 ) {
     val c = ChessTheme.colors
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
                 color = c.textPrimary
             )
             Text(
                 text = valueText,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                 color = c.textSecondary
             )
         }
@@ -721,8 +885,8 @@ private fun StepperCircleButton(
     val c = ChessTheme.colors
     Box(
         modifier = Modifier
-            .size(34.dp)
-            .alpha(if (enabled) 1f else 0.35f)
+            .size(36.dp)
+            .alpha(if (enabled) 1f else 0.32f)
             .clip(CircleShape)
             .background(c.cardBg)
             .border(1.dp, c.border, CircleShape)
