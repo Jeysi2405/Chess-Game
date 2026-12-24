@@ -106,8 +106,6 @@ data class TimeControl(
         else -> "$label × ${category.label}"
     }
 
-    fun pgnLabel(): String = if (isUnlimited) "-" else "${initialMinutes * 60}+$incrementSeconds"
-
     companion object {
         val presets = listOf(
             TimeControl("bullet_1_0", "1+0", TimeControlCategory.BULLET, 1, 0),

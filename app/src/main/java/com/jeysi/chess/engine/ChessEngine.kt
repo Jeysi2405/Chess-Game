@@ -64,7 +64,7 @@ object ChessEngine {
 
         val board = MutableList<Piece?>(64) { null }
         for (file in 0..7) {
-            val type = backRank[file]!!
+            val type = backRank[file] ?: PieceType.PAWN
             board[0 * 8 + file] = Piece(type, PieceColor.WHITE)
             board[1 * 8 + file] = Piece(PieceType.PAWN, PieceColor.WHITE)
             board[6 * 8 + file] = Piece(PieceType.PAWN, PieceColor.BLACK)

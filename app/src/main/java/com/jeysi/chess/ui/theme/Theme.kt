@@ -67,14 +67,8 @@ data class ChessColors(
     val danger: Color,
     val dangerBg: Color,
     val dangerFg: Color,
-    val switchCheckedTrack: Color,
-    val switchCheckedThumb: Color,
-    val switchUncheckedTrack: Color,
-    val switchUncheckedThumb: Color,
     val whitePieceBadgeBg: Color,
-    val whitePieceBadgeBorder: Color,
-    val blackPieceBadgeBg: Color,
-    val blackPieceBadgeBorder: Color
+    val blackPieceBadgeBg: Color
 )
 
 val HardcodedDarkColors = ChessColors(
@@ -100,14 +94,8 @@ val HardcodedDarkColors = ChessColors(
     danger = Color(0xFFE5484D),
     dangerBg = Color(0xFF2B1214),
     dangerFg = Color(0xFFFCA5A5),
-    switchCheckedTrack = Color(0xFFFAFAFA),
-    switchCheckedThumb = Color(0xFF09090B),
-    switchUncheckedTrack = Color(0xFF27272A),
-    switchUncheckedThumb = Color(0xFFA1A1AA),
     whitePieceBadgeBg = Color(0xFFFAFAFA),
-    whitePieceBadgeBorder = Color(0xFF3F3F46),
-    blackPieceBadgeBg = Color(0xFF18181B),
-    blackPieceBadgeBorder = Color(0xFF3F3F46)
+    blackPieceBadgeBg = Color(0xFF18181B)
 )
 
 val HardcodedLightColors = ChessColors(
@@ -133,14 +121,8 @@ val HardcodedLightColors = ChessColors(
     danger = Color(0xFFDC2626),
     dangerBg = Color(0xFFFEE2E2),
     dangerFg = Color(0xFF991B1B),
-    switchCheckedTrack = Color(0xFF111113),
-    switchCheckedThumb = Color(0xFFFFFFFF),
-    switchUncheckedTrack = Color(0xFFDCDFE5),
-    switchUncheckedThumb = Color(0xFF71717A),
     whitePieceBadgeBg = Color(0xFFFFFFFF),
-    whitePieceBadgeBorder = Color(0xFFC4C8D0),
-    blackPieceBadgeBg = Color(0xFF18181B),
-    blackPieceBadgeBorder = Color(0xFF18181B)
+    blackPieceBadgeBg = Color(0xFF18181B)
 )
 
 val LocalChessColors = staticCompositionLocalOf { HardcodedDarkColors }

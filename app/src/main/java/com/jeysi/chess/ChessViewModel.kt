@@ -194,76 +194,59 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     val multiplayer = MultiplayerManager(application)
     private val feedback = ChessFeedbackManager(application)
 
+    private inline fun <reified T : Enum<T>> readEnumPref(key: String, default: T): T {
+        val raw = prefs.getString(key, null) ?: return default
+        return runCatching { enumValueOf<T>(raw) }.getOrDefault(default)
+    }
+
     private val _uiState = MutableStateFlow(
-        ChessUiState(
-            config = NewGameConfig(
-                sidePreference = runCatching {
-                    SidePreference.valueOf(prefs.getString("side_preference", SidePreference.WHITE.name)!!)
-                }.getOrDefault(SidePreference.WHITE),
-                playerColor = when (
-                    runCatching {
-                        SidePreference.valueOf(prefs.getString("side_preference", SidePreference.WHITE.name)!!)
-                    }.getOrDefault(SidePreference.WHITE)
-                ) {
-                    SidePreference.BLACK -> PieceColor.BLACK
-                    else -> PieceColor.WHITE
-                },
-                timeControl = TimeControl.byId(
-                    prefs.getString("time_control_id", TimeControl.default.id) ?: TimeControl.default.id
-                )
-            ),
-            themeMode = runCatching {
-                AppThemeMode.valueOf(prefs.getString("app_theme_mode", AppThemeMode.AUTO.name)!!)
-            }.getOrDefault(AppThemeMode.AUTO),
-            boardTheme = runCatching {
-                BoardTheme.valueOf(prefs.getString("board_theme", BoardTheme.EMERALD.name)!!)
-            }.getOrDefault(BoardTheme.EMERALD),
-            pieceStyle = runCatching {
-                PieceStyle.valueOf(prefs.getString("piece_style", PieceStyle.STAUNTY.name)!!)
-            }.getOrDefault(PieceStyle.STAUNTY),
-            showCoordinates = prefs.getBoolean("show_coords", true),
-            showLegalHints = prefs.getBoolean("show_legal_hints", true),
-            showLastMove = prefs.getBoolean("show_last_move", true),
-            animatePieces = prefs.getBoolean("animate_pieces", true),
-            autoFlipPassAndPlay = prefs.getBoolean("auto_flip_pass_and_play", false),
-            showMoveHistory = prefs.getBoolean("show_move_history", true),
-            showCapturedPieces = prefs.getBoolean("show_captured_pieces", true),
-            keepScreenAwake = prefs.getBoolean("keep_screen_awake", true),
-            autoQueenPromotion = prefs.getBoolean("auto_queen_promotion", false),
-            showEvalBar = prefs.getBoolean("show_eval_bar", true),
-            showCheckHighlight = prefs.getBoolean("show_check_highlight", true),
-            confirmMoves = prefs.getBoolean("confirm_moves", false),
-            moveInputMode = runCatching {
-                MoveInputMode.valueOf(prefs.getString("move_input_mode", MoveInputMode.BOTH.name)!!)
-            }.getOrDefault(MoveInputMode.BOTH),
-            animationSpeed = runCatching {
-                AnimationSpeed.valueOf(prefs.getString("animation_speed", AnimationSpeed.NORMAL.name)!!)
-            }.getOrDefault(AnimationSpeed.NORMAL),
-            computerPace = runCatching {
-                ComputerPace.valueOf(prefs.getString("computer_pace", ComputerPace.NATURAL.name)!!)
-            }.getOrDefault(ComputerPace.NATURAL),
-            lowTimeAlert = prefs.getBoolean("low_time_alert", true),
-            soundEnabled = prefs.getBoolean("sound_enabled", true),
-            soundPack = runCatching {
-                SoundPack.valueOf(prefs.getString("sound_pack", SoundPack.WOOD.name)!!)
-            }.getOrDefault(SoundPack.WOOD),
-            hapticsEnabled = prefs.getBoolean("haptics_enabled", true),
-            spokenMovesEnabled = prefs.getBoolean("spoken_moves_enabled", false),
-            solvedPuzzleIds = prefs.getStringSet("solved_puzzles", emptySet())?.toSet() ?: emptySet(),
-            stats = PlayerStats(
-                gamesPlayed = prefs.getInt("stats_games", 0),
-                wins = prefs.getInt("stats_wins", 0),
-                draws = prefs.getInt("stats_draws", 0),
-                losses = prefs.getInt("stats_losses", 0),
-                currentStreak = prefs.getInt("stats_streak", 0),
-                bestStreak = prefs.getInt("stats_best_streak", 0)
-            ),
-            localPlayerName = prefs.getString("player_name", multiplayer.defaultPlayerName)
-                ?: multiplayer.defaultPlayerName,
-            localPlayerAvatar = runCatching {
-                ProfileAvatar.valueOf(prefs.getString("player_avatar", ProfileAvatar.CLASSIC.name)!!)
-            }.getOrDefault(ProfileAvatar.CLASSIC)
-        )
+        run {
+            val savedSide = readEnumPref("side_preference", SidePreference.WHITE)
+            ChessUiState(
+                config = NewGameConfig(
+                    sidePreference = savedSide,
+                    playerColor = if (savedSide == SidePreference.BLACK) PieceColor.BLACK else PieceColor.WHITE,
+                    timeControl = TimeControl.byId(
+                        prefs.getString("time_control_id", TimeControl.default.id) ?: TimeControl.default.id
+                    )
+                ),
+                themeMode = readEnumPref("app_theme_mode", AppThemeMode.AUTO),
+                boardTheme = readEnumPref("board_theme", BoardTheme.EMERALD),
+                pieceStyle = readEnumPref("piece_style", PieceStyle.STAUNTY),
+                showCoordinates = prefs.getBoolean("show_coords", true),
+                showLegalHints = prefs.getBoolean("show_legal_hints", true),
+                showLastMove = prefs.getBoolean("show_last_move", true),
+                animatePieces = prefs.getBoolean("animate_pieces", true),
+                autoFlipPassAndPlay = prefs.getBoolean("auto_flip_pass_and_play", false),
+                showMoveHistory = prefs.getBoolean("show_move_history", true),
+                showCapturedPieces = prefs.getBoolean("show_captured_pieces", true),
+                keepScreenAwake = prefs.getBoolean("keep_screen_awake", true),
+                autoQueenPromotion = prefs.getBoolean("auto_queen_promotion", false),
+                showEvalBar = prefs.getBoolean("show_eval_bar", true),
+                showCheckHighlight = prefs.getBoolean("show_check_highlight", true),
+                confirmMoves = prefs.getBoolean("confirm_moves", false),
+                moveInputMode = readEnumPref("move_input_mode", MoveInputMode.BOTH),
+                animationSpeed = readEnumPref("animation_speed", AnimationSpeed.NORMAL),
+                computerPace = readEnumPref("computer_pace", ComputerPace.NATURAL),
+                lowTimeAlert = prefs.getBoolean("low_time_alert", true),
+                soundEnabled = prefs.getBoolean("sound_enabled", true),
+                soundPack = readEnumPref("sound_pack", SoundPack.WOOD),
+                hapticsEnabled = prefs.getBoolean("haptics_enabled", true),
+                spokenMovesEnabled = prefs.getBoolean("spoken_moves_enabled", false),
+                solvedPuzzleIds = prefs.getStringSet("solved_puzzles", emptySet())?.toSet() ?: emptySet(),
+                stats = PlayerStats(
+                    gamesPlayed = prefs.getInt("stats_games", 0),
+                    wins = prefs.getInt("stats_wins", 0),
+                    draws = prefs.getInt("stats_draws", 0),
+                    losses = prefs.getInt("stats_losses", 0),
+                    currentStreak = prefs.getInt("stats_streak", 0),
+                    bestStreak = prefs.getInt("stats_best_streak", 0)
+                ),
+                localPlayerName = prefs.getString("player_name", multiplayer.defaultPlayerName)
+                    ?: multiplayer.defaultPlayerName,
+                localPlayerAvatar = readEnumPref("player_avatar", ProfileAvatar.CLASSIC)
+            )
+        }
     )
     val uiState: StateFlow<ChessUiState> = _uiState.asStateFlow()
 
@@ -357,12 +340,6 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             lastLocalMode = mode
         }
         _uiState.update { it.copy(config = it.config.copy(mode = mode)) }
-    }
-
-    fun setPlayerColor(color: PieceColor) {
-        val pref = if (color == PieceColor.WHITE) SidePreference.WHITE else SidePreference.BLACK
-        prefs.edit().putString("side_preference", pref.name).apply()
-        _uiState.update { it.copy(config = it.config.copy(sidePreference = pref, playerColor = color)) }
     }
 
     fun setSidePreference(pref: SidePreference) {

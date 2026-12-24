@@ -842,13 +842,13 @@ fun ChessBoardView(
             }
 
             // Floating move-rating badge with spring pop-in on the destination square
-            if (badgeReady) {
-                val rating = activeMoveRating!!
-                val destSq = activeLastMove!!.to
-                val destFogged = !isReviewingHistory && fogVisibleSquares != null && destSq.index !in fogVisibleSquares
+            val badgeRating = activeMoveRating
+            val badgeDestSq = activeLastMove?.to
+            if (badgeReady && badgeRating != null && badgeDestSq != null) {
+                val destFogged = !isReviewingHistory && fogVisibleSquares != null && badgeDestSq.index !in fogVisibleSquares
                 if (!destFogged) {
-                    val (dc, dr) = squareToColRow(destSq)
-                    val badgeColor = Color(rating.colorHex)
+                    val (dc, dr) = squareToColRow(badgeDestSq)
+                    val badgeColor = Color(badgeRating.colorHex)
                     val badgeSize = (squareDp * 0.36f).coerceIn(15.dp, 20.dp)
                     Box(
                         modifier = Modifier
@@ -867,10 +867,10 @@ fun ChessBoardView(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = rating.symbol,
+                            text = badgeRating.symbol,
                             fontFamily = GoogleSansFamily,
                             color = Color.White,
-                            fontSize = if (rating.symbol.length > 1) 8.sp else 9.sp,
+                            fontSize = if (badgeRating.symbol.length > 1) 8.sp else 9.sp,
                             fontWeight = FontWeight.Bold,
                             lineHeight = 9.sp
                         )

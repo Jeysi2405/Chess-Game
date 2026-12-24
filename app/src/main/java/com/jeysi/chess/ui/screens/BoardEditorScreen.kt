@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -150,7 +149,7 @@ fun BoardEditorScreen(
                 .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (errorMessage != null) {
+            errorMessage?.let { msg ->
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -159,7 +158,7 @@ fun BoardEditorScreen(
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) {
                     Text(
-                        text = errorMessage!!,
+                        text = msg,
                         style = MaterialTheme.typography.bodySmall,
                         color = c.dangerFg
                     )

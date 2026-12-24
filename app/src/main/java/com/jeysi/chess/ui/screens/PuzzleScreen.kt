@@ -136,20 +136,18 @@ fun PuzzleScreen(
         val candidates = ChessEngine.legalMovesFrom(gameState, from).filter { it.to == to }
         if (candidates.isEmpty()) return
 
-        val matchesExpected = expectedMove != null &&
-            expectedMove.from == from &&
-            expectedMove.to == to
+        val matchedExpected = expectedMove?.takeIf { it.from == from && it.to == to }
+        val matchesExpected = matchedExpected != null
 
         // Also accept any alternative immediate checkmate move (including underpromotions)
         val altMateMove = if (!matchesExpected && (puzzle.category == PuzzleCategory.MATE_IN_1 || puzzle.category == PuzzleCategory.MATE_IN_2)) {
             candidates.firstOrNull { ChessEngine.applyMove(gameState, it).status is GameStatus.Checkmate }
         } else null
 
-        val chosenMove = when {
-            matchesExpected -> expectedMove!!
-            altMateMove != null -> altMateMove
-            else -> candidates.firstOrNull { it.promotion == null } ?: candidates.first()
-        }
+        val chosenMove = matchedExpected
+            ?: altMateMove
+            ?: candidates.firstOrNull { it.promotion == null }
+            ?: candidates.first()
         val next = ChessEngine.applyMove(gameState, chosenMove)
         val isMateAccept = (puzzle.category == PuzzleCategory.MATE_IN_1 || puzzle.category == PuzzleCategory.MATE_IN_2) &&
             next.status is GameStatus.Checkmate
@@ -413,14 +411,15 @@ fun PuzzleScreen(
                         moveInputMode = uiState.moveInputMode,
                         isInteractive = !isOpponentReplying && bannerKind != PuzzleBannerKind.SOLVED,
                         onSquareTap = { sq ->
-                            if (selectedSquare != null) {
-                                if (selectedSquare == sq) {
+                            val currentSel = selectedSquare
+                            if (currentSel != null) {
+                                if (currentSel == sq) {
                                     selectedSquare = null
                                     legalMoves = emptyList()
                                     return@ChessBoardView
                                 }
                                 if (legalMoves.any { it.to == sq }) {
-                                    tryPlayerMove(selectedSquare!!, sq)
+                                    tryPlayerMove(currentSel, sq)
                                     return@ChessBoardView
                                 }
                             }

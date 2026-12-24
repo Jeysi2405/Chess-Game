@@ -47,7 +47,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -58,7 +57,6 @@ import com.jeysi.chess.R
 import com.jeysi.chess.engine.AiDifficulty
 import com.jeysi.chess.engine.ChessVariant
 import com.jeysi.chess.engine.PieceColor
-import com.jeysi.chess.model.BoardTheme
 import com.jeysi.chess.model.GameMode
 import com.jeysi.chess.model.SidePreference
 import com.jeysi.chess.model.TimeControl
@@ -481,54 +479,6 @@ fun HomeScreen(
 }
 
 @Composable
-private fun BentoActionRowCard(
-    title: String,
-    meta: String,
-    @DrawableRes iconRes: Int,
-    onClick: () -> Unit
-) {
-    val c = ChessTheme.colors
-    val shape = RoundedCornerShape(20.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(c.cardBg)
-            .border(1.dp, c.border, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 15.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        PhosphorIcon(
-            resId = iconRes,
-            contentDescription = null,
-            tint = c.iconDefault,
-            modifier = Modifier.size(22.dp)
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = c.textPrimary
-            )
-            Text(
-                text = meta,
-                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                color = c.textSecondary
-            )
-        }
-        PhosphorIcon(
-            resId = R.drawable.ic_ph_caret_right_regular,
-            contentDescription = null,
-            tint = c.textMuted,
-            modifier = Modifier.size(16.dp)
-        )
-    }
-}
-
-@Composable
 private fun BentoHeroCard(
     title: String,
     meta: String,
@@ -711,67 +661,6 @@ private fun OptionRow(
             contentDescription = null,
             tint = c.textMuted,
             modifier = Modifier.size(16.dp)
-        )
-    }
-}
-
-@Composable
-fun ThemeSwatchCard(
-    theme: BoardTheme,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val c = ChessTheme.colors
-    val shape = RoundedCornerShape(12.dp)
-    val bg by animateColorAsState(
-        targetValue = if (selected) c.cardSelectedBg else Color.Transparent,
-        animationSpec = tween(180),
-        label = "swatchBg"
-    )
-    val labelColor by animateColorAsState(
-        targetValue = if (selected) c.textPrimary else c.textSecondary,
-        animationSpec = tween(180),
-        label = "swatchLabel"
-    )
-
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(bg)
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp, horizontal = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(7.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(RoundedCornerShape(7.dp))
-                .border(
-                    width = if (selected) 1.5.dp else 0.75.dp,
-                    color = if (selected) c.borderSelected else c.border,
-                    shape = RoundedCornerShape(7.dp)
-                )
-        ) {
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(Modifier.weight(1f)) {
-                    Box(Modifier.weight(1f).fillMaxSize().background(theme.lightSquare))
-                    Box(Modifier.weight(1f).fillMaxSize().background(theme.darkSquare))
-                }
-                Row(Modifier.weight(1f)) {
-                    Box(Modifier.weight(1f).fillMaxSize().background(theme.darkSquare))
-                    Box(Modifier.weight(1f).fillMaxSize().background(theme.lightSquare))
-                }
-            }
-        }
-        Text(
-            text = theme.displayName,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = labelColor,
-            letterSpacing = 0.sp,
-            maxLines = 1
         )
     }
 }

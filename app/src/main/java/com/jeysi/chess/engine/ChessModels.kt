@@ -240,21 +240,6 @@ sealed class GameStatus {
         DrawTimeoutInsufficientMaterial -> "1/2-1/2"
         InProgress, is Check -> "*"
     }
-
-    fun headline(): String = when (this) {
-        InProgress -> "In Progress"
-        is Check -> "${if (checkedColor == PieceColor.WHITE) "White" else "Black"} is in Check"
-        is Checkmate -> "Checkmate! ${if (winner == PieceColor.WHITE) "White" else "Black"} wins"
-        is VariantWin -> reason
-        Stalemate -> "Draw by Stalemate"
-        DrawInsufficientMaterial -> "Draw — Insufficient Material"
-        DrawThreefoldRepetition -> "Draw — Threefold Repetition"
-        DrawFiftyMoveRule -> "Draw — 50-Move Rule"
-        DrawAgreement -> "Draw by Agreement"
-        is Resigned -> "${if (winner == PieceColor.WHITE) "White" else "Black"} wins by Resignation"
-        is Timeout -> "${if (winner == PieceColor.WHITE) "White" else "Black"} wins on Time"
-        DrawTimeoutInsufficientMaterial -> "Draw — Timeout vs Insufficient Material"
-    }
 }
 
 @Immutable
