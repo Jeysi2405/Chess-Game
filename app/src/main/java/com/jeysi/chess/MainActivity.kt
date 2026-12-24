@@ -151,6 +151,13 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.28.0" to listOf(
+        "+ Added floating move-rating badge on the chessboard's last-move square.",
+        "~ Added a subtle rounded frame, elevation, and inner bevel highlight to the chessboard.",
+        "~ Applied tabular digits across clocks, move numbers, scores, and stats so numbers stay aligned.",
+        "~ Added subtle surface shading to selected Bento cards and the floating gameplay toolbar.",
+        "~ Dimmed the inactive player's clock and added a pulsing outline ring when time is under 30 seconds."
+    ),
     "v1.27.0" to listOf(
         "~ Enabled R8 optimization and resource shrinking for a smaller, faster app.",
         "~ Cached the chessboard background layer and added a memory-bounded piece bitmap cache for smoother animations and lower RAM usage.",
@@ -1349,7 +1356,7 @@ private fun SettingsFullScreen(
                             )
                             Text(
                                 text = "${uiState.solvedPuzzleIds.size}/20",
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                 color = c.textSecondary
                             )
                         }
@@ -1445,7 +1452,7 @@ private fun StatPillCell(
     ) {
         Text(
             text = value,
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleMedium.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.Bold,
             color = c.textPrimary
         )

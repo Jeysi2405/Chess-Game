@@ -7,6 +7,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -16,6 +18,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -54,11 +60,13 @@ import com.jeysi.chess.engine.ChessVariant
 import com.jeysi.chess.engine.GameState
 import com.jeysi.chess.engine.GameStatus
 import com.jeysi.chess.engine.Move
+import com.jeysi.chess.engine.MoveRating
 import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.Square
 import com.jeysi.chess.model.BoardTheme
 import com.jeysi.chess.model.MoveInputMode
 import com.jeysi.chess.model.PieceStyle
+import com.jeysi.chess.ui.theme.ChessTheme
 import com.jeysi.chess.ui.theme.GoogleSansFamily
 import kotlin.math.PI
 import kotlin.math.hypot
@@ -85,6 +93,7 @@ fun ChessBoardView(
     queuedPremove: Pair<Square, Square>? = null,
     premoveSelectedSquare: Square? = null,
     fogVisibleSquares: Set<Int>? = null,
+    activeMoveRating: MoveRating? = null,
     isInteractive: Boolean,
     allowPremoveTap: Boolean = false,
     onSquareTap: (Square) -> Unit,
@@ -183,8 +192,15 @@ fun ChessBoardView(
         label = "selectedPieceScale"
     )
 
+    val boardFrameShape = RoundedCornerShape(10.dp)
+    val frameBorderColor = ChessTheme.colors.border
+
     BoxWithConstraints(
-        modifier = modifier.aspectRatio(1f)
+        modifier = modifier
+            .aspectRatio(1f)
+            .shadow(elevation = 4.dp, shape = boardFrameShape, clip = false)
+            .clip(boardFrameShape)
+            .border(1.dp, frameBorderColor, boardFrameShape)
     ) {
         val density = LocalDensity.current
         val layoutDirection = LocalLayoutDirection.current
@@ -245,6 +261,20 @@ fun ChessBoardView(
                         }
                     }
                 }
+                // Crisp subtle inner bevel sheen along top & bottom edges of the framed board
+                val bevelW = 1.5f
+                drawLine(
+                    color = Color.White.copy(alpha = 0.20f),
+                    start = Offset(0f, bevelW / 2f),
+                    end = Offset(size.width, bevelW / 2f),
+                    strokeWidth = bevelW
+                )
+                drawLine(
+                    color = Color.Black.copy(alpha = 0.24f),
+                    start = Offset(0f, size.height - bevelW / 2f),
+                    end = Offset(size.width, size.height - bevelW / 2f),
+                    strokeWidth = bevelW
+                )
             }
             bmp
         }
@@ -608,6 +638,38 @@ fun ChessBoardView(
                             color = fileTextColor,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            // Floating move-rating badge on the destination square of the active move
+            if (activeLastMove != null && activeMoveRating != null && (animatingMove == null || moveProgress.value >= 0.95f)) {
+                val destSq = activeLastMove.to
+                val destFogged = !isReviewingHistory && fogVisibleSquares != null && destSq.index !in fogVisibleSquares
+                if (!destFogged) {
+                    val (dc, dr) = squareToColRow(destSq)
+                    val badgeColor = Color(activeMoveRating.colorHex)
+                    val badgeSize = (squareDp * 0.36f).coerceIn(15.dp, 20.dp)
+                    Box(
+                        modifier = Modifier
+                            .offset(
+                                x = squareDp * dc + squareDp - badgeSize - 1.5.dp,
+                                y = squareDp * dr + 1.5.dp
+                            )
+                            .size(badgeSize)
+                            .clip(CircleShape)
+                            .background(badgeColor)
+                            .border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = activeMoveRating.symbol,
+                            fontFamily = GoogleSansFamily,
+                            color = Color.White,
+                            fontSize = if (activeMoveRating.symbol.length > 1) 8.sp else 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 9.sp
                         )
                     }
                 }

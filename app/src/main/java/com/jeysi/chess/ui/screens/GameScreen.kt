@@ -76,6 +76,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
@@ -464,13 +465,16 @@ fun GameScreen(
                 queuedPremove = uiState.queuedPremove,
                 premoveSelectedSquare = uiState.premoveSelectedSquare,
                 fogVisibleSquares = fogVisible,
+                activeMoveRating = activeRating,
                 isInteractive = uiState.canLocalUserMove && reviewedBoard == null,
                 allowPremoveTap = uiState.canQueuePremove && reviewedBoard == null,
                 onSquareTap = onSquareTap,
                 onDragMove = onDragMove,
                 overrideBoard = reviewedBoard,
                 overrideLastMove = reviewedLastMove,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
             )
 
             if (uiState.gameState.variant == ChessVariant.CRAZYHOUSE) {
@@ -608,7 +612,7 @@ fun GameScreen(
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 10.dp)
                         .clip(CircleShape)
-                        .background(c.cardBg)
+                        .background(Brush.verticalGradient(listOf(c.cardElevatedBg, c.cardBg)))
                         .border(1.dp, c.border, CircleShape)
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly
@@ -1264,7 +1268,7 @@ private fun GameOverStatCell(
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
             fontWeight = FontWeight.SemiBold,
             color = c.textPrimary,
             maxLines = 1
@@ -1380,7 +1384,7 @@ private fun MoveHistoryBar(
                         if (isWhiteMove) {
                             Text(
                                 text = "$moveNum.",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = c.textMuted,
                                 modifier = Modifier.padding(start = 4.dp, end = 2.dp)
                             )
@@ -1500,7 +1504,7 @@ private fun MoveHistoryBar(
                         ) {
                             Text(
                                 text = "${pairIdx + 1}.",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                                 color = c.textMuted,
                                 modifier = Modifier.width(30.dp)
                             )
@@ -1898,7 +1902,7 @@ private fun PlayerStrip(
                     ) {
                         Text(
                             text = "+$checksGiven/3",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                             fontSize = 9.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = if (checksGiven > 0) c.dangerFg else c.textMuted
@@ -1909,7 +1913,7 @@ private fun PlayerStrip(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         text = "+$advantage",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
                         fontWeight = FontWeight.SemiBold,
                         color = c.textSecondary
                     )
@@ -1963,6 +1967,21 @@ private fun PlayerClockPill(
     val clocks by clockStateFlow.collectAsStateWithLifecycle()
     val timeMs = if (color == PieceColor.WHITE) clocks.whiteTimeMs else clocks.blackTimeMs
     val isLowTime = timeMs in 1..30_000L
+    val lowPulseTransition = rememberInfiniteTransition(label = "lowClockPulse")
+    val lowPulseAlpha by lowPulseTransition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 520),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "lowPulseAlpha"
+    )
+    val clockAlpha by animateFloatAsState(
+        targetValue = if (isActiveTurn) 1f else 0.62f,
+        animationSpec = tween(220),
+        label = "clockAlpha"
+    )
     val clockBg by animateColorAsState(
         targetValue = when {
             isLowTime && isActiveTurn -> c.danger
@@ -1981,9 +2000,19 @@ private fun PlayerClockPill(
         animationSpec = tween(220),
         label = "clockFg"
     )
+    val outlineModifier = if (isLowTime && isActiveTurn) {
+        Modifier.border(1.75.dp, Color.White.copy(alpha = lowPulseAlpha), CircleShape)
+    } else if (!isActiveTurn) {
+        Modifier.border(0.75.dp, c.border, CircleShape)
+    } else {
+        Modifier
+    }
     Surface(
         color = clockBg,
-        shape = CircleShape
+        shape = CircleShape,
+        modifier = Modifier
+            .alpha(clockAlpha)
+            .then(outlineModifier)
     ) {
         Text(
             text = formatClock(timeMs),

@@ -44,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
@@ -490,7 +491,7 @@ private fun BentoActionRowCard(
             )
             Text(
                 text = meta,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = c.textSecondary
             )
         }
@@ -524,6 +525,7 @@ private fun BentoHeroCard(
         animationSpec = tween(200),
         label = "bentoBorder"
     )
+    val topSheen = if (selected) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.02f)
 
     Column(
         modifier = Modifier
@@ -531,6 +533,7 @@ private fun BentoHeroCard(
             .height(112.dp)
             .clip(shape)
             .background(bg)
+            .background(Brush.verticalGradient(listOf(topSheen, Color.Transparent)))
             .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
             .clickable(onClick = onClick)
             .padding(16.dp),
@@ -594,11 +597,13 @@ private fun BentoTallCard(
         animationSpec = tween(200),
         label = "bentoBorder"
     )
+    val topSheen = if (selected) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.02f)
 
     Column(
         modifier = modifier
             .clip(shape)
             .background(bg)
+            .background(Brush.verticalGradient(listOf(topSheen, Color.Transparent)))
             .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
             .clickable(onClick = onClick)
             .padding(16.dp),
@@ -633,7 +638,7 @@ private fun BentoTallCard(
             )
             Text(
                 text = meta,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                 color = c.textSecondary
             )
         }
