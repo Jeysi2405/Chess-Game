@@ -159,10 +159,10 @@ fun OutlineCloseButton(
         contentDescription = "Close",
         onClick = onClick,
         tint = ChessTheme.colors.textPrimary,
-        iconSize = 16.dp,
-        touchSize = 36.dp,
+        iconSize = 18.dp,
+        touchSize = 38.dp,
         clickRotationDelta = 90f,
-        outlined = true,
+        outlined = false,
         modifier = modifier
     )
 }

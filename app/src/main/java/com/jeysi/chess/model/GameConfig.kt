@@ -30,15 +30,34 @@ enum class ComputerPace(val label: String) {
     THOUGHTFUL("Deep")
 }
 
-enum class SoundPack(val displayName: String, val subtitle: String) {
-    WOOD("Classic Wood", "Warm rosewood thock"),
-    MARBLE("Marble", "Crisp resonant stone"),
-    GLASS("Crystal Glass", "Bright delicate chime"),
-    TOURNAMENT("Tournament", "Weighted club felt"),
-    BAMBOO("Bamboo", "Hollow zen woodblock"),
-    MECHANICAL("Mechanical", "Tactile switch click"),
-    RETRO("Retro 8-Bit", "Arcade square synth"),
-    MINIMAL("Minimal Soft", "Quiet muted tap")
+enum class SoundPack(
+    val displayName: String,
+    val subtitle: String,
+    val assetFolder: String
+) {
+    WOOD("Classic Wood", "Lichess studio wood", "standard"),
+    WOODLAND("Woodland", "Warm acoustic board", "woodland"),
+    THUD("Tournament", "Heavy weighted wood", "thud"),
+    LISP("Studio Soft", "Crisp gentle clicks", "lisp"),
+    PIANO("Piano", "Acoustic piano notes", "piano"),
+    FUTURISTIC("Futuristic", "Sleek synth tones", "futuristic"),
+    RETRO("Retro NES", "Classic 8-bit sounds", "nes"),
+    SFX("Arcade SFX", "Expressive game audio", "sfx")
+}
+
+enum class ProfileAvatar(
+    val label: String,
+    val bgHex: Long,
+    val fgHex: Long
+) {
+    CLASSIC("Classic", 0xFF27272A, 0xFFFAFAFA),
+    EMERALD("Emerald", 0xFF15803D, 0xFFFAFAFA),
+    ROYAL("Royal", 0xFF1D4ED8, 0xFFFAFAFA),
+    GOLD("Gold", 0xFFD97706, 0xFFFAFAFA),
+    CRIMSON("Crimson", 0xFFB91C1C, 0xFFFAFAFA),
+    VIOLET("Violet", 0xFF6D28D9, 0xFFFAFAFA),
+    TEAL("Teal", 0xFF0F766E, 0xFFFAFAFA),
+    ROSE("Rose", 0xFFBE185D, 0xFFFAFAFA)
 }
 
 enum class GameMode(val title: String) {

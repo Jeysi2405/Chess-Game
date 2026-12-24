@@ -30,6 +30,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -419,7 +421,6 @@ fun GameScreen(
                 overrideLastMove = reviewedLastMove,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 4.dp)
             )
 
             if (uiState.gameState.variant == ChessVariant.CRAZYHOUSE) {
@@ -1285,71 +1286,78 @@ private fun MoveHistoryBar(
                 return@Column
             }
 
-            LazyRow(
-                state = listState,
+            BoxWithConstraints(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    .padding(horizontal = 4.dp)
             ) {
-                itemsIndexed(history) { idx, rec ->
-                    val isWhiteMove = idx % 2 == 0
-                    val moveNum = idx / 2 + 1
-                    val isSelected = idx == activePlyIndex
-                    val isCheck = rec.san.endsWith("+") || rec.san.endsWith("#")
-
-                    val chipBg by animateColorAsState(
-                        targetValue = if (isSelected) c.accentBg else Color.Transparent,
-                        animationSpec = tween(160),
-                        label = "moveChipBg"
-                    )
-                    val chipFg by animateColorAsState(
-                        targetValue = when {
-                            isSelected -> c.accentFg
-                            isCheck -> c.danger
-                            else -> c.textPrimary
-                        },
-                        animationSpec = tween(160),
-                        label = "moveChipFg"
-                    )
-
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (isWhiteMove) {
-                            Text(
-                                text = "$moveNum.",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                                color = c.textMuted,
-                                modifier = Modifier.padding(start = 4.dp, end = 2.dp)
-                            )
-                        }
+                val slotMinWidth = ((maxWidth - 8.dp) / 3f).coerceAtLeast(82.dp)
+                LazyRow(
+                    state = listState,
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    itemsIndexed(history) { idx, rec ->
+                        val isWhiteMove = idx % 2 == 0
+                        val moveNum = idx / 2 + 1
+                        val isSelected = idx == activePlyIndex
+                        val isCheck = rec.san.endsWith("+") || rec.san.endsWith("#")
                         val rating = moveRatings[idx]
-                        Box(
+
+                        val chipBg by animateColorAsState(
+                            targetValue = if (isSelected) c.accentBg else Color.Transparent,
+                            animationSpec = tween(160),
+                            label = "moveChipBg"
+                        )
+                        val chipFg by animateColorAsState(
+                            targetValue = when {
+                                isSelected -> c.accentFg
+                                isCheck -> c.danger
+                                else -> c.textPrimary
+                            },
+                            animationSpec = tween(160),
+                            label = "moveChipFg"
+                        )
+
+                        Row(
                             modifier = Modifier
+                                .widthIn(min = slotMinWidth)
                                 .clip(CircleShape)
                                 .background(chipBg)
                                 .clickable { onSelectPly(idx) }
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp)
-                            ) {
+                            Text(
+                                text = if (isWhiteMove) "$moveNum." else "$moveNum..",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                color = if (isSelected) c.accentFg.copy(alpha = 0.72f) else c.textMuted,
+                                softWrap = false,
+                                maxLines = 1,
+                                modifier = Modifier.padding(end = 3.dp)
+                            )
+                            Text(
+                                text = rec.san,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = chipFg,
+                                softWrap = false,
+                                maxLines = 1,
+                                overflow = TextOverflow.Visible
+                            )
+                            if (rating != null) {
                                 Text(
-                                    text = rec.san,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = chipFg
+                                    text = rating.symbol,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color(rating.colorHex),
+                                    softWrap = false,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(start = 3.dp)
                                 )
-                                if (rating != null) {
-                                    Text(
-                                        text = rating.symbol,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color(rating.colorHex)
-                                    )
-                                }
                             }
                         }
                     }
@@ -1479,6 +1487,9 @@ private fun MoveHistoryCell(
                 isCheck -> c.danger
                 else -> c.textPrimary
             },
+            softWrap = false,
+            maxLines = 1,
+            overflow = TextOverflow.Visible,
             modifier = Modifier.weight(1f)
         )
         if (rating != null) {
@@ -1487,7 +1498,10 @@ private fun MoveHistoryCell(
                 style = MaterialTheme.typography.labelSmall,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color(rating.colorHex)
+                color = Color(rating.colorHex),
+                softWrap = false,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 4.dp)
             )
         }
     }
@@ -1766,16 +1780,7 @@ private fun PlayerStrip(
             modifier = Modifier
                 .size(28.dp)
                 .clip(CircleShape)
-                .background(if (isWhitePlayer) c.whitePieceBadgeBg else c.blackPieceBadgeBg)
-                .border(
-                    1.5.dp,
-                    when {
-                        isActiveTurn -> c.borderSelected
-                        isWhitePlayer -> c.whitePieceBadgeBorder
-                        else -> c.blackPieceBadgeBorder
-                    },
-                    CircleShape
-                ),
+                .background(if (isWhitePlayer) c.whitePieceBadgeBg else c.blackPieceBadgeBg),
             contentAlignment = Alignment.Center
         ) {
             PhosphorIcon(
@@ -1788,6 +1793,11 @@ private fun PlayerStrip(
         Spacer(Modifier.width(10.dp))
 
         Column(modifier = Modifier.weight(1f)) {
+            if (isThinking) {
+                Box(modifier = Modifier.padding(bottom = 3.dp)) {
+                    ThinkingDotsBadge()
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = name,
@@ -1797,10 +1807,7 @@ private fun PlayerStrip(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (isThinking) {
-                    Spacer(Modifier.width(8.dp))
-                    ThinkingDotsBadge()
-                } else if (isActiveTurn) {
+                if (isActiveTurn && !isThinking) {
                     Spacer(Modifier.width(8.dp))
                     Box(
                         modifier = Modifier

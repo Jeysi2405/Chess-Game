@@ -79,6 +79,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalContext
@@ -153,6 +154,16 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.33.0" to listOf(
+        "+ Upgraded Sound Effects with 8 authentic open-source Lichess sound packs (Classic Wood, Woodland, Tournament, Studio Soft, Piano, Futuristic, Retro NES, Arcade SFX) plus real Atomic explosions.",
+        "+ Added Profile Settings inside Multiplayer to edit your display name and pick a profile avatar.",
+        "+ Added an in-app Legal screen inside Settings.",
+        "~ Moved the Computer thinking badge and 3-dot animation above the opponent's name.",
+        "~ Made the move history bar show 3 swipeable moves at a time with full, uncut text.",
+        "~ Made the chessboard crisp and square (no rounded corners) in both gameplay and settings preview.",
+        "~ Upgraded chess piece movement with smooth lift and tactile landing settle.",
+        "- Removed the outline around the player person icon and all X close buttons."
+    ),
     "v1.32.0" to listOf(
         "+ Added 8 selectable Sound Effect packs in Settings (Classic Wood, Marble, Crystal Glass, Tournament, Bamboo, Mechanical, Retro 8-Bit, Minimal Soft) with live audio preview.",
         "+ Added King check micro-shake, smooth 3D board flip dip, animated hint arrow draw-in, and rolling stat & eval numbers.",
@@ -323,10 +334,11 @@ private fun ChessAppRoot(
     val context = LocalContext.current
     var showSettingsScreen by remember { mutableStateOf(false) }
     var showChangelogScreen by remember { mutableStateOf(false) }
+    var showLegalScreen by remember { mutableStateOf(false) }
     var updateDialogDismissed by remember { mutableStateOf(false) }
     var showExitAppDialog by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = uiState.screen == AppScreen.HOME && !showSettingsScreen && !showChangelogScreen) {
+    BackHandler(enabled = uiState.screen == AppScreen.HOME && !showSettingsScreen && !showChangelogScreen && !showLegalScreen) {
         showExitAppDialog = true
     }
 
@@ -432,6 +444,7 @@ private fun ChessAppRoot(
                     multiplayer = vm.multiplayer,
                     onSwitchTransport = vm::openMultiplayerLobby,
                     onPlayerNameChange = vm::setLocalPlayerName,
+                    onSelectAvatar = vm::setLocalPlayerAvatar,
                     onSelectHostColor = vm::setPlayerColor,
                     onSelectTimeControl = vm::setTimeControl,
                     onHostWifi = vm::hostWifiMatch,
@@ -506,6 +519,7 @@ private fun ChessAppRoot(
                     vm.openMatchHistory()
                 },
                 onOpenChangelog = { showChangelogScreen = true },
+                onOpenLegal = { showLegalScreen = true },
                 onCheckUpdates = {
                     if (uiState.updateState is UpdateState.UpdateAvailable) {
                         updateDialogDismissed = false
@@ -523,6 +537,14 @@ private fun ChessAppRoot(
             exit = slideOutVertically(targetOffsetY = { it / 6 }, animationSpec = tween(200)) + fadeOut(tween(180))
         ) {
             ChangelogFullScreen(onClose = { showChangelogScreen = false })
+        }
+
+        AnimatedVisibility(
+            visible = showLegalScreen,
+            enter = slideInVertically(initialOffsetY = { it / 6 }, animationSpec = tween(240)) + fadeIn(tween(200)),
+            exit = slideOutVertically(targetOffsetY = { it / 6 }, animationSpec = tween(200)) + fadeOut(tween(180))
+        ) {
+            LegalFullScreen(onClose = { showLegalScreen = false })
         }
     }
 
@@ -609,6 +631,7 @@ private fun SettingsFullScreen(
     onResetSettings: () -> Unit,
     onOpenMatchHistory: () -> Unit,
     onOpenChangelog: () -> Unit,
+    onOpenLegal: () -> Unit,
     onCheckUpdates: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -1367,6 +1390,36 @@ private fun SettingsFullScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clickable(onClick = onOpenLegal)
+                                .padding(vertical = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PhosphorIcon(
+                                resId = R.drawable.ic_ph_info_regular,
+                                contentDescription = null,
+                                tint = c.iconDefault,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Text(
+                                text = "Legal",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = c.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            PhosphorIcon(
+                                resId = R.drawable.ic_ph_caret_right_regular,
+                                contentDescription = null,
+                                tint = c.textMuted,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
                                 .clickable(enabled = !isChecking, onClick = onCheckUpdates)
                                 .padding(vertical = 15.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1705,8 +1758,8 @@ private fun SettingsBoardPreview(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .border(1.dp, c.border, RoundedCornerShape(20.dp))
+            .clip(RectangleShape)
+            .border(1.dp, c.border, RectangleShape)
     ) {
         previewRows.forEachIndexed { r, rowPieces ->
             Row(modifier = Modifier.fillMaxWidth().height(72.dp)) {
@@ -1848,6 +1901,98 @@ private fun PieceStyleSwatch(
             letterSpacing = 0.sp,
             maxLines = 1
         )
+    }
+}
+
+@Composable
+private fun LegalFullScreen(onClose: () -> Unit) {
+    BackHandler(onBack = onClose)
+    val c = ChessTheme.colors
+
+    val legalSections = listOf(
+        "Privacy" to listOf(
+            "All games, match history, puzzle progress, player stats, and settings are stored only on your device.",
+            "This app does not collect personal data, does not track your activity, and includes no ads.",
+            "Internet access is used only to check for app updates from GitHub Releases and to play local Wi-Fi or Hotspot matches with nearby players."
+        ),
+        "Open-Source Artwork & Sounds" to listOf(
+            "Chess piece designs and sound effect packs include open-source community sets created by Lichess contributors and independent chess artists under their respective open-source and Creative Commons licenses.",
+            "Interface icons are sourced from Phosphor Icons under the MIT License."
+        ),
+        "Terms & Disclaimer" to listOf(
+            "Chess is provided as-is for personal entertainment and practice.",
+            "Version ${BuildConfig.VERSION_NAME} — Built for distraction-free chess on Android."
+        )
+    )
+
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = c.screenBg,
+        contentColor = c.textPrimary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "LEGAL",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textMuted,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        text = "Privacy & Licenses",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = c.textPrimary
+                    )
+                }
+                OutlineCloseButton(onClick = onClose)
+            }
+
+            Spacer(Modifier.height(22.dp))
+
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                legalSections.forEach { (heading, paragraphs) ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(c.cardBg)
+                            .border(1.dp, c.border, RoundedCornerShape(18.dp))
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = heading,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = c.textPrimary
+                        )
+                        paragraphs.forEach { body ->
+                            Text(
+                                text = body,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = c.textSecondary
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+        }
     }
 }
 

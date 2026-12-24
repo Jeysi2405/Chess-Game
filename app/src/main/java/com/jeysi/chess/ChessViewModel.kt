@@ -31,6 +31,7 @@ import com.jeysi.chess.model.GameMode
 import com.jeysi.chess.model.MoveInputMode
 import com.jeysi.chess.model.NewGameConfig
 import com.jeysi.chess.model.PieceStyle
+import com.jeysi.chess.model.ProfileAvatar
 import com.jeysi.chess.model.SoundPack
 import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.multiplayer.ConnectionState
@@ -131,6 +132,7 @@ data class ChessUiState(
     val blackPlayerName: String = "Black",
     val lobbyTransport: MultiplayerTransportType = MultiplayerTransportType.HOTSPOT_WIFI,
     val localPlayerName: String = "Player",
+    val localPlayerAvatar: ProfileAvatar = ProfileAvatar.CLASSIC,
     val localMultiplayerColor: PieceColor? = null,
     val activeMultiplayerTransport: MultiplayerTransportType? = null,
     val connectionState: ConnectionState = ConnectionState.Idle,
@@ -232,7 +234,10 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 bestStreak = prefs.getInt("stats_best_streak", 0)
             ),
             localPlayerName = prefs.getString("player_name", multiplayer.defaultPlayerName)
-                ?: multiplayer.defaultPlayerName
+                ?: multiplayer.defaultPlayerName,
+            localPlayerAvatar = runCatching {
+                ProfileAvatar.valueOf(prefs.getString("player_avatar", ProfileAvatar.CLASSIC.name)!!)
+            }.getOrDefault(ProfileAvatar.CLASSIC)
         )
     )
     val uiState: StateFlow<ChessUiState> = _uiState.asStateFlow()
@@ -992,6 +997,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(localPlayerName = trimmed) }
     }
 
+    fun setLocalPlayerAvatar(avatar: ProfileAvatar) {
+        prefs.edit().putString("player_avatar", avatar.name).apply()
+        _uiState.update { it.copy(localPlayerAvatar = avatar) }
+    }
+
     // --- Navigation & Lobby ---
 
     private fun pushScreen(stack: List<AppScreen>, target: AppScreen): List<AppScreen> =
@@ -1424,7 +1434,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 soundEnabled = st.soundEnabled,
                 hapticsEnabled = st.hapticsEnabled,
                 spokenEnabled = st.spokenMovesEnabled,
-                soundPack = st.soundPack
+                soundPack = st.soundPack,
+                variant = nextState.variant
             )
             rateMoveAsync(st.gameState, nextState, record.move, nextState.history.lastIndex)
         }
@@ -1494,7 +1505,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 soundEnabled = st.soundEnabled,
                 hapticsEnabled = st.hapticsEnabled,
                 spokenEnabled = st.spokenMovesEnabled,
-                soundPack = st.soundPack
+                soundPack = st.soundPack,
+                variant = nextState.variant
             )
             rateMoveAsync(st.gameState, nextState, record.move, nextState.history.lastIndex)
         }

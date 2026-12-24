@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -230,7 +231,7 @@ fun ChessBoardView(
                     targetValue = 1f,
                     animationSpec = tween(
                         durationMillis = animationDurationMs,
-                        easing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+                        easing = CubicBezierEasing(0.18f, 0.92f, 0.25f, 1.0f)
                     )
                 )
                 animatingMove = null
@@ -282,7 +283,6 @@ fun ChessBoardView(
         label = "selectedPieceScale"
     )
 
-    val boardFrameShape = RoundedCornerShape(10.dp)
     val frameBorderColor = ChessTheme.colors.border
 
     BoxWithConstraints(
@@ -295,9 +295,9 @@ fun ChessBoardView(
                 rotationX = 12f * dip
                 cameraDistance = 14f * density
             }
-            .shadow(elevation = 4.dp, shape = boardFrameShape, clip = false)
-            .clip(boardFrameShape)
-            .border(1.dp, frameBorderColor, boardFrameShape)
+            .shadow(elevation = 4.dp, shape = RectangleShape, clip = false)
+            .clip(RectangleShape)
+            .border(1.dp, frameBorderColor, RectangleShape)
     ) {
         val density = LocalDensity.current
         val layoutDirection = LocalLayoutDirection.current
@@ -596,11 +596,15 @@ fun ChessBoardView(
                     )
                 }
 
-                // Pass 3: Smoothly arcing piece(s)
+                // Pass 3: Smoothly arcing piece(s) with tactile Chessground-style lift & landing settle
                 if (activeAnim != null && animT < 1f) {
                     val arc = sin(animT * PI).toFloat()
-                    val liftScale = 1f + 0.11f * arc
-                    val arcLiftY = sqSize * 0.16f * arc
+                    val settleCompression = if (animT > 0.86f) {
+                        val st = (animT - 0.86f) / 0.14f
+                        -0.04f * sin(st * PI).toFloat()
+                    } else 0f
+                    val liftScale = 1f + 0.12f * arc + settleCompression
+                    val arcLiftY = sqSize * 0.18f * arc
 
                     if (castleRookFromTo != null) {
                         val rookPiece = activeBoard[castleRookFromTo.second.index]

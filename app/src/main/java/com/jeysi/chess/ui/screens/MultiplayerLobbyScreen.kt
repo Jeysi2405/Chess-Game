@@ -49,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.sp
 import com.jeysi.chess.ChessUiState
 import com.jeysi.chess.R
 import com.jeysi.chess.engine.PieceColor
+import com.jeysi.chess.model.ProfileAvatar
 import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.multiplayer.BluetoothTransport
 import com.jeysi.chess.multiplayer.ConnectionState
@@ -65,7 +67,9 @@ import com.jeysi.chess.multiplayer.MultiplayerTransportType
 import com.jeysi.chess.ui.components.AnimatedColorToggle
 import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.PhosphorIcon
+import com.jeysi.chess.ui.components.SmoothBottomSheet
 import com.jeysi.chess.ui.components.TimeControlSheet
+import com.jeysi.chess.ui.components.tactilePressScale
 import com.jeysi.chess.ui.theme.ChessTheme
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -75,6 +79,7 @@ fun MultiplayerLobbyScreen(
     multiplayer: MultiplayerManager,
     onSwitchTransport: (MultiplayerTransportType) -> Unit,
     onPlayerNameChange: (String) -> Unit,
+    onSelectAvatar: (ProfileAvatar) -> Unit,
     onSelectHostColor: (PieceColor) -> Unit,
     onSelectTimeControl: (TimeControl) -> Unit,
     onHostWifi: () -> Unit,
@@ -89,6 +94,7 @@ fun MultiplayerLobbyScreen(
     var directIp by remember { mutableStateOf(multiplayer.guessHotspotHostIp()) }
     var hasBtPerm by remember { mutableStateOf(BluetoothTransport.hasPermissions(context)) }
     var showTimeSheet by remember { mutableStateOf(false) }
+    var showProfileSheet by remember { mutableStateOf(false) }
     val localIps = remember(uiState.connectionState) { multiplayer.getLocalIps() }
 
     val btPermLauncher = rememberLauncherForActivityResult(
@@ -294,7 +300,62 @@ fun MultiplayerLobbyScreen(
                 else -> Unit
             }
 
-            // Player Name, Customizable Match Time & Host Side
+            // Profile Settings Card (Avatar + Display Name)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(c.cardBg)
+                    .border(1.dp, c.border, RoundedCornerShape(20.dp))
+                    .tactilePressScale(pressedScale = 0.985f) { showProfileSheet = true }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ProfileAvatarBadge(
+                    avatar = uiState.localPlayerAvatar,
+                    sizeDp = 42.dp
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "PROFILE",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 10.sp,
+                        color = c.textMuted,
+                        letterSpacing = 0.8.sp
+                    )
+                    Text(
+                        text = uiState.localPlayerName.ifBlank { "Player" },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.textPrimary
+                    )
+                }
+                Row(
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(c.cardElevatedBg)
+                        .border(1.dp, c.border, CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    PhosphorIcon(
+                        resId = R.drawable.ic_ph_pencil_regular,
+                        contentDescription = null,
+                        tint = c.textPrimary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = "Edit",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = c.textPrimary
+                    )
+                }
+            }
+
+            // Customizable Match Time & Host Side
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -304,18 +365,6 @@ fun MultiplayerLobbyScreen(
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                OutlinedTextField(
-                    value = uiState.localPlayerName,
-                    onValueChange = onPlayerNameChange,
-                    label = { Text("Display Name") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = textFieldColors,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
-
                 // Customizable Match Time row
                 Row(
                     modifier = Modifier
@@ -420,6 +469,126 @@ fun MultiplayerLobbyScreen(
             selected = uiState.config.timeControl,
             onSelect = onSelectTimeControl,
             onDismiss = { showTimeSheet = false }
+        )
+    }
+
+    if (showProfileSheet) {
+        SmoothBottomSheet(
+            title = "Profile Settings",
+            onDismiss = { showProfileSheet = false }
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    ProfileAvatarBadge(
+                        avatar = uiState.localPlayerAvatar,
+                        sizeDp = 52.dp
+                    )
+                    OutlinedTextField(
+                        value = uiState.localPlayerName,
+                        onValueChange = onPlayerNameChange,
+                        label = { Text("Display Name") },
+                        singleLine = true,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = textFieldColors,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "PROFILE AVATAR",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = c.textMuted,
+                        letterSpacing = 1.sp
+                    )
+                    ProfileAvatar.entries.chunked(4).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            rowItems.forEach { avatar ->
+                                val isSel = uiState.localPlayerAvatar == avatar
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (isSel) c.cardSelectedBg else c.screenBg)
+                                        .border(
+                                            width = if (isSel) 1.5.dp else 1.dp,
+                                            color = if (isSel) c.borderSelected else c.border,
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                        .tactilePressScale(pressedScale = 0.94f) { onSelectAvatar(avatar) }
+                                        .padding(vertical = 10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    ProfileAvatarBadge(avatar = avatar, sizeDp = 36.dp)
+                                    Text(
+                                        text = avatar.label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontSize = 10.sp,
+                                        color = if (isSel) c.textPrimary else c.textSecondary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Button(
+                    onClick = { showProfileSheet = false },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = c.accentBg,
+                        contentColor = c.accentFg
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Text("Done", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProfileAvatarBadge(
+    avatar: ProfileAvatar,
+    sizeDp: androidx.compose.ui.unit.Dp
+) {
+    val iconRes = when (avatar) {
+        ProfileAvatar.CLASSIC -> R.drawable.ic_ph_user_fill
+        ProfileAvatar.EMERALD -> R.drawable.ic_ph_chess_pawn_regular
+        ProfileAvatar.ROYAL -> R.drawable.ic_ph_crown_fill
+        ProfileAvatar.GOLD -> R.drawable.ic_ph_trophy_fill
+        ProfileAvatar.CRIMSON -> R.drawable.ic_ph_strategy_regular
+        ProfileAvatar.VIOLET -> R.drawable.ic_ph_chess_knight_regular
+        ProfileAvatar.TEAL -> R.drawable.ic_ph_game_controller_regular
+        ProfileAvatar.ROSE -> R.drawable.ic_ph_robot_fill
+    }
+    Box(
+        modifier = Modifier
+            .size(sizeDp)
+            .clip(CircleShape)
+            .background(Color(avatar.bgHex)),
+        contentAlignment = Alignment.Center
+    ) {
+        PhosphorIcon(
+            resId = iconRes,
+            contentDescription = avatar.label,
+            tint = Color(avatar.fgHex),
+            modifier = Modifier.size(sizeDp * 0.52f)
         )
     }
 }
