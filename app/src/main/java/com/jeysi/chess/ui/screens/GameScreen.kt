@@ -101,10 +101,12 @@ import com.jeysi.chess.engine.PieceType
 import com.jeysi.chess.engine.Square
 import com.jeysi.chess.model.GameMode
 import com.jeysi.chess.model.PieceStyle
+import com.jeysi.chess.model.ProfileAvatar
 import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.ChessBoardView
 import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.PhosphorIcon
+import com.jeysi.chess.ui.components.ProfileAvatarBadge
 import com.jeysi.chess.ui.theme.ChessTheme
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -368,12 +370,17 @@ fun GameScreen(
                 }
             }
 
+            val topIsLocalUser = uiState.localUserColor == topColor
+            val topIsComputer = uiState.config.mode == GameMode.COMPUTER_VS_COMPUTER ||
+                (uiState.config.mode == GameMode.VS_AI && !topIsLocalUser)
             PlayerStrip(
                 name = if (topColor == PieceColor.WHITE) uiState.whitePlayerName else uiState.blackPlayerName,
                 color = topColor,
                 pieceStyle = uiState.pieceStyle,
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == topColor,
                 isThinking = topThinking,
+                profileAvatar = if (topIsLocalUser) uiState.localPlayerAvatar else null,
+                isComputer = topIsComputer,
                 captured = if (topColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (topColor == PieceColor.WHITE) materialDiff else -materialDiff,
                 showCaptured = uiState.showCapturedPieces && uiState.gameState.variant != ChessVariant.CRAZYHOUSE,
@@ -454,12 +461,17 @@ fun GameScreen(
                 )
             }
 
+            val bottomIsLocalUser = uiState.localUserColor == bottomColor
+            val bottomIsComputer = uiState.config.mode == GameMode.COMPUTER_VS_COMPUTER ||
+                (uiState.config.mode == GameMode.VS_AI && !bottomIsLocalUser)
             PlayerStrip(
                 name = if (bottomColor == PieceColor.WHITE) uiState.whitePlayerName else uiState.blackPlayerName,
                 color = bottomColor,
                 pieceStyle = uiState.pieceStyle,
                 isActiveTurn = !uiState.gameState.status.isGameOver && uiState.gameState.turn == bottomColor,
                 isThinking = bottomThinking,
+                profileAvatar = if (bottomIsLocalUser) uiState.localPlayerAvatar else null,
+                isComputer = bottomIsComputer,
                 captured = if (bottomColor == PieceColor.WHITE) capturedByWhite else capturedByBlack,
                 advantage = if (bottomColor == PieceColor.WHITE) materialDiff else -materialDiff,
                 showCaptured = uiState.showCapturedPieces && uiState.gameState.variant != ChessVariant.CRAZYHOUSE,
@@ -1771,6 +1783,8 @@ private fun PlayerStrip(
     pieceStyle: PieceStyle,
     isActiveTurn: Boolean,
     isThinking: Boolean = false,
+    profileAvatar: ProfileAvatar? = null,
+    isComputer: Boolean = false,
     captured: List<PieceType>,
     advantage: Int,
     showCaptured: Boolean,
@@ -1811,19 +1825,29 @@ private fun PlayerStrip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         val isWhitePlayer = color == PieceColor.WHITE
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(if (isWhitePlayer) c.whitePieceBadgeBg else c.blackPieceBadgeBg),
-            contentAlignment = Alignment.Center
-        ) {
-            PhosphorIcon(
-                resId = if (isActiveTurn) R.drawable.ic_ph_user_fill else R.drawable.ic_ph_user_regular,
-                contentDescription = null,
-                tint = if (isWhitePlayer) Color(0xFF111113) else Color(0xFFFAFAFA),
-                modifier = Modifier.size(16.dp)
+        if (profileAvatar != null) {
+            ProfileAvatarBadge(
+                avatar = profileAvatar,
+                sizeDp = 28.dp
             )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(if (isWhitePlayer) c.whitePieceBadgeBg else c.blackPieceBadgeBg),
+                contentAlignment = Alignment.Center
+            ) {
+                PhosphorIcon(
+                    resId = when {
+                        isComputer -> if (isActiveTurn) R.drawable.ic_ph_robot_fill else R.drawable.ic_ph_robot_regular
+                        else -> if (isActiveTurn) R.drawable.ic_ph_user_fill else R.drawable.ic_ph_user_regular
+                    },
+                    contentDescription = null,
+                    tint = if (isWhitePlayer) Color(0xFF111113) else Color(0xFFFAFAFA),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
         }
         Spacer(Modifier.width(10.dp))
 

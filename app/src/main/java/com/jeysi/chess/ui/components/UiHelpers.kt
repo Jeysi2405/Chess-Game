@@ -67,6 +67,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.jeysi.chess.R
 import com.jeysi.chess.engine.PieceColor
+import com.jeysi.chess.model.ProfileAvatar
+import com.jeysi.chess.model.SidePreference
 import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.model.TimeControlCategory
 import com.jeysi.chess.ui.theme.ChessTheme
@@ -252,6 +254,106 @@ fun SmoothBottomSheet(
             Spacer(Modifier.height(16.dp))
             content()
         }
+    }
+}
+
+@Composable
+fun AnimatedSideToggle(
+    selected: SidePreference,
+    onSelect: (SidePreference) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val c = ChessTheme.colors
+    val options = SidePreference.entries
+    val selectedIndex = options.indexOf(selected).coerceAtLeast(0)
+    val pillWidth = 60.dp
+    val totalWidth = pillWidth * options.size + 6.dp
+    val thumbOffset by animateDpAsState(
+        targetValue = pillWidth * selectedIndex,
+        animationSpec = spring(
+            dampingRatio = 0.78f,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "sideToggleSlide"
+    )
+
+    Box(
+        modifier = modifier
+            .width(totalWidth)
+            .height(34.dp)
+            .clip(CircleShape)
+            .background(c.toggleTrackBg)
+            .border(1.dp, c.border, CircleShape)
+            .padding(3.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .width(pillWidth)
+                .fillMaxHeight()
+                .clip(CircleShape)
+                .background(c.accentBg)
+        )
+
+        Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+            options.forEach { option ->
+                val isSel = option == selected
+                val labelColor by animateColorAsState(
+                    targetValue = if (isSel) c.accentFg else c.textSecondary,
+                    animationSpec = tween(180),
+                    label = "sideLabelColor"
+                )
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelect(option) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = option.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                        color = labelColor
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ProfileAvatarBadge(
+    avatar: ProfileAvatar,
+    sizeDp: Dp,
+    modifier: Modifier = Modifier
+) {
+    val iconRes = when (avatar) {
+        ProfileAvatar.CLASSIC -> R.drawable.ic_ph_user_fill
+        ProfileAvatar.EMERALD -> R.drawable.ic_ph_chess_pawn_regular
+        ProfileAvatar.ROYAL -> R.drawable.ic_ph_crown_fill
+        ProfileAvatar.GOLD -> R.drawable.ic_ph_trophy_fill
+        ProfileAvatar.CRIMSON -> R.drawable.ic_ph_strategy_regular
+        ProfileAvatar.VIOLET -> R.drawable.ic_ph_chess_knight_regular
+        ProfileAvatar.TEAL -> R.drawable.ic_ph_game_controller_regular
+        ProfileAvatar.ROSE -> R.drawable.ic_ph_robot_fill
+    }
+    Box(
+        modifier = modifier
+            .size(sizeDp)
+            .clip(CircleShape)
+            .background(Color(avatar.bgHex)),
+        contentAlignment = Alignment.Center
+    ) {
+        PhosphorIcon(
+            resId = iconRes,
+            contentDescription = avatar.label,
+            tint = Color(avatar.fgHex),
+            modifier = Modifier.size(sizeDp * 0.52f)
+        )
     }
 }
 

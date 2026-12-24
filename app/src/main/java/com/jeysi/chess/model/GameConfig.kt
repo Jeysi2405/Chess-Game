@@ -60,6 +60,18 @@ enum class ProfileAvatar(
     ROSE("Rose", 0xFFBE185D, 0xFFFAFAFA)
 }
 
+enum class SidePreference(val label: String) {
+    WHITE("White"),
+    RANDOM("Random"),
+    BLACK("Black");
+
+    fun resolve(): PieceColor = when (this) {
+        WHITE -> PieceColor.WHITE
+        BLACK -> PieceColor.BLACK
+        RANDOM -> if (kotlin.random.Random.nextBoolean()) PieceColor.WHITE else PieceColor.BLACK
+    }
+}
+
 enum class GameMode(val title: String) {
     VS_AI("vs Computer"),
     PASS_AND_PLAY("Pass & Play"),
@@ -464,6 +476,7 @@ enum class PieceStyle(
 data class NewGameConfig(
     val mode: GameMode = GameMode.VS_AI,
     val variant: ChessVariant = ChessVariant.STANDARD,
+    val sidePreference: SidePreference = SidePreference.WHITE,
     val playerColor: PieceColor = PieceColor.WHITE,
     val aiDifficulty: AiDifficulty = AiDifficulty.CASUAL,
     val timeControl: TimeControl = TimeControl.default

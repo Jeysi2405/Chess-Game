@@ -320,4 +320,23 @@ class ChessEngineTest {
         val blunderRating = ChessAI.rateMove(blunderState, afterBlunder, blunderMove)
         assertEquals(MoveRating.BLUNDER, blunderRating)
     }
+
+    @Test
+    fun replayUciRestoresFullHistoryAndOpeningName() {
+        var state = ChessEngine.initialState()
+        val startFen = ChessEngine.toFen(state)
+        state = requireNotNull(ChessEngine.tryMakeMove(state, Square.fromAlgebraic("e2")!!, Square.fromAlgebraic("e4")!!))
+        state = requireNotNull(ChessEngine.tryMakeMove(state, Square.fromAlgebraic("e7")!!, Square.fromAlgebraic("e5")!!))
+        state = requireNotNull(ChessEngine.tryMakeMove(state, Square.fromAlgebraic("g1")!!, Square.fromAlgebraic("f3")!!))
+        state = requireNotNull(ChessEngine.tryMakeMove(state, Square.fromAlgebraic("b8")!!, Square.fromAlgebraic("c6")!!))
+        val ucis = state.history.map { it.move.toUci() }
+
+        var replayed = ChessEngine.fromFen(startFen)
+        for (uci in ucis) {
+            replayed = requireNotNull(ChessEngine.replayUci(replayed, uci))
+        }
+        assertEquals(4, replayed.history.size)
+        assertEquals(ChessEngine.toFen(state), ChessEngine.toFen(replayed))
+        assertEquals(state.history.map { it.san }, replayed.history.map { it.san })
+    }
 }

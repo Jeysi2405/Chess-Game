@@ -58,15 +58,17 @@ import com.jeysi.chess.ChessUiState
 import com.jeysi.chess.R
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.model.ProfileAvatar
+import com.jeysi.chess.model.SidePreference
 import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.multiplayer.BluetoothTransport
 import com.jeysi.chess.multiplayer.ConnectionState
 import com.jeysi.chess.multiplayer.DiscoveredPeer
 import com.jeysi.chess.multiplayer.MultiplayerManager
 import com.jeysi.chess.multiplayer.MultiplayerTransportType
-import com.jeysi.chess.ui.components.AnimatedColorToggle
 import com.jeysi.chess.ui.components.AnimatedIconButton
+import com.jeysi.chess.ui.components.AnimatedSideToggle
 import com.jeysi.chess.ui.components.PhosphorIcon
+import com.jeysi.chess.ui.components.ProfileAvatarBadge
 import com.jeysi.chess.ui.components.SmoothBottomSheet
 import com.jeysi.chess.ui.components.TimeControlSheet
 import com.jeysi.chess.ui.components.tactilePressScale
@@ -80,7 +82,7 @@ fun MultiplayerLobbyScreen(
     onSwitchTransport: (MultiplayerTransportType) -> Unit,
     onPlayerNameChange: (String) -> Unit,
     onSelectAvatar: (ProfileAvatar) -> Unit,
-    onSelectHostColor: (PieceColor) -> Unit,
+    onSelectHostSide: (SidePreference) -> Unit,
     onSelectTimeControl: (TimeControl) -> Unit,
     onHostWifi: () -> Unit,
     onJoinWifi: (String) -> Unit,
@@ -421,9 +423,9 @@ fun MultiplayerLobbyScreen(
                         color = c.textPrimary,
                         modifier = Modifier.weight(1f)
                     )
-                    AnimatedColorToggle(
-                        selected = uiState.config.playerColor,
-                        onSelect = onSelectHostColor
+                    AnimatedSideToggle(
+                        selected = uiState.config.sidePreference,
+                        onSelect = onSelectHostSide
                     )
                 }
             }
@@ -559,37 +561,6 @@ fun MultiplayerLobbyScreen(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun ProfileAvatarBadge(
-    avatar: ProfileAvatar,
-    sizeDp: androidx.compose.ui.unit.Dp
-) {
-    val iconRes = when (avatar) {
-        ProfileAvatar.CLASSIC -> R.drawable.ic_ph_user_fill
-        ProfileAvatar.EMERALD -> R.drawable.ic_ph_chess_pawn_regular
-        ProfileAvatar.ROYAL -> R.drawable.ic_ph_crown_fill
-        ProfileAvatar.GOLD -> R.drawable.ic_ph_trophy_fill
-        ProfileAvatar.CRIMSON -> R.drawable.ic_ph_strategy_regular
-        ProfileAvatar.VIOLET -> R.drawable.ic_ph_chess_knight_regular
-        ProfileAvatar.TEAL -> R.drawable.ic_ph_game_controller_regular
-        ProfileAvatar.ROSE -> R.drawable.ic_ph_robot_fill
-    }
-    Box(
-        modifier = Modifier
-            .size(sizeDp)
-            .clip(CircleShape)
-            .background(Color(avatar.bgHex)),
-        contentAlignment = Alignment.Center
-    ) {
-        PhosphorIcon(
-            resId = iconRes,
-            contentDescription = avatar.label,
-            tint = Color(avatar.fgHex),
-            modifier = Modifier.size(sizeDp * 0.52f)
-        )
     }
 }
 

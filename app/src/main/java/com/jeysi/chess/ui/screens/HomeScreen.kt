@@ -60,10 +60,11 @@ import com.jeysi.chess.engine.ChessVariant
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.model.BoardTheme
 import com.jeysi.chess.model.GameMode
+import com.jeysi.chess.model.SidePreference
 import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.multiplayer.MultiplayerTransportType
-import com.jeysi.chess.ui.components.AnimatedColorToggle
 import com.jeysi.chess.ui.components.AnimatedIconButton
+import com.jeysi.chess.ui.components.AnimatedSideToggle
 import com.jeysi.chess.ui.components.PhosphorIcon
 import com.jeysi.chess.ui.components.SmoothBottomSheet
 import com.jeysi.chess.ui.components.TimeControlSheet
@@ -77,7 +78,7 @@ import com.jeysi.chess.updater.UpdateState
 fun HomeScreen(
     uiState: ChessUiState,
     onSelectMode: (GameMode) -> Unit,
-    onSelectColor: (PieceColor) -> Unit,
+    onSelectSide: (SidePreference) -> Unit,
     onSelectDifficulty: (AiDifficulty) -> Unit,
     onSelectTimeControl: (TimeControl) -> Unit,
     onStartLocalGame: () -> Unit,
@@ -278,7 +279,7 @@ fun HomeScreen(
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 BentoHeroCard(
                     title = GameMode.VS_AI.title,
-                    meta = "${uiState.config.aiDifficulty.displayName} × ${if (uiState.config.playerColor == PieceColor.WHITE) "White" else "Black"}",
+                    meta = "${uiState.config.aiDifficulty.displayName} × ${uiState.config.sidePreference.label}",
                     regularIcon = R.drawable.ic_ph_robot_regular,
                     filledIcon = R.drawable.ic_ph_robot_fill,
                     selected = uiState.config.mode == GameMode.VS_AI,
@@ -397,9 +398,9 @@ fun HomeScreen(
                             color = c.textPrimary,
                             modifier = Modifier.weight(1f)
                         )
-                        AnimatedColorToggle(
-                            selected = uiState.config.playerColor,
-                            onSelect = onSelectColor
+                        AnimatedSideToggle(
+                            selected = uiState.config.sidePreference,
+                            onSelect = onSelectSide
                         )
                     }
                 }

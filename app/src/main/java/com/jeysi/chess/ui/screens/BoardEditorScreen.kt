@@ -37,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.jeysi.chess.ChessUiState
@@ -176,13 +177,13 @@ fun BoardEditorScreen(
                 onSelect = { activeBrush = it }
             )
 
-            // Interactive 8x8 Editor Board
+            // Interactive 8x8 Editor Board (crisp square matching Gameplay & Preview)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .clip(RoundedCornerShape(12.dp))
-                    .border(1.dp, c.border, RoundedCornerShape(12.dp))
+                    .clip(RectangleShape)
+                    .border(1.dp, c.border, RectangleShape)
             ) {
                 for (row in 0..7) {
                     val rank = 7 - row

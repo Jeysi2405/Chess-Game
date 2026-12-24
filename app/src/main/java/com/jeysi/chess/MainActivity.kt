@@ -165,6 +165,13 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.38.0" to listOf(
+        "+ Added Random side option alongside White and Black on Home and Multiplayer host settings.",
+        "+ Added your chosen Profile Avatar to your player strip during gameplay (and a Computer icon for bots).",
+        "+ Added wrong-move shake, red flash, error sound, and haptic feedback in Puzzles.",
+        "~ Saved and restored full move history and opening names when resuming auto-saved games.",
+        "~ Made the Board Editor chessboard crisp and square to match Gameplay and Settings Preview."
+    ),
     "v1.37.0" to listOf(
         "~ Reserved a fixed space for the Computer thinking badge so the opponent strip and chessboard never shift when it appears."
     ),
@@ -422,7 +429,7 @@ private fun ChessAppRoot(
                 AppScreen.HOME -> HomeScreen(
                     uiState = uiState,
                     onSelectMode = vm::setGameMode,
-                    onSelectColor = vm::setPlayerColor,
+                    onSelectSide = vm::setSidePreference,
                     onSelectDifficulty = vm::setAiDifficulty,
                     onSelectTimeControl = vm::setTimeControl,
                     onStartLocalGame = vm::startLocalGame,
@@ -455,6 +462,7 @@ private fun ChessAppRoot(
                     uiState = uiState,
                     onPuzzleSolved = vm::markPuzzleSolved,
                     onMoveFeedback = vm::playPuzzleFeedback,
+                    onWrongMoveFeedback = vm::playWrongMoveFeedback,
                     onOpenSettings = { showSettingsScreen = true },
                     onBack = vm::navigateBack
                 )
@@ -471,7 +479,7 @@ private fun ChessAppRoot(
                     onSwitchTransport = vm::openMultiplayerLobby,
                     onPlayerNameChange = vm::setLocalPlayerName,
                     onSelectAvatar = vm::setLocalPlayerAvatar,
-                    onSelectHostColor = vm::setPlayerColor,
+                    onSelectHostSide = vm::setSidePreference,
                     onSelectTimeControl = vm::setTimeControl,
                     onHostWifi = vm::hostWifiMatch,
                     onJoinWifi = vm::joinWifiMatch,

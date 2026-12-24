@@ -31,7 +31,8 @@ class ChessFeedbackManager(context: Context) {
         EXPLOSION("Explosion.mp3"),
         GAME_OVER("Victory.ogg"),
         DRAW("Draw.ogg"),
-        LOW_TIME("LowTime.ogg")
+        LOW_TIME("LowTime.ogg"),
+        WRONG("Error.ogg")
     }
 
     private val appContext = context.applicationContext
@@ -139,6 +140,15 @@ class ChessFeedbackManager(context: Context) {
         if (hapticsEnabled) triggerHaptic(SoundKind.LOW_TIME)
     }
 
+    fun playWrongMoveFeedback(
+        soundEnabled: Boolean,
+        hapticsEnabled: Boolean,
+        soundPack: SoundPack = SoundPack.WOOD
+    ) {
+        if (soundEnabled) playSound(soundPack, SoundKind.WRONG)
+        if (hapticsEnabled) triggerHaptic(SoundKind.WRONG)
+    }
+
     private fun playSound(pack: SoundPack, kind: SoundKind) {
         val key = pack to kind
         val existing = loadedIds[key]
@@ -184,7 +194,7 @@ class ChessFeedbackManager(context: Context) {
                         VibrationEffect.createOneShot(24L, 150)
                     }
                 }
-                SoundKind.CHECK, SoundKind.LOW_TIME -> {
+                SoundKind.CHECK, SoundKind.LOW_TIME, SoundKind.WRONG -> {
                     VibrationEffect.createWaveform(longArrayOf(0L, 24L, 45L, 28L), intArrayOf(0, 175, 0, 210), -1)
                 }
                 SoundKind.EXPLOSION, SoundKind.GAME_OVER, SoundKind.DRAW -> {

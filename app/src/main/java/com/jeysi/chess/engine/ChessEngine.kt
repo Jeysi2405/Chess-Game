@@ -1216,4 +1216,22 @@ object ChessEngine {
         }
         return Triple(capturedByWhite, capturedByBlack, whiteMat - blackMat)
     }
+
+    fun snapshotToFen(snapshot: StateSnapshot): String {
+        val state = GameState(
+            board = snapshot.board,
+            turn = snapshot.turn,
+            castleRights = snapshot.castleRights,
+            enPassantTarget = snapshot.enPassantTarget,
+            halfMoveClock = snapshot.halfMoveClock,
+            fullMoveNumber = snapshot.fullMoveNumber,
+            variant = snapshot.variant
+        )
+        return toFen(state)
+    }
+
+    fun replayUci(state: GameState, uci: String): GameState? {
+        val matched = legalMoves(state).firstOrNull { it.toUci() == uci } ?: return null
+        return applyMove(state, matched)
+    }
 }

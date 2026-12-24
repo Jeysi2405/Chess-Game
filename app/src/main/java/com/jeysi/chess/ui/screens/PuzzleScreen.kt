@@ -3,6 +3,7 @@ package com.jeysi.chess.ui.screens
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -74,12 +76,15 @@ fun PuzzleScreen(
     uiState: ChessUiState,
     onPuzzleSolved: (String) -> Unit,
     onMoveFeedback: (MoveRecord, GameStatus) -> Unit,
+    onWrongMoveFeedback: () -> Unit,
     onOpenSettings: () -> Unit,
     onBack: () -> Unit
 ) {
     val c = ChessTheme.colors
     val scope = rememberCoroutineScope()
     val puzzles = ChessPuzzles.all
+    val wrongShakePx = remember { Animatable(0f) }
+    val wrongFlashAlpha = remember { Animatable(0f) }
 
     var puzzleIndex by remember {
         val firstUnsolved = puzzles.indexOfFirst { it.id !in uiState.solvedPuzzleIds }
@@ -172,6 +177,17 @@ fun PuzzleScreen(
             legalMoves = emptyList()
             bannerKind = PuzzleBannerKind.WRONG
             bannerText = "Not quite — try another move"
+            onWrongMoveFeedback()
+            scope.launch {
+                wrongFlashAlpha.snapTo(0.28f)
+                wrongFlashAlpha.animateTo(0f, animationSpec = tween(durationMillis = 340))
+            }
+            scope.launch {
+                val steps = listOf(-10f, 9f, -6.5f, 4.5f, -2f, 0f)
+                for (dx in steps) {
+                    wrongShakePx.animateTo(dx, animationSpec = tween(durationMillis = 36))
+                }
+            }
         }
     }
 
@@ -280,46 +296,59 @@ fun PuzzleScreen(
 
             Spacer(Modifier.weight(1f))
 
-            ChessBoardView(
-                gameState = gameState,
-                selectedSquare = selectedSquare,
-                legalMoves = legalMoves,
-                hintMove = hintMove,
-                boardTheme = uiState.boardTheme,
-                pieceStyle = uiState.pieceStyle,
-                flipped = solverColor == PieceColor.BLACK,
-                showCoordinates = uiState.showCoordinates,
-                showLegalHints = uiState.showLegalHints,
-                showLastMove = uiState.showLastMove,
-                showCheckHighlight = uiState.showCheckHighlight,
-                animatePieces = uiState.animatePieces,
-                animationDurationMs = uiState.animationSpeed.durationMs,
-                moveInputMode = uiState.moveInputMode,
-                isInteractive = !isOpponentReplying && bannerKind != PuzzleBannerKind.SOLVED,
-                onSquareTap = { sq ->
-                    if (selectedSquare != null) {
-                        if (selectedSquare == sq) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { translationX = wrongShakePx.value }
+            ) {
+                ChessBoardView(
+                    gameState = gameState,
+                    selectedSquare = selectedSquare,
+                    legalMoves = legalMoves,
+                    hintMove = hintMove,
+                    boardTheme = uiState.boardTheme,
+                    pieceStyle = uiState.pieceStyle,
+                    flipped = solverColor == PieceColor.BLACK,
+                    showCoordinates = uiState.showCoordinates,
+                    showLegalHints = uiState.showLegalHints,
+                    showLastMove = uiState.showLastMove,
+                    showCheckHighlight = uiState.showCheckHighlight,
+                    animatePieces = uiState.animatePieces,
+                    animationDurationMs = uiState.animationSpeed.durationMs,
+                    moveInputMode = uiState.moveInputMode,
+                    isInteractive = !isOpponentReplying && bannerKind != PuzzleBannerKind.SOLVED,
+                    onSquareTap = { sq ->
+                        if (selectedSquare != null) {
+                            if (selectedSquare == sq) {
+                                selectedSquare = null
+                                legalMoves = emptyList()
+                                return@ChessBoardView
+                            }
+                            if (legalMoves.any { it.to == sq }) {
+                                tryPlayerMove(selectedSquare!!, sq)
+                                return@ChessBoardView
+                            }
+                        }
+                        val p = gameState.pieceAt(sq)
+                        if (p != null && p.color == gameState.turn) {
+                            selectedSquare = sq
+                            legalMoves = ChessEngine.legalMovesFrom(gameState, sq)
+                        } else {
                             selectedSquare = null
                             legalMoves = emptyList()
-                            return@ChessBoardView
                         }
-                        if (legalMoves.any { it.to == sq }) {
-                            tryPlayerMove(selectedSquare!!, sq)
-                            return@ChessBoardView
-                        }
-                    }
-                    val p = gameState.pieceAt(sq)
-                    if (p != null && p.color == gameState.turn) {
-                        selectedSquare = sq
-                        legalMoves = ChessEngine.legalMovesFrom(gameState, sq)
-                    } else {
-                        selectedSquare = null
-                        legalMoves = emptyList()
-                    }
-                },
-                onDragMove = { from, to -> tryPlayerMove(from, to) },
-                modifier = Modifier.fillMaxWidth()
-            )
+                    },
+                    onDragMove = { from, to -> tryPlayerMove(from, to) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (wrongFlashAlpha.value > 0.01f) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(c.danger.copy(alpha = wrongFlashAlpha.value))
+                    )
+                }
+            }
 
             Spacer(Modifier.weight(1f))
 

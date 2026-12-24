@@ -32,6 +32,7 @@ import com.jeysi.chess.model.MoveInputMode
 import com.jeysi.chess.model.NewGameConfig
 import com.jeysi.chess.model.PieceStyle
 import com.jeysi.chess.model.ProfileAvatar
+import com.jeysi.chess.model.SidePreference
 import com.jeysi.chess.model.SoundPack
 import com.jeysi.chess.model.TimeControl
 import com.jeysi.chess.multiplayer.ConnectionState
@@ -183,6 +184,17 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(
         ChessUiState(
             config = NewGameConfig(
+                sidePreference = runCatching {
+                    SidePreference.valueOf(prefs.getString("side_preference", SidePreference.WHITE.name)!!)
+                }.getOrDefault(SidePreference.WHITE),
+                playerColor = when (
+                    runCatching {
+                        SidePreference.valueOf(prefs.getString("side_preference", SidePreference.WHITE.name)!!)
+                    }.getOrDefault(SidePreference.WHITE)
+                ) {
+                    SidePreference.BLACK -> PieceColor.BLACK
+                    else -> PieceColor.WHITE
+                },
                 timeControl = TimeControl.byId(
                     prefs.getString("time_control_id", TimeControl.default.id) ?: TimeControl.default.id
                 )
@@ -316,7 +328,15 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setPlayerColor(color: PieceColor) {
-        _uiState.update { it.copy(config = it.config.copy(playerColor = color)) }
+        val pref = if (color == PieceColor.WHITE) SidePreference.WHITE else SidePreference.BLACK
+        prefs.edit().putString("side_preference", pref.name).apply()
+        _uiState.update { it.copy(config = it.config.copy(sidePreference = pref, playerColor = color)) }
+    }
+
+    fun setSidePreference(pref: SidePreference) {
+        prefs.edit().putString("side_preference", pref.name).apply()
+        val resolved = if (pref == SidePreference.BLACK) PieceColor.BLACK else PieceColor.WHITE
+        _uiState.update { it.copy(config = it.config.copy(sidePreference = pref, playerColor = resolved)) }
     }
 
     fun setAiDifficulty(difficulty: AiDifficulty) {
@@ -553,27 +573,61 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             val whiteChecks = obj.optInt("whiteChecks", 0)
             val blackChecks = obj.optInt("blackChecks", 0)
 
-            var restored = ChessEngine.fromFen(fen, variant).copy(
-                whiteChecksGiven = whiteChecks,
-                blackChecksGiven = blackChecks
-            )
-            if (variant == ChessVariant.CRAZYHOUSE) {
-                val wpObj = obj.optJSONObject("whitePocket")
-                val bpObj = obj.optJSONObject("blackPocket")
-                val wp = mutableMapOf<PieceType, Int>()
-                val bp = mutableMapOf<PieceType, Int>()
-                for (t in PieceType.pocketOrder) {
-                    val wc = wpObj?.optInt(t.name, 0) ?: 0
-                    val bc = bpObj?.optInt(t.name, 0) ?: 0
-                    if (wc > 0) wp[t] = wc
-                    if (bc > 0) bp[t] = bc
+            var restored: GameState? = null
+            val startFen = obj.optString("startFen", "")
+            val uciArr = obj.optJSONArray("uciMoves")
+            if (startFen.isNotBlank() && uciArr != null && uciArr.length() > 0) {
+                var replayed = ChessEngine.fromFen(startFen, variant)
+                if (variant == ChessVariant.CHESS960 && obj.has("wkr")) {
+                    replayed = replayed.copy(
+                        castleRights = replayed.castleRights.copy(
+                            whiteKingsideRookFile = obj.optInt("wkr", 7),
+                            whiteQueensideRookFile = obj.optInt("wqr", 0),
+                            blackKingsideRookFile = obj.optInt("bkr", 7),
+                            blackQueensideRookFile = obj.optInt("bqr", 0)
+                        )
+                    )
                 }
-                restored = restored.copy(whitePocket = wp, blackPocket = bp)
+                var ok = true
+                for (i in 0 until uciArr.length()) {
+                    val next = ChessEngine.replayUci(replayed, uciArr.getString(i))
+                    if (next == null) {
+                        ok = false
+                        break
+                    }
+                    replayed = next
+                }
+                if (ok) restored = replayed
+            }
+
+            if (restored == null) {
+                restored = ChessEngine.fromFen(fen, variant).copy(
+                    whiteChecksGiven = whiteChecks,
+                    blackChecksGiven = blackChecks
+                )
+                if (variant == ChessVariant.CRAZYHOUSE) {
+                    val wpObj = obj.optJSONObject("whitePocket")
+                    val bpObj = obj.optJSONObject("blackPocket")
+                    val wp = mutableMapOf<PieceType, Int>()
+                    val bp = mutableMapOf<PieceType, Int>()
+                    for (t in PieceType.pocketOrder) {
+                        val wc = wpObj?.optInt(t.name, 0) ?: 0
+                        val bc = bpObj?.optInt(t.name, 0) ?: 0
+                        if (wc > 0) wp[t] = wc
+                        if (bc > 0) bp[t] = bc
+                    }
+                    restored = restored.copy(whitePocket = wp, blackPocket = bp)
+                }
+            }
+
+            val restoredOpening = obj.optString("openingName", "").ifBlank {
+                if (variant == ChessVariant.STANDARD) OpeningBook.detect(restored.history) else null
             }
 
             val cfg = NewGameConfig(
                 mode = mode,
                 variant = variant,
+                sidePreference = _uiState.value.config.sidePreference,
                 playerColor = playerColor,
                 aiDifficulty = difficulty,
                 timeControl = tc
@@ -595,7 +649,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                     backStack = pushScreen(it.backStack, AppScreen.GAME),
                     config = cfg,
                     gameState = restored,
-                    openingName = null,
+                    openingName = restoredOpening,
                     moveRatings = emptyMap(),
                     selectedSquare = null,
                     selectedDropPiece = null,
@@ -637,6 +691,21 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 put("playerColor", st.config.playerColor.name)
                 put("timeControlId", st.config.timeControl.id)
                 put("fen", ChessEngine.toFen(state))
+                state.history.firstOrNull()?.previousSnapshot?.let { initSnap ->
+                    put("startFen", ChessEngine.snapshotToFen(initSnap))
+                    if (state.variant == ChessVariant.CHESS960) {
+                        put("wkr", initSnap.castleRights.whiteKingsideRookFile)
+                        put("wqr", initSnap.castleRights.whiteQueensideRookFile)
+                        put("bkr", initSnap.castleRights.blackKingsideRookFile)
+                        put("bqr", initSnap.castleRights.blackQueensideRookFile)
+                    }
+                }
+                val uciArr = org.json.JSONArray()
+                state.history.forEach { uciArr.put(it.move.toUci()) }
+                put("uciMoves", uciArr)
+                if (!st.openingName.isNullOrBlank()) {
+                    put("openingName", st.openingName)
+                }
                 put("whiteMs", _clockState.value.whiteTimeMs)
                 put("blackMs", _clockState.value.blackTimeMs)
                 put("whiteChecks", state.whiteChecksGiven)
@@ -894,7 +963,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             positionCounts = mapOf(ChessEngine.positionKey(initial) to 1),
             status = if (ChessEngine.isInCheck(board, turn)) GameStatus.Check(turn) else GameStatus.InProgress
         )
-        val cfg = _uiState.value.config.copy(mode = mode, variant = ChessVariant.STANDARD)
+        val resolvedColor = _uiState.value.config.sidePreference.resolve()
+        val cfg = _uiState.value.config.copy(mode = mode, variant = ChessVariant.STANDARD, playerColor = resolvedColor)
         val whiteName = if (mode == GameMode.VS_AI) {
             if (cfg.playerColor == PieceColor.WHITE) "You" else "Computer (${cfg.aiDifficulty.displayName})"
         } else "White"
@@ -949,6 +1019,15 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             soundEnabled = st.soundEnabled,
             hapticsEnabled = st.hapticsEnabled,
             spokenEnabled = st.spokenMovesEnabled,
+            soundPack = st.soundPack
+        )
+    }
+
+    fun playWrongMoveFeedback() {
+        val st = _uiState.value
+        feedback.playWrongMoveFeedback(
+            soundEnabled = st.soundEnabled,
+            hapticsEnabled = st.hapticsEnabled,
             soundPack = st.soundPack
         )
     }
@@ -1093,7 +1172,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     fun hostWifiMatch() {
         val st = _uiState.value
         val name = st.localPlayerName.ifBlank { multiplayer.defaultPlayerName }
-        multiplayer.startWifiHost(name, st.config.playerColor, st.config.timeControl.id)
+        val hostColor = st.config.sidePreference.resolve()
+        multiplayer.startWifiHost(name, hostColor, st.config.timeControl.id)
     }
 
     fun joinWifiMatch(hostIp: String) {
@@ -1104,7 +1184,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     fun hostBluetoothMatch() {
         val st = _uiState.value
         val name = st.localPlayerName.ifBlank { multiplayer.defaultPlayerName }
-        multiplayer.startBluetoothHost(name, st.config.playerColor, st.config.timeControl.id)
+        val hostColor = st.config.sidePreference.resolve()
+        multiplayer.startBluetoothHost(name, hostColor, st.config.timeControl.id)
     }
 
     fun joinBluetoothMatch(peer: DiscoveredPeer) {
@@ -1145,7 +1226,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             GameMode.VS_AI, GameMode.PASS_AND_PLAY, GameMode.COMPUTER_VS_COMPUTER -> mode
             else -> lastLocalMode
         }
-        val cfg = _uiState.value.config.copy(mode = resolvedMode, variant = variant)
+        val resolvedColor = _uiState.value.config.sidePreference.resolve()
+        val cfg = _uiState.value.config.copy(mode = resolvedMode, variant = variant, playerColor = resolvedColor)
         val initial = ChessEngine.initialState(variant)
         val whiteName = when (cfg.mode) {
             GameMode.VS_AI -> if (cfg.playerColor == PieceColor.WHITE) "You" else "Computer (${cfg.aiDifficulty.displayName})"
