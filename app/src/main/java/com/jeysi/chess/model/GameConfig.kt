@@ -11,6 +11,24 @@ enum class AppThemeMode(val label: String) {
     DARK("Dark")
 }
 
+enum class MoveInputMode(val label: String) {
+    BOTH("Both"),
+    TAP("Tap"),
+    DRAG("Drag")
+}
+
+enum class AnimationSpeed(val label: String, val durationMs: Int) {
+    FAST("Fast", 140),
+    NORMAL("Normal", 270),
+    SLOW("Slow", 440)
+}
+
+enum class ComputerPace(val label: String) {
+    INSTANT("Instant"),
+    NATURAL("Natural"),
+    THOUGHTFUL("Deep")
+}
+
 enum class GameMode(val title: String) {
     VS_AI("vs Computer"),
     PASS_AND_PLAY("Pass & Play"),

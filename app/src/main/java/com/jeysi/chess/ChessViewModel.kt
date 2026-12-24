@@ -16,9 +16,12 @@ import com.jeysi.chess.engine.Move
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.engine.PieceType
 import com.jeysi.chess.engine.Square
+import com.jeysi.chess.model.AnimationSpeed
 import com.jeysi.chess.model.AppThemeMode
 import com.jeysi.chess.model.BoardTheme
+import com.jeysi.chess.model.ComputerPace
 import com.jeysi.chess.model.GameMode
+import com.jeysi.chess.model.MoveInputMode
 import com.jeysi.chess.model.NewGameConfig
 import com.jeysi.chess.model.PieceStyle
 import com.jeysi.chess.model.TimeControl
@@ -66,6 +69,12 @@ data class ChessUiState(
     val keepScreenAwake: Boolean = true,
     val autoQueenPromotion: Boolean = false,
     val showEvalBar: Boolean = true,
+    val showCheckHighlight: Boolean = true,
+    val confirmMoves: Boolean = false,
+    val moveInputMode: MoveInputMode = MoveInputMode.BOTH,
+    val animationSpeed: AnimationSpeed = AnimationSpeed.NORMAL,
+    val computerPace: ComputerPace = ComputerPace.NATURAL,
+    val lowTimeAlert: Boolean = true,
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val spokenMovesEnabled: Boolean = false,
@@ -76,6 +85,7 @@ data class ChessUiState(
     val selectedDropPiece: PieceType? = null,
     val legalMovesForSelection: List<Move> = emptyList(),
     val pendingPromotion: Pair<Square, Square>? = null,
+    val pendingConfirmMove: Pair<Square, Square>? = null,
     val hintMove: Move? = null,
     val isComputingHint: Boolean = false,
     val isAiThinking: Boolean = false,
@@ -145,6 +155,18 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             keepScreenAwake = prefs.getBoolean("keep_screen_awake", true),
             autoQueenPromotion = prefs.getBoolean("auto_queen_promotion", false),
             showEvalBar = prefs.getBoolean("show_eval_bar", true),
+            showCheckHighlight = prefs.getBoolean("show_check_highlight", true),
+            confirmMoves = prefs.getBoolean("confirm_moves", false),
+            moveInputMode = runCatching {
+                MoveInputMode.valueOf(prefs.getString("move_input_mode", MoveInputMode.BOTH.name)!!)
+            }.getOrDefault(MoveInputMode.BOTH),
+            animationSpeed = runCatching {
+                AnimationSpeed.valueOf(prefs.getString("animation_speed", AnimationSpeed.NORMAL.name)!!)
+            }.getOrDefault(AnimationSpeed.NORMAL),
+            computerPace = runCatching {
+                ComputerPace.valueOf(prefs.getString("computer_pace", ComputerPace.NATURAL.name)!!)
+            }.getOrDefault(ComputerPace.NATURAL),
+            lowTimeAlert = prefs.getBoolean("low_time_alert", true),
             soundEnabled = prefs.getBoolean("sound_enabled", true),
             hapticsEnabled = prefs.getBoolean("haptics_enabled", true),
             spokenMovesEnabled = prefs.getBoolean("spoken_moves_enabled", false),
@@ -299,6 +321,95 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(showEvalBar = show) }
     }
 
+    fun setShowCheckHighlight(show: Boolean) {
+        prefs.edit().putBoolean("show_check_highlight", show).apply()
+        _uiState.update { it.copy(showCheckHighlight = show) }
+    }
+
+    fun setConfirmMoves(enabled: Boolean) {
+        prefs.edit().putBoolean("confirm_moves", enabled).apply()
+        _uiState.update { it.copy(confirmMoves = enabled, pendingConfirmMove = null) }
+    }
+
+    fun setMoveInputMode(mode: MoveInputMode) {
+        prefs.edit().putString("move_input_mode", mode.name).apply()
+        _uiState.update { it.copy(moveInputMode = mode) }
+    }
+
+    fun setAnimationSpeed(speed: AnimationSpeed) {
+        prefs.edit().putString("animation_speed", speed.name).apply()
+        _uiState.update { it.copy(animationSpeed = speed) }
+    }
+
+    fun setComputerPace(pace: ComputerPace) {
+        prefs.edit().putString("computer_pace", pace.name).apply()
+        _uiState.update { it.copy(computerPace = pace) }
+    }
+
+    fun setLowTimeAlert(enabled: Boolean) {
+        prefs.edit().putBoolean("low_time_alert", enabled).apply()
+        _uiState.update { it.copy(lowTimeAlert = enabled) }
+    }
+
+    fun resetPuzzleProgress() {
+        prefs.edit().remove("solved_puzzles").apply()
+        _uiState.update { it.copy(solvedPuzzleIds = emptySet()) }
+    }
+
+    fun resetSettingsToDefaults() {
+        prefs.edit()
+            .remove("app_theme_mode")
+            .remove("board_theme")
+            .remove("piece_style")
+            .remove("show_coords")
+            .remove("show_legal_hints")
+            .remove("show_last_move")
+            .remove("animate_pieces")
+            .remove("auto_flip_pass_and_play")
+            .remove("show_move_history")
+            .remove("show_captured_pieces")
+            .remove("keep_screen_awake")
+            .remove("auto_queen_promotion")
+            .remove("show_eval_bar")
+            .remove("show_check_highlight")
+            .remove("confirm_moves")
+            .remove("move_input_mode")
+            .remove("animation_speed")
+            .remove("computer_pace")
+            .remove("low_time_alert")
+            .remove("sound_enabled")
+            .remove("haptics_enabled")
+            .remove("spoken_moves_enabled")
+            .apply()
+        _uiState.update {
+            it.copy(
+                themeMode = AppThemeMode.AUTO,
+                boardTheme = BoardTheme.EMERALD,
+                pieceStyle = PieceStyle.STAUNTY,
+                showCoordinates = true,
+                showLegalHints = true,
+                showLastMove = true,
+                animatePieces = true,
+                autoFlipPassAndPlay = false,
+                showMoveHistory = true,
+                showCapturedPieces = true,
+                keepScreenAwake = true,
+                autoQueenPromotion = false,
+                showEvalBar = true,
+                showCheckHighlight = true,
+                confirmMoves = false,
+                moveInputMode = MoveInputMode.BOTH,
+                animationSpeed = AnimationSpeed.NORMAL,
+                computerPace = ComputerPace.NATURAL,
+                lowTimeAlert = true,
+                soundEnabled = true,
+                hapticsEnabled = true,
+                spokenMovesEnabled = false,
+                pendingConfirmMove = null
+            )
+        }
+    }
+
     fun openPuzzles() {
         _uiState.update {
             it.copy(
@@ -419,6 +530,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 selectedSquare = null,
                 legalMovesForSelection = emptyList(),
                 pendingPromotion = null,
+                pendingConfirmMove = null,
                 hintMove = null,
                 isAiThinking = false,
                 isComputingHint = false,
@@ -511,6 +623,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 selectedDropPiece = null,
                 legalMovesForSelection = emptyList(),
                 pendingPromotion = null,
+                pendingConfirmMove = null,
                 hintMove = null,
                 isAiThinking = false,
                 isComputingHint = false,
@@ -559,6 +672,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 selectedSquare = null,
                 legalMovesForSelection = emptyList(),
                 pendingPromotion = null,
+                pendingConfirmMove = null,
                 hintMove = null,
                 isAiThinking = false,
                 isComputingHint = false,
@@ -653,6 +767,31 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun attemptLocalMove(from: Square, to: Square) {
         val st = _uiState.value
+        if (st.confirmMoves && st.pendingConfirmMove != (from to to)) {
+            _uiState.update {
+                it.copy(
+                    pendingConfirmMove = from to to,
+                    selectedSquare = null,
+                    legalMovesForSelection = emptyList()
+                )
+            }
+            return
+        }
+        executeLocalMoveAfterConfirm(from, to)
+    }
+
+    fun confirmPendingMove() {
+        val pending = _uiState.value.pendingConfirmMove ?: return
+        _uiState.update { it.copy(pendingConfirmMove = null) }
+        executeLocalMoveAfterConfirm(pending.first, pending.second)
+    }
+
+    fun cancelPendingMove() {
+        _uiState.update { it.copy(pendingConfirmMove = null) }
+    }
+
+    private fun executeLocalMoveAfterConfirm(from: Square, to: Square) {
+        val st = _uiState.value
         if (ChessEngine.isPromotionMove(st.gameState, from, to)) {
             if (st.autoQueenPromotion) {
                 commitMove(from, to, promotion = PieceType.QUEEN, isRemote = false)
@@ -661,6 +800,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     pendingPromotion = from to to,
+                    pendingConfirmMove = null,
                     selectedSquare = null,
                     legalMovesForSelection = emptyList()
                 )
@@ -704,6 +844,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 selectedDropPiece = null,
                 legalMovesForSelection = emptyList(),
                 pendingPromotion = null,
+                pendingConfirmMove = null,
                 hintMove = null,
                 isComputingHint = false,
                 flipped = if (shouldAutoFlip) nextState.turn == PieceColor.BLACK else it.flipped,
@@ -762,6 +903,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 selectedSquare = null,
                 legalMovesForSelection = emptyList(),
                 pendingPromotion = null,
+                pendingConfirmMove = null,
                 hintMove = null,
                 isComputingHint = false,
                 flipped = if (shouldAutoFlip) nextState.turn == PieceColor.BLACK else it.flipped,
@@ -812,10 +954,14 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         aiJob = viewModelScope.launch {
             _uiState.update { it.copy(isAiThinking = true) }
             val start = SystemClock.elapsedRealtime()
-            val minThinkMs = if ((0..3).random() == 0) {
-                (3000L..4600L).random()
-            } else {
-                (1300L..2900L).random()
+            val minThinkMs = when (st.computerPace) {
+                ComputerPace.INSTANT -> 0L
+                ComputerPace.NATURAL -> if ((0..3).random() == 0) {
+                    (2800L..4200L).random()
+                } else {
+                    (1200L..2600L).random()
+                }
+                ComputerPace.THOUGHTFUL -> (2400L..5200L).random()
             }
             val bestMove = withContext(Dispatchers.Default) {
                 ChessAI.findBestMove(st.gameState, st.config.aiDifficulty)
@@ -872,6 +1018,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 selectedSquare = null,
                 legalMovesForSelection = emptyList(),
                 pendingPromotion = null,
+                pendingConfirmMove = null,
                 hintMove = null,
                 isAiThinking = false,
                 isComputingHint = false,
@@ -983,6 +1130,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 selectedSquare = null,
                 legalMovesForSelection = emptyList(),
                 pendingPromotion = null,
+                pendingConfirmMove = null,
                 hintMove = null,
                 localMultiplayerColor = swappedLocal,
                 config = it.config.copy(playerColor = swappedLocal),
@@ -1013,6 +1161,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
         clockJob = viewModelScope.launch {
             var lastTick = SystemClock.elapsedRealtime()
+            var whiteLowAlerted = _uiState.value.whiteTimeMs <= 30_000L
+            var blackLowAlerted = _uiState.value.blackTimeMs <= 30_000L
             while (isActive) {
                 delay(100L)
                 val now = SystemClock.elapsedRealtime()
@@ -1028,6 +1178,12 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
                 if (st.gameState.turn == PieceColor.WHITE) {
                     val remaining = (st.whiteTimeMs - delta).coerceAtLeast(0L)
+                    if (!whiteLowAlerted && remaining in 1L..30_000L) {
+                        whiteLowAlerted = true
+                        if (st.lowTimeAlert) {
+                            feedback.playLowTimeAlert(st.soundEnabled, st.hapticsEnabled)
+                        }
+                    }
                     if (remaining == 0L) {
                         handleTimeout(PieceColor.WHITE)
                         break
@@ -1036,6 +1192,12 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                     }
                 } else {
                     val remaining = (st.blackTimeMs - delta).coerceAtLeast(0L)
+                    if (!blackLowAlerted && remaining in 1L..30_000L) {
+                        blackLowAlerted = true
+                        if (st.lowTimeAlert) {
+                            feedback.playLowTimeAlert(st.soundEnabled, st.hapticsEnabled)
+                        }
+                    }
                     if (remaining == 0L) {
                         handleTimeout(PieceColor.BLACK)
                         break

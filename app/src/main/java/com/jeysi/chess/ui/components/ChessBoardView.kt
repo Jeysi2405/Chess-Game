@@ -53,6 +53,7 @@ import com.jeysi.chess.engine.Move
 import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.Square
 import com.jeysi.chess.model.BoardTheme
+import com.jeysi.chess.model.MoveInputMode
 import com.jeysi.chess.model.PieceStyle
 import com.jeysi.chess.ui.theme.GoogleSansFamily
 import kotlin.math.PI
@@ -72,7 +73,11 @@ fun ChessBoardView(
     showCoordinates: Boolean,
     showLegalHints: Boolean,
     showLastMove: Boolean = true,
+    showCheckHighlight: Boolean = true,
     animatePieces: Boolean = true,
+    animationDurationMs: Int = 270,
+    moveInputMode: MoveInputMode = MoveInputMode.BOTH,
+    pendingConfirmMove: Pair<Square, Square>? = null,
     isInteractive: Boolean,
     onSquareTap: (Square) -> Unit,
     onDragMove: (from: Square, to: Square) -> Unit,
@@ -149,7 +154,7 @@ fun ChessBoardView(
                 moveProgress.animateTo(
                     targetValue = 1f,
                     animationSpec = tween(
-                        durationMillis = 270,
+                        durationMillis = animationDurationMs,
                         easing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
                     )
                 )
@@ -195,16 +200,18 @@ fun ChessBoardView(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .pointerInput(gameState, flipped, isInteractive, isReviewingHistory) {
+                .pointerInput(gameState, flipped, isInteractive, isReviewingHistory, moveInputMode) {
                     detectTapGestures { offset ->
                         if (!isInteractive || isReviewingHistory) return@detectTapGestures
+                        if (moveInputMode == MoveInputMode.DRAG) return@detectTapGestures
                         offsetToSquare(offset)?.let { onSquareTap(it) }
                     }
                 }
-                .pointerInput(gameState, flipped, isInteractive, isReviewingHistory) {
+                .pointerInput(gameState, flipped, isInteractive, isReviewingHistory, moveInputMode) {
                     detectDragGestures(
                         onDragStart = { startOffset ->
                             if (!isInteractive || isReviewingHistory) return@detectDragGestures
+                            if (moveInputMode == MoveInputMode.TAP) return@detectDragGestures
                             val sq = offsetToSquare(startOffset) ?: return@detectDragGestures
                             val p = gameState.pieceAt(sq)
                             if (p != null && p.color == gameState.turn) {
@@ -324,7 +331,7 @@ fun ChessBoardView(
                             )
                         }
 
-                        if (sq == checkedKingSquare) {
+                        if (showCheckHighlight && sq == checkedKingSquare) {
                             val center = Offset(topLeft.x + sqSize / 2f, topLeft.y + sqSize / 2f)
                             drawRect(
                                 brush = Brush.radialGradient(
@@ -468,6 +475,20 @@ fun ChessBoardView(
                     val start = Offset((fc + 0.5f) * sqSize, (fr + 0.5f) * sqSize)
                     val end = Offset((tc + 0.5f) * sqSize, (tr + 0.5f) * sqSize)
                     drawHintArrow(start, end, sqSize, boardTheme.hintHighlight.copy(alpha = 0.88f))
+                }
+
+                if (!isReviewingHistory && pendingConfirmMove != null) {
+                    val (fc, fr) = squareToColRow(pendingConfirmMove.first)
+                    val (tc, tr) = squareToColRow(pendingConfirmMove.second)
+                    val start = Offset((fc + 0.5f) * sqSize, (fr + 0.5f) * sqSize)
+                    val end = Offset((tc + 0.5f) * sqSize, (tr + 0.5f) * sqSize)
+                    drawHintArrow(start, end, sqSize, Color(0xFF22C55E).copy(alpha = 0.90f))
+                    drawCircle(
+                        color = Color(0xFF22C55E).copy(alpha = 0.75f),
+                        radius = sqSize * 0.42f,
+                        center = end,
+                        style = Stroke(width = sqSize * 0.07f)
+                    )
                 }
             }
 

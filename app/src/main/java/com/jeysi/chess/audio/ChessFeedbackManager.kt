@@ -26,7 +26,7 @@ import kotlin.random.Random
  */
 class ChessFeedbackManager(context: Context) {
 
-    enum class SoundKind { MOVE, CAPTURE, CASTLE, CHECK, GAME_OVER }
+    enum class SoundKind { MOVE, CAPTURE, CASTLE, CHECK, GAME_OVER, LOW_TIME }
 
     private val appContext = context.applicationContext
     private val audioExecutor = Executors.newSingleThreadExecutor()
@@ -37,6 +37,7 @@ class ChessFeedbackManager(context: Context) {
     private val castlePcm: ShortArray by lazy { synthesizeCastleDoubleTap() }
     private val checkPcm: ShortArray by lazy { synthesizeCheckChime() }
     private val gameOverPcm: ShortArray by lazy { synthesizeGameOverChord() }
+    private val lowTimePcm: ShortArray by lazy { synthesizeLowTimePip() }
 
     private var tts: TextToSpeech? = null
     @Volatile
@@ -92,6 +93,11 @@ class ChessFeedbackManager(context: Context) {
         }
     }
 
+    fun playLowTimeAlert(soundEnabled: Boolean, hapticsEnabled: Boolean) {
+        if (soundEnabled) playSound(SoundKind.LOW_TIME)
+        if (hapticsEnabled) triggerHaptic(SoundKind.LOW_TIME)
+    }
+
     private fun playSound(kind: SoundKind) {
         val pcm = when (kind) {
             SoundKind.MOVE -> movePcm
@@ -99,6 +105,7 @@ class ChessFeedbackManager(context: Context) {
             SoundKind.CASTLE -> castlePcm
             SoundKind.CHECK -> checkPcm
             SoundKind.GAME_OVER -> gameOverPcm
+            SoundKind.LOW_TIME -> lowTimePcm
         }
         audioExecutor.execute {
             runCatching {
@@ -148,7 +155,7 @@ class ChessFeedbackManager(context: Context) {
                         VibrationEffect.createOneShot(24L, 150)
                     }
                 }
-                SoundKind.CHECK -> {
+                SoundKind.CHECK, SoundKind.LOW_TIME -> {
                     VibrationEffect.createWaveform(longArrayOf(0L, 24L, 45L, 28L), intArrayOf(0, 175, 0, 210), -1)
                 }
                 SoundKind.GAME_OVER -> {
@@ -317,6 +324,23 @@ class ChessFeedbackManager(context: Context) {
             val g5 = sin(2.0 * PI * 783.99 * t) * 0.28
             val sample = (c5 + e5 + g5) * env * 0.58
             out[i] = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun synthesizeLowTimePip(): ShortArray {
+        val singleMs = 65
+        val gapMs = 55
+        val singleCount = (sampleRate * singleMs) / 1000
+        val gapCount = (sampleRate * gapMs) / 1000
+        val out = ShortArray(singleCount * 2 + gapCount)
+        for (i in 0 until singleCount) {
+            val t = i.toDouble() / sampleRate
+            val env = exp(-t * 34.0)
+            val sample = sin(2.0 * PI * 880.0 * t) * env * 0.55
+            val s = (sample.coerceIn(-1.0, 1.0) * Short.MAX_VALUE).toInt().toShort()
+            out[i] = s
+            out[singleCount + gapCount + i] = s
         }
         return out
     }

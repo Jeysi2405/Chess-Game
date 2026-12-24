@@ -89,8 +89,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.engine.PieceType
+import com.jeysi.chess.model.AnimationSpeed
 import com.jeysi.chess.model.AppThemeMode
 import com.jeysi.chess.model.BoardTheme
+import com.jeysi.chess.model.ComputerPace
+import com.jeysi.chess.model.MoveInputMode
 import com.jeysi.chess.model.PieceStyle
 import com.jeysi.chess.ui.components.AnimatedSegmentedToggle
 import com.jeysi.chess.ui.components.ChessPieceGraphic
@@ -144,6 +147,11 @@ class MainActivity : ComponentActivity() {
 }
 
 private val APP_CHANGELOG = listOf(
+    "v1.23.0" to listOf(
+        "+ Added Controls & Gameplay settings: Confirm Moves, Move Input Mode (Both / Tap / Drag), Animation Speed (Fast / Normal / Slow), and Computer Pace (Instant / Natural / Deep).",
+        "+ Added Check Highlight toggle, Low-Time Alert (< 30s audio & haptic alert), and Reset Puzzle Progress / Reset Default Settings options.",
+        "~ Pinned the home screen header (app logo, Chess title, Update icon, Settings icon) right below the status bar at the very top."
+    ),
     "v1.22.0" to listOf(
         "+ Added Live Eval Bar above the chessboard with a Display Options toggle.",
         "+ Added 20 Built-in Offline Puzzles (Mate in 1, Mate in 2, and Tactics) with hints, auto-replies, and saved progress.",
@@ -354,6 +362,8 @@ private fun ChessAppRoot(
                     onSquareTap = vm::onSquareTap,
                     onDragMove = vm::onDragMove,
                     onSelectPocketPiece = vm::onSelectPocketPiece,
+                    onConfirmPendingMove = vm::confirmPendingMove,
+                    onCancelPendingMove = vm::cancelPendingMove,
                     onConfirmPromotion = vm::confirmPromotion,
                     onCancelPromotion = vm::cancelPromotion,
                     onRequestHint = vm::requestHint,
@@ -391,9 +401,17 @@ private fun ChessAppRoot(
                 onToggleKeepAwake = vm::setKeepScreenAwake,
                 onToggleAutoQueen = vm::setAutoQueenPromotion,
                 onToggleEvalBar = vm::setShowEvalBar,
+                onToggleCheckHighlight = vm::setShowCheckHighlight,
+                onToggleConfirmMoves = vm::setConfirmMoves,
+                onSelectMoveInput = vm::setMoveInputMode,
+                onSelectAnimationSpeed = vm::setAnimationSpeed,
+                onSelectComputerPace = vm::setComputerPace,
+                onToggleLowTimeAlert = vm::setLowTimeAlert,
                 onToggleSound = vm::setSoundEnabled,
                 onToggleHaptics = vm::setHapticsEnabled,
                 onToggleSpokenMoves = vm::setSpokenMovesEnabled,
+                onResetPuzzles = vm::resetPuzzleProgress,
+                onResetSettings = vm::resetSettingsToDefaults,
                 onOpenChangelog = { showChangelogScreen = true },
                 onCheckUpdates = {
                     if (uiState.updateState is UpdateState.UpdateAvailable) {
@@ -435,6 +453,7 @@ private enum class SettingsSection {
     PIECES_3D,
     PIECES_2D,
     DISPLAY,
+    GAMEPLAY,
     AUDIO
 }
 
@@ -454,9 +473,17 @@ private fun SettingsFullScreen(
     onToggleKeepAwake: (Boolean) -> Unit,
     onToggleAutoQueen: (Boolean) -> Unit,
     onToggleEvalBar: (Boolean) -> Unit,
+    onToggleCheckHighlight: (Boolean) -> Unit,
+    onToggleConfirmMoves: (Boolean) -> Unit,
+    onSelectMoveInput: (MoveInputMode) -> Unit,
+    onSelectAnimationSpeed: (AnimationSpeed) -> Unit,
+    onSelectComputerPace: (ComputerPace) -> Unit,
+    onToggleLowTimeAlert: (Boolean) -> Unit,
     onToggleSound: (Boolean) -> Unit,
     onToggleHaptics: (Boolean) -> Unit,
     onToggleSpokenMoves: (Boolean) -> Unit,
+    onResetPuzzles: () -> Unit,
+    onResetSettings: () -> Unit,
     onOpenChangelog: () -> Unit,
     onCheckUpdates: () -> Unit,
     onClose: () -> Unit
@@ -466,6 +493,8 @@ private fun SettingsFullScreen(
     val c = ChessTheme.colors
     val scrollState = rememberScrollState()
     var expandedSection by remember { mutableStateOf<SettingsSection?>(null) }
+    var showResetPuzzlesConfirm by remember { mutableStateOf(false) }
+    var showResetSettingsConfirm by remember { mutableStateOf(false) }
     val sectionOffsets = remember { mutableStateMapOf<SettingsSection, Int>() }
     val styles3d = remember { PieceStyle.entries.filter { it.is3D } }
     val styles2d = remember { PieceStyle.entries.filter { !it.is3D } }
@@ -747,12 +776,13 @@ private fun SettingsFullScreen(
                     uiState.showCapturedPieces,
                     uiState.keepScreenAwake,
                     uiState.autoQueenPromotion,
-                    uiState.showEvalBar
+                    uiState.showEvalBar,
+                    uiState.showCheckHighlight
                 ).count { it }
 
                 CollapsibleSettingsMenu(
                     title = "Display Options",
-                    subtitle = "$enabledDisplayCount of 10 on",
+                    subtitle = "$enabledDisplayCount of 11 on",
                     expanded = expandedSection == SettingsSection.DISPLAY,
                     onToggle = {
                         expandedSection = if (expandedSection == SettingsSection.DISPLAY) null else SettingsSection.DISPLAY
@@ -848,18 +878,106 @@ private fun SettingsFullScreen(
                             onCheckedChange = onToggleEvalBar,
                             switchColors = switchColors
                         )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        SettingsSwitchRow(
+                            title = "Check Highlight",
+                            subtitle = "Red glow on checked King",
+                            checked = uiState.showCheckHighlight,
+                            onCheckedChange = onToggleCheckHighlight,
+                            switchColors = switchColors
+                        )
+                    }
+                }
+
+                // Collapsible Controls & Gameplay
+                CollapsibleSettingsMenu(
+                    title = "Controls & Gameplay",
+                    subtitle = "${uiState.moveInputMode.label} × ${uiState.computerPace.label}",
+                    expanded = expandedSection == SettingsSection.GAMEPLAY,
+                    onToggle = {
+                        expandedSection = if (expandedSection == SettingsSection.GAMEPLAY) null else SettingsSection.GAMEPLAY
+                    },
+                    modifier = Modifier.onGloballyPositioned { coords ->
+                        sectionOffsets[SettingsSection.GAMEPLAY] = coords.positionInParent().y.toInt()
+                    },
+                    leadingPreview = {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_chess_knight_regular,
+                            contentDescription = null,
+                            tint = c.iconDefault,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SettingsSwitchRow(
+                            title = "Confirm Moves",
+                            subtitle = "Tap Confirm before committing a move",
+                            checked = uiState.confirmMoves,
+                            onCheckedChange = onToggleConfirmMoves,
+                            switchColors = switchColors
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Move Input",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = c.textPrimary
+                            )
+                            AnimatedSegmentedToggle(
+                                options = MoveInputMode.entries,
+                                selected = uiState.moveInputMode,
+                                labelOf = { it.label },
+                                onSelect = onSelectMoveInput
+                            )
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Animation Speed",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = c.textPrimary
+                            )
+                            AnimatedSegmentedToggle(
+                                options = AnimationSpeed.entries,
+                                selected = uiState.animationSpeed,
+                                labelOf = { it.label },
+                                onSelect = onSelectAnimationSpeed
+                            )
+                        }
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "Computer Pace",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = c.textPrimary
+                            )
+                            AnimatedSegmentedToggle(
+                                options = ComputerPace.entries,
+                                selected = uiState.computerPace,
+                                labelOf = { it.label },
+                                onSelect = onSelectComputerPace
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
                     }
                 }
 
                 val enabledAudioCount = listOf(
                     uiState.soundEnabled,
                     uiState.hapticsEnabled,
-                    uiState.spokenMovesEnabled
+                    uiState.spokenMovesEnabled,
+                    uiState.lowTimeAlert
                 ).count { it }
 
                 CollapsibleSettingsMenu(
                     title = "Sound & Haptics",
-                    subtitle = "$enabledAudioCount of 3 on",
+                    subtitle = "$enabledAudioCount of 4 on",
                     expanded = expandedSection == SettingsSection.AUDIO,
                     onToggle = {
                         expandedSection = if (expandedSection == SettingsSection.AUDIO) null else SettingsSection.AUDIO
@@ -894,6 +1012,14 @@ private fun SettingsFullScreen(
                             subtitle = "Subtle vibration on moves & check",
                             checked = uiState.hapticsEnabled,
                             onCheckedChange = onToggleHaptics,
+                            switchColors = switchColors
+                        )
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+                        SettingsSwitchRow(
+                            title = "Low-Time Alert",
+                            subtitle = "Alert when clock drops below 30s",
+                            checked = uiState.lowTimeAlert,
+                            onCheckedChange = onToggleLowTimeAlert,
                             switchColors = switchColors
                         )
                         HorizontalDivider(thickness = 0.5.dp, color = c.divider)
@@ -1002,12 +1128,103 @@ private fun SettingsFullScreen(
                                 color = c.textSecondary
                             )
                         }
+
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showResetPuzzlesConfirm = true }
+                                .padding(vertical = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Reset Puzzle Progress",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = c.textPrimary,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "${uiState.solvedPuzzleIds.size}/20",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = c.textSecondary
+                            )
+                        }
+
+                        HorizontalDivider(thickness = 0.5.dp, color = c.divider)
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showResetSettingsConfirm = true }
+                                .padding(vertical = 15.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Reset Default Settings",
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = c.danger,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
 
                 Spacer(Modifier.height(12.dp))
             }
         }
+    }
+
+    if (showResetPuzzlesConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetPuzzlesConfirm = false },
+            containerColor = c.cardBg,
+            titleContentColor = c.textPrimary,
+            textContentColor = c.textSecondary,
+            title = { Text("Reset Puzzle Progress?") },
+            text = { Text("Clear all solved puzzle checkmarks so you can replay them from scratch?") },
+            confirmButton = {
+                Button(
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
+                    onClick = {
+                        showResetPuzzlesConfirm = false
+                        onResetPuzzles()
+                    }
+                ) { Text("Reset") }
+            },
+            dismissButton = {
+                TextButton(shape = CircleShape, onClick = { showResetPuzzlesConfirm = false }) {
+                    Text("Cancel", color = c.textSecondary)
+                }
+            }
+        )
+    }
+
+    if (showResetSettingsConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetSettingsConfirm = false },
+            containerColor = c.cardBg,
+            titleContentColor = c.textPrimary,
+            textContentColor = c.textSecondary,
+            title = { Text("Reset Default Settings?") },
+            text = { Text("Restore Appearance, Board Theme, Pieces, Display, Controls, and Sound settings to defaults?") },
+            confirmButton = {
+                Button(
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(containerColor = c.danger, contentColor = androidx.compose.ui.graphics.Color.White),
+                    onClick = {
+                        showResetSettingsConfirm = false
+                        onResetSettings()
+                    }
+                ) { Text("Reset") }
+            },
+            dismissButton = {
+                TextButton(shape = CircleShape, onClick = { showResetSettingsConfirm = false }) {
+                    Text("Cancel", color = c.textSecondary)
+                }
+            }
+        )
     }
 }
 

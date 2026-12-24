@@ -94,44 +94,12 @@ fun HomeScreen(
     Scaffold(
         containerColor = c.screenBg,
         contentColor = c.textPrimary,
-        bottomBar = {
-            Box(
+        topBar = {
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
-            ) {
-                Button(
-                    onClick = onStartLocalGame,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = c.accentBg,
-                        contentColor = c.accentFg
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(54.dp),
-                    shape = CircleShape
-                ) {
-                    Text(
-                        text = "Start Game",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-        ) {
-            // Minimal Header with App Logo
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+                    .statusBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -141,7 +109,7 @@ fun HomeScreen(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(34.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .border(0.75.dp, c.border, RoundedCornerShape(10.dp)),
                         contentAlignment = Alignment.Center
@@ -156,7 +124,7 @@ fun HomeScreen(
                             painter = painterResource(R.drawable.ic_launcher_foreground),
                             contentDescription = "Chess logo",
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(54.dp)
+                            modifier = Modifier.size(51.dp)
                         )
                     }
                     Text(
@@ -204,9 +172,41 @@ fun HomeScreen(
                     clickRotationDelta = 60f
                 )
             }
-
-            Spacer(Modifier.height(20.dp))
-
+        },
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 16.dp)
+            ) {
+                Button(
+                    onClick = onStartLocalGame,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = c.accentBg,
+                        contentColor = c.accentFg
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = CircleShape
+                ) {
+                    Text(
+                        text = "Start Game",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp)
+        ) {
             // Bento Grid for Chess Modes
             SectionLabel("MODE")
             Spacer(Modifier.height(10.dp))

@@ -291,7 +291,10 @@ fun PuzzleScreen(
                 showCoordinates = uiState.showCoordinates,
                 showLegalHints = uiState.showLegalHints,
                 showLastMove = uiState.showLastMove,
+                showCheckHighlight = uiState.showCheckHighlight,
                 animatePieces = uiState.animatePieces,
+                animationDurationMs = uiState.animationSpeed.durationMs,
+                moveInputMode = uiState.moveInputMode,
                 isInteractive = !isOpponentReplying && bannerKind != PuzzleBannerKind.SOLVED,
                 onSquareTap = { sq ->
                     if (selectedSquare != null) {

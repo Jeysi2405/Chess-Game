@@ -117,6 +117,8 @@ fun GameScreen(
     onSquareTap: (Square) -> Unit,
     onDragMove: (Square, Square) -> Unit,
     onSelectPocketPiece: (PieceType) -> Unit,
+    onConfirmPendingMove: () -> Unit,
+    onCancelPendingMove: () -> Unit,
     onConfirmPromotion: (PieceType) -> Unit,
     onCancelPromotion: () -> Unit,
     onRequestHint: () -> Unit,
@@ -392,7 +394,11 @@ fun GameScreen(
                 showCoordinates = uiState.showCoordinates,
                 showLegalHints = uiState.showLegalHints,
                 showLastMove = uiState.showLastMove,
+                showCheckHighlight = uiState.showCheckHighlight,
                 animatePieces = uiState.animatePieces,
+                animationDurationMs = uiState.animationSpeed.durationMs,
+                moveInputMode = uiState.moveInputMode,
+                pendingConfirmMove = uiState.pendingConfirmMove,
                 isInteractive = uiState.canLocalUserMove && reviewedBoard == null,
                 onSquareTap = onSquareTap,
                 onDragMove = onDragMove,
@@ -458,6 +464,46 @@ fun GameScreen(
                         )
                         Spacer(Modifier.width(8.dp))
                         Text(if (uiState.isMultiplayer) "Rematch" else "New Game")
+                    }
+                }
+            } else if (uiState.pendingConfirmMove != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedButton(
+                        onClick = onCancelPendingMove,
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, c.border),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                    ) {
+                        Text("Cancel", fontWeight = FontWeight.Medium)
+                    }
+                    Button(
+                        onClick = onConfirmPendingMove,
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.accentBg,
+                            contentColor = c.accentFg
+                        ),
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(48.dp)
+                    ) {
+                        PhosphorIcon(
+                            resId = R.drawable.ic_ph_check_regular,
+                            contentDescription = null,
+                            tint = c.accentFg,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("Confirm Move", fontWeight = FontWeight.SemiBold)
                     }
                 }
             } else {
