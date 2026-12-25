@@ -1,5 +1,6 @@
 package com.jeysi.chess.ui.screens
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedContent
@@ -69,6 +70,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -125,6 +127,7 @@ private val HintAmber = Color(0xFFF59E0B)
 @Composable
 fun PuzzleScreen(
     uiState: ChessUiState,
+    isTimerPaused: Boolean = false,
     onPuzzleSolved: (String) -> Unit,
     onDailyPuzzleSolved: (dateKey: String, puzzleId: String) -> Unit,
     onRecordRushScore: (Int) -> Unit,
@@ -186,6 +189,7 @@ fun PuzzleScreen(
                 sessionId = runSessionId,
                 initialCategory = practiceCategory,
                 initialDifficulty = practiceDifficulty,
+                isTimerPaused = isTimerPaused,
                 uiState = uiState,
                 allPuzzles = allPuzzles,
                 dailyPuzzle = dailyPuzzle,
@@ -690,6 +694,7 @@ private fun PuzzlePlayArena(
     sessionId: Int,
     initialCategory: PuzzleCategory?,
     initialDifficulty: PuzzleDifficultyBand,
+    isTimerPaused: Boolean,
     uiState: ChessUiState,
     allPuzzles: List<ChessPuzzle>,
     dailyPuzzle: ChessPuzzle,
@@ -834,15 +839,27 @@ private fun PuzzlePlayArena(
         onExitToHub()
     }
 
+    val pausedTimerState by rememberUpdatedState(isTimerPaused)
     LaunchedEffect(runKey, isTimedRun, isRunFinished) {
         if (!isTimedRun || isRunFinished) return@LaunchedEffect
+        var lastTick = SystemClock.elapsedRealtime()
+        var accumMs = 0L
         while (remainingSeconds > 0 && !isRunFinished) {
-            delay(1000L)
+            delay(200L)
+            val now = SystemClock.elapsedRealtime()
+            val delta = now - lastTick
+            lastTick = now
             if (isRunFinished) break
-            remainingSeconds = (remainingSeconds - 1).coerceAtLeast(0)
-            if (remainingSeconds <= 0) {
-                finishArcadeRun()
-                break
+            if (pausedTimerState) continue
+            accumMs += delta
+            if (accumMs >= 1000L) {
+                val secsElapsed = (accumMs / 1000L).toInt()
+                accumMs %= 1000L
+                remainingSeconds = (remainingSeconds - secsElapsed).coerceAtLeast(0)
+                if (remainingSeconds <= 0) {
+                    finishArcadeRun()
+                    break
+                }
             }
         }
     }

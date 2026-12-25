@@ -1235,6 +1235,40 @@ object ChessEngine {
         return applyMove(state, matched)
     }
 
+    fun validateCustomBoard(board: List<Piece?>, turn: PieceColor): String? {
+        val whiteKings = board.count { it == Piece(PieceType.KING, PieceColor.WHITE) }
+        val blackKings = board.count { it == Piece(PieceType.KING, PieceColor.BLACK) }
+        if (whiteKings != 1 || blackKings != 1) {
+            return "Place exactly 1 White King and 1 Black King to start."
+        }
+        for (file in 0..7) {
+            if (board[file]?.type == PieceType.PAWN || board[7 * 8 + file]?.type == PieceType.PAWN) {
+                return "Pawns cannot be placed on the 1st or 8th rank."
+            }
+        }
+        val wk = findKing(board, PieceColor.WHITE) ?: return "Place exactly 1 White King and 1 Black King to start."
+        val bk = findKing(board, PieceColor.BLACK) ?: return "Place exactly 1 White King and 1 Black King to start."
+        if (kotlin.math.abs(wk.rank - bk.rank) <= 1 && kotlin.math.abs(wk.file - bk.file) <= 1) {
+            return "Kings cannot sit next to each other."
+        }
+        val waitingSide = turn.opposite()
+        if (isInCheck(board, waitingSide)) {
+            val waitingLabel = if (waitingSide == PieceColor.WHITE) "White" else "Black"
+            val movingLabel = if (turn == PieceColor.WHITE) "White" else "Black"
+            return "$waitingLabel's King cannot already be in check on $movingLabel's turn."
+        }
+        val probe = GameState(
+            board = board,
+            turn = turn,
+            castleRights = CastleRights(false, false, false, false),
+            variant = ChessVariant.STANDARD
+        )
+        if (legalMoves(probe).isEmpty()) {
+            return "This position has no legal moves left."
+        }
+        return null
+    }
+
     fun replaySan(state: GameState, san: String): GameState? {
         val target = san.trimEnd('+', '#')
         for (move in legalMoves(state)) {

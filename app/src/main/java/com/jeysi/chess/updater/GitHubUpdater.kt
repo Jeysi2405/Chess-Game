@@ -2,6 +2,9 @@ package com.jeysi.chess.updater
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.jeysi.chess.BuildConfig
 import kotlinx.coroutines.Dispatchers
@@ -166,7 +169,31 @@ object GitHubUpdater {
         }
     }
 
-    fun launchApkInstaller(context: Context, apkFile: File) {
+    fun canInstallPackages(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
+
+    fun openInstallPermissionSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }
+    }
+
+    /**
+     * Launches the Android package installer for [apkFile], or routes the user to
+     * Android's "Install unknown apps" permission screen first if not yet allowed.
+     * Returns true if the installer was launched, false if permission settings were opened.
+     */
+    fun launchApkInstaller(context: Context, apkFile: File): Boolean {
+        if (!canInstallPackages(context)) {
+            openInstallPermissionSettings(context)
+            return false
+        }
         val uri = FileProvider.getUriForFile(
             context,
             "${BuildConfig.APPLICATION_ID}.fileprovider",
@@ -178,6 +205,7 @@ object GitHubUpdater {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         context.startActivity(intent)
+        return true
     }
 
     internal fun isNewerVersion(remote: String, local: String): Boolean {

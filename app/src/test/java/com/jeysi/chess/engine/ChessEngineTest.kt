@@ -373,4 +373,41 @@ class ChessEngineTest {
         )
         assertEquals(72, acc)
     }
+
+    @Test
+    fun customBoardValidationCatchesIllegalSetups() {
+        // Standard starting position is valid
+        assertNull(ChessEngine.validateCustomBoard(ChessEngine.initialState().board, PieceColor.WHITE))
+
+        // Missing Black King
+        val noBlackKing = MutableList<Piece?>(64) { null }
+        noBlackKing[4] = Piece(PieceType.KING, PieceColor.WHITE)
+        assertNotNull(ChessEngine.validateCustomBoard(noBlackKing, PieceColor.WHITE))
+
+        // Pawn on rank 1 or rank 8
+        val badPawn = MutableList<Piece?>(64) { null }
+        badPawn[4] = Piece(PieceType.KING, PieceColor.WHITE)
+        badPawn[60] = Piece(PieceType.KING, PieceColor.BLACK)
+        badPawn[0] = Piece(PieceType.PAWN, PieceColor.WHITE)
+        assertNotNull(ChessEngine.validateCustomBoard(badPawn, PieceColor.WHITE))
+
+        // Adjacent kings
+        val adjacentKings = MutableList<Piece?>(64) { null }
+        adjacentKings[Square.fromAlgebraic("e4")!!.index] = Piece(PieceType.KING, PieceColor.WHITE)
+        adjacentKings[Square.fromAlgebraic("e5")!!.index] = Piece(PieceType.KING, PieceColor.BLACK)
+        assertNotNull(ChessEngine.validateCustomBoard(adjacentKings, PieceColor.WHITE))
+
+        // Non-moving side already in check (Black King on e8 in check by White Rook on e1 while White to move)
+        val oppInCheck = MutableList<Piece?>(64) { null }
+        oppInCheck[Square.fromAlgebraic("a1")!!.index] = Piece(PieceType.KING, PieceColor.WHITE)
+        oppInCheck[Square.fromAlgebraic("e8")!!.index] = Piece(PieceType.KING, PieceColor.BLACK)
+        oppInCheck[Square.fromAlgebraic("e1")!!.index] = Piece(PieceType.ROOK, PieceColor.WHITE)
+        assertNotNull(ChessEngine.validateCustomBoard(oppInCheck, PieceColor.WHITE))
+        // Same board is valid when it's Black's turn (Black can move out of check)
+        assertNull(ChessEngine.validateCustomBoard(oppInCheck, PieceColor.BLACK))
+
+        // Already checkmated position (no legal moves left)
+        val alreadyMated = ChessEngine.fromFen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1").board
+        assertNotNull(ChessEngine.validateCustomBoard(alreadyMated, PieceColor.BLACK))
+    }
 }

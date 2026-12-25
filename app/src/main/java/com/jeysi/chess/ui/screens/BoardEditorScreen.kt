@@ -85,10 +85,9 @@ fun BoardEditorScreen(
     BackHandler(onBack = onBack)
 
     fun validateAndStart(mode: GameMode) {
-        val whiteKings = board.count { it == Piece(PieceType.KING, PieceColor.WHITE) }
-        val blackKings = board.count { it == Piece(PieceType.KING, PieceColor.BLACK) }
-        if (whiteKings != 1 || blackKings != 1) {
-            errorMessage = "Place exactly 1 White King and 1 Black King to start."
+        val validationError = ChessEngine.validateCustomBoard(board, sideToMove)
+        if (validationError != null) {
+            errorMessage = validationError
             return
         }
         errorMessage = null

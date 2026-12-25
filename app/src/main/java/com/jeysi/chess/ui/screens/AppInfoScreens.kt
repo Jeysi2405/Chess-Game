@@ -40,6 +40,13 @@ import com.jeysi.chess.ui.components.OutlineCloseButton
 import com.jeysi.chess.ui.theme.ChessTheme
 
 val APP_CHANGELOG = listOf(
+    "v1.48.0" to listOf(
+        "~ Paused local game clocks and Puzzle Rush/Storm timers automatically while Settings is open or when the app is minimized.",
+        "~ Saved your chosen Computer difficulty across app restarts.",
+        "~ Fixed Undo freezing when playing Black against the Computer, and kept the opening name and saved game in sync after undoing.",
+        "~ Added full legality checks in Board Editor (no pawns on rank 1 or 8, no touching kings, and no opponent king already in check).",
+        "~ Guided the in-app updater to Android's \"Install unknown apps\" permission screen when needed before installing."
+    ),
     "v1.47.0" to listOf(
         "+ Added 500 real puzzles (520 total offline) across 6 themes and 4 difficulty levels.",
         "+ Added 5 puzzle modes: Daily Puzzle, Practice, Puzzle Rush, Puzzle Storm, and Puzzle Streak with saved best scores.",

@@ -215,6 +215,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 config = NewGameConfig(
                     sidePreference = savedSide,
                     playerColor = if (savedSide == SidePreference.BLACK) PieceColor.BLACK else PieceColor.WHITE,
+                    aiDifficulty = readEnumPref("ai_difficulty", AiDifficulty.CASUAL),
                     timeControl = TimeControl.byId(
                         prefs.getString("time_control_id", TimeControl.default.id) ?: TimeControl.default.id
                     )
@@ -279,6 +280,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     private var lastLocalMode: GameMode = GameMode.VS_AI
     private var statsRecordedForCurrentGame = false
+    @Volatile
+    private var isClockExternallyPaused = false
     private var aiJob: Job? = null
     private var evalJob: Job? = null
     private var hintJob: Job? = null
@@ -363,7 +366,12 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setAiDifficulty(difficulty: AiDifficulty) {
+        prefs.edit().putString("ai_difficulty", difficulty.name).apply()
         _uiState.update { it.copy(config = it.config.copy(aiDifficulty = difficulty)) }
+    }
+
+    fun setClockPaused(paused: Boolean) {
+        isClockExternallyPaused = paused
     }
 
     fun setTimeControl(tc: TimeControl) {
@@ -1846,9 +1854,13 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             else -> 1
         }
         val undone = ChessEngine.undoMoves(st.gameState, plies)
+        val refreshedOpening = if (undone.variant == ChessVariant.STANDARD) {
+            OpeningBook.detect(undone.history)
+        } else null
         _uiState.update {
             it.clearBoardInteraction().copy(
                 gameState = undone,
+                openingName = refreshedOpening,
                 moveRatings = it.moveRatings.filterKeys { ply -> ply < undone.history.size },
                 isAiThinking = false,
                 flipped = if (st.config.mode == GameMode.PASS_AND_PLAY && st.autoFlipPassAndPlay) {
@@ -1858,8 +1870,14 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 }
             )
         }
+        if (undone.history.isEmpty()) {
+            clearSavedGame()
+        } else {
+            saveCurrentGameIfNeeded(undone)
+        }
         startClockLoopIfNeeded()
         refreshLiveEval(undone)
+        maybeTriggerAiMove()
     }
 
     fun respondUndoRequest(accept: Boolean) {
@@ -1875,9 +1893,13 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     private fun applyRemoteUndo() {
         cancelRatingJobs()
         val undone = ChessEngine.undoMoves(_uiState.value.gameState, 1)
+        val refreshedOpening = if (undone.variant == ChessVariant.STANDARD) {
+            OpeningBook.detect(undone.history)
+        } else null
         _uiState.update {
             it.clearBoardInteraction().copy(
                 gameState = undone,
+                openingName = refreshedOpening,
                 moveRatings = it.moveRatings.filterKeys { ply -> ply < undone.history.size }
             )
         }
@@ -2006,6 +2028,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 // Start clock ticking once the first move has been played
                 if (st.gameState.history.isEmpty()) continue
+                // Pause local match clocks while app is backgrounded, an overlay is open, or bot match is paused
+                if (!st.isMultiplayer && isClockExternallyPaused) continue
+                if (st.config.mode == GameMode.COMPUTER_VS_COMPUTER && st.isBotMatchPaused) continue
 
                 val clocks = _clockState.value
                 if (st.gameState.turn == PieceColor.WHITE) {

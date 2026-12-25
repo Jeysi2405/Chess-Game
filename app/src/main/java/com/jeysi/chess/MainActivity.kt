@@ -70,6 +70,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.jeysi.chess.ui.components.SmoothDecelEasing
@@ -138,12 +141,31 @@ private fun ChessAppRoot(
     uiState: ChessUiState
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var isAppForeground by remember { mutableStateOf(true) }
     var showSettingsScreen by rememberSaveable { mutableStateOf(false) }
     var showChangelogScreen by rememberSaveable { mutableStateOf(false) }
     var showLegalScreen by rememberSaveable { mutableStateOf(false) }
     var showLaunchReveal by rememberSaveable { mutableStateOf(true) }
     var updateDialogDismissed by rememberSaveable { mutableStateOf(false) }
     var showExitAppDialog by rememberSaveable { mutableStateOf(false) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isAppForeground = true
+                Lifecycle.Event.ON_PAUSE -> isAppForeground = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val isTimerPaused = !isAppForeground || showSettingsScreen || showChangelogScreen || showLegalScreen || showExitAppDialog
+    LaunchedEffect(isTimerPaused) {
+        vm.setClockPaused(isTimerPaused)
+    }
 
     BackHandler(enabled = uiState.screen == AppScreen.HOME && !showSettingsScreen && !showChangelogScreen && !showLegalScreen) {
         showExitAppDialog = true
@@ -267,6 +289,7 @@ private fun ChessAppRoot(
 
                 AppScreen.PUZZLES -> PuzzleScreen(
                     uiState = uiState,
+                    isTimerPaused = isTimerPaused,
                     onPuzzleSolved = vm::markPuzzleSolved,
                     onDailyPuzzleSolved = vm::markDailyPuzzleSolved,
                     onRecordRushScore = vm::recordRushScore,
@@ -717,6 +740,17 @@ private fun UpdateDialogHost(
         }
 
         is UpdateState.ReadyToInstall -> {
+            val lifecycleOwner = LocalLifecycleOwner.current
+            var canInstall by remember { mutableStateOf(GitHubUpdater.canInstallPackages(context)) }
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        canInstall = GitHubUpdater.canInstallPackages(context)
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
             AlertDialog(
                 onDismissRequest = onDismissLater,
                 containerColor = c.cardBg,
@@ -724,16 +758,24 @@ private fun UpdateDialogHost(
                 textContentColor = c.textSecondary,
                 title = { Text("Ready to Install") },
                 text = {
-                    Text("Version ${updateState.release.versionName} is downloaded.")
+                    Text(
+                        if (canInstall) {
+                            "Version ${updateState.release.versionName} is downloaded and ready to install."
+                        } else {
+                            "Version ${updateState.release.versionName} is downloaded. Allow \"Install unknown apps\" for Chess in Settings, then return and tap Install."
+                        }
+                    )
                 },
                 confirmButton = {
                     Button(
                         shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(containerColor = c.accentBg, contentColor = c.accentFg),
                         onClick = {
-                            GitHubUpdater.launchApkInstaller(context, updateState.apkFile)
+                            if (GitHubUpdater.launchApkInstaller(context, updateState.apkFile)) {
+                                canInstall = true
+                            }
                         }
-                    ) { Text("Install") }
+                    ) { Text(if (canInstall) "Install" else "Allow in Settings") }
                 },
                 dismissButton = {
                     TextButton(shape = CircleShape, onClick = onDismissLater) {
