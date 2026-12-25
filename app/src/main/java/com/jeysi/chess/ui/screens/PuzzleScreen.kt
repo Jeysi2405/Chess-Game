@@ -312,6 +312,7 @@ private fun PuzzleHubScreen(
                 todayDisplay = todayDisplay,
                 isLoading = uiState.isLoadingDailyPuzzle && uiState.dailyPuzzle == null,
                 isSolved = isDailySolved,
+                dailyStreak = uiState.dailyPuzzleStreak,
                 onClick = { onLaunchMode(PuzzleGameMode.DAILY, null) },
                 modifier = Modifier.staggeredEntrance(0)
             )
@@ -423,6 +424,7 @@ private fun DailyPuzzleHeroCard(
     todayDisplay: String,
     isLoading: Boolean,
     isSolved: Boolean,
+    dailyStreak: Int,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -462,12 +464,33 @@ private fun DailyPuzzleHeroCard(
                 )
             }
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Daily Puzzle",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = c.textPrimary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Daily Puzzle",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = c.textPrimary
+                    )
+                    if (dailyStreak > 0) {
+                        Box(
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(c.cardElevatedBg)
+                                .border(1.dp, c.border, CircleShape)
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "${dailyStreak}d streak",
+                                style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = c.textSecondary
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = if (isLoading) {
                         "$todayDisplay × Loading..."
@@ -725,6 +748,7 @@ private fun PuzzlePlayArena(
     // Practice filters
     var selectedCategory by remember(mode, sessionId) { mutableStateOf(initialCategory) }
     var selectedDifficulty by remember(mode, sessionId) { mutableStateOf(initialDifficulty) }
+    var unsolvedOnly by remember(mode, sessionId) { mutableStateOf(false) }
     val practiceList = remember(allPuzzles, selectedCategory, selectedDifficulty) {
         allPuzzles.filter { p ->
             (selectedCategory == null || p.category == selectedCategory) &&
@@ -1674,8 +1698,13 @@ private fun PuzzlePlayArena(
 
     // Practice Browse & Filter Bottom Sheet
     if (showPuzzleListSheet && mode == PuzzleGameMode.PRACTICE) {
+        val visibleSheetEntries = remember(practiceList, unsolvedOnly, uiState.solvedPuzzleIds) {
+            practiceList.mapIndexedNotNull { idx, item ->
+                if (!unsolvedOnly || item.id !in uiState.solvedPuzzleIds) idx to item else null
+            }
+        }
         SmoothBottomSheet(
-            title = "Puzzles (${practiceList.size})",
+            title = "Puzzles (${visibleSheetEntries.size})",
             onDismiss = { showPuzzleListSheet = false }
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1703,6 +1732,13 @@ private fun PuzzlePlayArena(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     contentPadding = PaddingValues(horizontal = 2.dp)
                 ) {
+                    item {
+                        FilterPillChip(
+                            label = "Unsolved",
+                            selected = unsolvedOnly,
+                            onClick = { unsolvedOnly = !unsolvedOnly }
+                        )
+                    }
                     items(PuzzleDifficultyBand.entries) { band ->
                         FilterPillChip(
                             label = band.label,
@@ -1713,57 +1749,75 @@ private fun PuzzlePlayArena(
                 }
 
                 val containerShape = RoundedCornerShape(18.dp)
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 380.dp)
-                        .clip(containerShape)
-                        .background(c.screenBg)
-                        .border(1.dp, c.border, containerShape)
-                ) {
-                    itemsIndexed(
-                        items = practiceList,
-                        key = { _, item -> item.id }
-                    ) { idx, item ->
-                        val isSolved = item.id in uiState.solvedPuzzleIds
-                        val isCurrent = idx == safePracticeIndex
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(if (isCurrent) c.cardSelectedBg else c.screenBg)
-                                .clickable {
-                                    practiceIndex = idx
-                                    showPuzzleListSheet = false
+                if (visibleSheetEntries.isEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(containerShape)
+                            .background(c.screenBg)
+                            .border(1.dp, c.border, containerShape)
+                            .padding(vertical = 32.dp, horizontal = 16.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "All puzzles in this filter are solved!",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = c.textSecondary
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 380.dp)
+                            .clip(containerShape)
+                            .background(c.screenBg)
+                            .border(1.dp, c.border, containerShape)
+                    ) {
+                        itemsIndexed(
+                            items = visibleSheetEntries,
+                            key = { _, pair -> pair.second.id }
+                        ) { rowIdx, (origIdx, item) ->
+                            val isSolved = item.id in uiState.solvedPuzzleIds
+                            val isCurrent = origIdx == safePracticeIndex
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (isCurrent) c.cardSelectedBg else c.screenBg)
+                                    .clickable {
+                                        practiceIndex = origIdx
+                                        showPuzzleListSheet = false
+                                    }
+                                    .padding(horizontal = 14.dp, vertical = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${origIdx + 1}. ${item.title}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = c.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${item.category.label} × ${item.rating} (${ChessPuzzles.difficultyLabel(item.rating)})",
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                        color = c.textSecondary
+                                    )
                                 }
-                                .padding(horizontal = 14.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${idx + 1}. ${item.title}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = c.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${item.category.label} × ${item.rating} (${ChessPuzzles.difficultyLabel(item.rating)})",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                                    color = c.textSecondary
-                                )
+                                if (isSolved) {
+                                    PhosphorIcon(
+                                        resId = R.drawable.ic_ph_check_regular,
+                                        contentDescription = "Solved",
+                                        tint = c.turnDot,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
-                            if (isSolved) {
-                                PhosphorIcon(
-                                    resId = R.drawable.ic_ph_check_regular,
-                                    contentDescription = "Solved",
-                                    tint = c.turnDot,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            if (rowIdx < visibleSheetEntries.lastIndex) {
+                                HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                             }
-                        }
-                        if (idx < practiceList.lastIndex) {
-                            HorizontalDivider(thickness = 0.5.dp, color = c.divider)
                         }
                     }
                 }

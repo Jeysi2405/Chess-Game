@@ -80,7 +80,8 @@ data class MatchHistoryEntry(
     val startFen: String = "",
     val uciMoves: List<String> = emptyList(),
     val accuracyPercent: Int? = null,
-    val ratingCounts: Map<String, Int> = emptyMap()
+    val ratingCounts: Map<String, Int> = emptyMap(),
+    val moveRatings: List<String> = emptyList()
 )
 
 enum class PieceColor {

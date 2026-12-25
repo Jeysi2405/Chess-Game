@@ -1235,6 +1235,51 @@ object ChessEngine {
         return applyMove(state, matched)
     }
 
+    fun inferCastleRights(board: List<Piece?>): CastleRights {
+        val wkHome = board[Square(0, 4).index] == Piece(PieceType.KING, PieceColor.WHITE)
+        val bkHome = board[Square(7, 4).index] == Piece(PieceType.KING, PieceColor.BLACK)
+        return CastleRights(
+            whiteKingside = wkHome && board[Square(0, 7).index] == Piece(PieceType.ROOK, PieceColor.WHITE),
+            whiteQueenside = wkHome && board[Square(0, 0).index] == Piece(PieceType.ROOK, PieceColor.WHITE),
+            blackKingside = bkHome && board[Square(7, 7).index] == Piece(PieceType.ROOK, PieceColor.BLACK),
+            blackQueenside = bkHome && board[Square(7, 0).index] == Piece(PieceType.ROOK, PieceColor.BLACK)
+        )
+    }
+
+    /**
+     * Strictly parses a FEN string pasted by the user into (64-square board, sideToMove),
+     * returning null if malformed.
+     */
+    fun tryParseCustomFen(rawFen: String): Pair<List<Piece?>, PieceColor>? {
+        val parts = rawFen.trim().split(Regex("\\s+"))
+        if (parts.isEmpty()) return null
+        val rows = parts[0].split("/")
+        if (rows.size != 8) return null
+        val board = MutableList<Piece?>(64) { null }
+        for (fenRowIdx in 0 until 8) {
+            val rank = 7 - fenRowIdx
+            var file = 0
+            for (ch in rows[fenRowIdx]) {
+                if (ch in '1'..'8') {
+                    file += ch - '0'
+                } else {
+                    val color = if (ch.isUpperCase()) PieceColor.WHITE else PieceColor.BLACK
+                    val type = PieceType.fromFenChar(ch) ?: return null
+                    if (file >= 8) return null
+                    board[rank * 8 + file] = Piece(type, color)
+                    file++
+                }
+            }
+            if (file != 8) return null
+        }
+        val turn = when (parts.getOrNull(1)?.lowercase()) {
+            null, "w" -> PieceColor.WHITE
+            "b" -> PieceColor.BLACK
+            else -> return null
+        }
+        return board to turn
+    }
+
     fun validateCustomBoard(board: List<Piece?>, turn: PieceColor): String? {
         val whiteKings = board.count { it == Piece(PieceType.KING, PieceColor.WHITE) }
         val blackKings = board.count { it == Piece(PieceType.KING, PieceColor.BLACK) }

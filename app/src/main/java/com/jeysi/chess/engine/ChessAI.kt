@@ -45,7 +45,10 @@ object ChessAI {
         zChecks = Array(2) { LongArray(4) { rng.nextLong() } }
     }
 
-    private class SearchContext(ttSize: Int = TT_SIZE) {
+    private class SearchContext(
+        ttSize: Int = TT_SIZE,
+        val deadlineNanos: Long = Long.MAX_VALUE
+    ) {
         val ttMask = ttSize - 1
         val ttKey = LongArray(ttSize)
         val ttDepth = ByteArray(ttSize) { -1 }
@@ -54,6 +57,19 @@ object ChessAI {
         val ttMove = arrayOfNulls<Move>(ttSize)
         val killer1 = arrayOfNulls<Move>(MAX_KILLER_PLY)
         val killer2 = arrayOfNulls<Move>(MAX_KILLER_PLY)
+        var nodes = 0
+        var aborted = false
+
+        fun checkTime(): Boolean {
+            if (aborted) return true
+            if (deadlineNanos == Long.MAX_VALUE) return false
+            nodes++
+            if ((nodes and 511) == 0 && System.nanoTime() >= deadlineNanos) {
+                aborted = true
+                return true
+            }
+            return false
+        }
 
         fun recordKiller(ply: Int, move: Move) {
             if (ply !in 0 until MAX_KILLER_PLY) return
@@ -62,6 +78,49 @@ object ChessAI {
                 killer1[ply] = move
             }
         }
+    }
+
+    // Curated standard opening variety book (UCI prefix -> strong book responses)
+    private val OPENING_BOOK_UCI: Map<String, List<String>> = mapOf(
+        "" to listOf("e2e4", "d2d4", "c2c4", "g1f3"),
+        "e2e4" to listOf("e7e5", "c7c5", "e7e6", "c7c6"),
+        "d2d4" to listOf("d7d5", "g8f6", "e7e6"),
+        "c2c4" to listOf("e7e5", "g8f6", "c7c5"),
+        "g1f3" to listOf("d7d5", "g8f6", "c7c5"),
+        "e2e4 e7e5" to listOf("g1f3", "b1c3", "f1c4"),
+        "e2e4 e7e5 g1f3" to listOf("b8c6", "g8f6"),
+        "e2e4 e7e5 g1f3 b8c6" to listOf("f1b5", "f1c4", "d2d4"),
+        "e2e4 e7e5 g1f3 b8c6 f1b5" to listOf("a7a6", "g8f6"),
+        "e2e4 e7e5 g1f3 b8c6 f1c4" to listOf("f8c5", "g8f6"),
+        "e2e4 c7c5" to listOf("g1f3", "b1c3", "c2c3"),
+        "e2e4 c7c5 g1f3" to listOf("d7d6", "b8c6", "e7e6"),
+        "e2e4 c7c5 g1f3 d7d6" to listOf("d2d4", "f1b5"),
+        "e2e4 e7e6" to listOf("d2d4"),
+        "e2e4 e7e6 d2d4" to listOf("d7d5"),
+        "e2e4 e7e6 d2d4 d7d5" to listOf("b1c3", "e4e5", "b1d2"),
+        "e2e4 c7c6" to listOf("d2d4"),
+        "e2e4 c7c6 d2d4" to listOf("d7d5"),
+        "e2e4 c7c6 d2d4 d7d5" to listOf("b1c3", "e4e5", "e4d5"),
+        "d2d4 d7d5" to listOf("c2c4", "c1f4", "g1f3"),
+        "d2d4 d7d5 c2c4" to listOf("e7e6", "c7c6", "d5c4"),
+        "d2d4 g8f6" to listOf("c2c4", "c1f4", "g1f3"),
+        "d2d4 g8f6 c2c4" to listOf("e7e6", "g7g6", "c7c5"),
+        "d2d4 g8f6 c2c4 g7g6" to listOf("b1c3", "g1f3"),
+        "d2d4 g8f6 c2c4 e7e6" to listOf("b1c3", "g1f3")
+    )
+
+    private fun pickOpeningBookMove(state: GameState, legal: List<Move>): Move? {
+        if (state.variant != ChessVariant.STANDARD || state.history.size > 5) return null
+        val startedStandard = if (state.history.isEmpty()) {
+            ChessEngine.toFen(state) == ChessEngine.INITIAL_FEN
+        } else {
+            ChessEngine.snapshotToFen(state.history.first().previousSnapshot) == ChessEngine.INITIAL_FEN
+        }
+        if (!startedStandard) return null
+        val key = state.history.joinToString(" ") { it.move.toUci() }
+        val candidates = OPENING_BOOK_UCI[key] ?: return null
+        val legalMatches = candidates.mapNotNull { uci -> legal.firstOrNull { it.toUci() == uci } }
+        return if (legalMatches.isNotEmpty()) legalMatches.random() else null
     }
 
     private fun zobristHash(state: GameState): Long {
@@ -190,6 +249,11 @@ object ChessAI {
         if (legal.isEmpty()) return null
         if (legal.size == 1) return legal.first()
 
+        // Varied opening book for Casual / Intermediate / Master in standard games
+        if (difficulty != AiDifficulty.BEGINNER) {
+            pickOpeningBookMove(state, legal)?.let { return it }
+        }
+
         val effectiveDepth = when (state.variant) {
             ChessVariant.CRAZYHOUSE, ChessVariant.HORDE -> minOf(difficulty.searchDepth, 2)
             ChessVariant.SUICIDE, ChessVariant.LOSERS, ChessVariant.ATOMIC, ChessVariant.FOG_OF_WAR -> minOf(difficulty.searchDepth, 3)
@@ -199,58 +263,86 @@ object ChessAI {
             ChessVariant.CRAZYHOUSE, ChessVariant.HORDE, ChessVariant.SUICIDE, ChessVariant.LOSERS, ChessVariant.ATOMIC, ChessVariant.FOG_OF_WAR -> minOf(difficulty.quiescenceDepth, 2)
             ChessVariant.CHESS960, ChessVariant.KING_OF_THE_HILL, ChessVariant.THREE_CHECK, ChessVariant.STANDARD -> difficulty.quiescenceDepth
         }
-
-        val ctx = SearchContext()
-        val ordered = orderMoves(state, legal, ttMove = null, killer1 = null, killer2 = null)
+        val budgetMs = when (difficulty) {
+            AiDifficulty.BEGINNER -> 300L
+            AiDifficulty.CASUAL -> 550L
+            AiDifficulty.INTERMEDIATE -> 950L
+            AiDifficulty.MASTER -> 1500L
+        }
+        val deadline = System.nanoTime() + budgetMs * 1_000_000L
+        val ctx = SearchContext(TT_SIZE, deadline)
         val isWhite = state.turn == PieceColor.WHITE
-        val scoredMoves = mutableListOf<Pair<Move, Int>>()
+        val startDepth = if (effectiveDepth >= 3) 2 else effectiveDepth
 
-        var bestRawScore = Int.MIN_VALUE + 1
-        val beta = Int.MAX_VALUE - 1
+        var bestCompletedMove: Move? = null
+        var pvMove: Move? = null
 
-        for (move in ordered) {
-            val next = ChessEngine.applyMove(state, move)
-            val searchAlpha = if (bestRawScore == Int.MIN_VALUE + 1) {
-                Int.MIN_VALUE + 1
-            } else {
-                (bestRawScore - difficulty.randomnessCentipawns - 1).coerceAtLeast(Int.MIN_VALUE + 1)
+        for (currentDepth in startDepth..effectiveDepth) {
+            val ordered = orderMoves(state, legal, ttMove = pvMove, killer1 = null, killer2 = null)
+            val scoredMoves = mutableListOf<Pair<Move, Int>>()
+            var bestRawScore = Int.MIN_VALUE + 1
+            var iterBestMove: Move? = null
+            val beta = Int.MAX_VALUE - 1
+
+            for (move in ordered) {
+                val next = ChessEngine.applyMove(state, move)
+                val searchAlpha = if (bestRawScore == Int.MIN_VALUE + 1) {
+                    Int.MIN_VALUE + 1
+                } else {
+                    (bestRawScore - difficulty.randomnessCentipawns - 1).coerceAtLeast(Int.MIN_VALUE + 1)
+                }
+                val score = if (isWhite) {
+                    minimax(
+                        state = next,
+                        depth = currentDepth - 1,
+                        qDepth = effectiveQDepth,
+                        alpha = searchAlpha,
+                        beta = beta,
+                        maximizingWhite = false,
+                        ply = 1,
+                        ctx = ctx
+                    )
+                } else {
+                    -minimax(
+                        state = next,
+                        depth = currentDepth - 1,
+                        qDepth = effectiveQDepth,
+                        alpha = -beta,
+                        beta = -searchAlpha,
+                        maximizingWhite = true,
+                        ply = 1,
+                        ctx = ctx
+                    )
+                }
+                if (ctx.aborted && bestCompletedMove != null) break
+
+                val isMateScore = kotlin.math.abs(score) >= MATE_SCORE - 1000
+                val jitter = if (!isMateScore && difficulty.randomnessCentipawns > 0) {
+                    Random.nextInt(-difficulty.randomnessCentipawns, difficulty.randomnessCentipawns + 1)
+                } else {
+                    0
+                }
+                if (score > bestRawScore) {
+                    bestRawScore = score
+                    iterBestMove = move
+                }
+                scoredMoves.add(move to (score + jitter))
             }
-            val score = if (isWhite) {
-                minimax(
-                    state = next,
-                    depth = effectiveDepth - 1,
-                    qDepth = effectiveQDepth,
-                    alpha = searchAlpha,
-                    beta = beta,
-                    maximizingWhite = false,
-                    ply = 1,
-                    ctx = ctx
-                )
-            } else {
-                -minimax(
-                    state = next,
-                    depth = effectiveDepth - 1,
-                    qDepth = effectiveQDepth,
-                    alpha = -beta,
-                    beta = -searchAlpha,
-                    maximizingWhite = true,
-                    ply = 1,
-                    ctx = ctx
-                )
+
+            if (ctx.aborted && bestCompletedMove != null) {
+                break
             }
-            val isMateScore = kotlin.math.abs(score) >= MATE_SCORE - 1000
-            val jitter = if (!isMateScore && difficulty.randomnessCentipawns > 0) {
-                Random.nextInt(-difficulty.randomnessCentipawns, difficulty.randomnessCentipawns + 1)
-            } else {
-                0
+            val chosen = scoredMoves.maxByOrNull { it.second }?.first
+            if (chosen != null) {
+                bestCompletedMove = chosen
+                pvMove = iterBestMove ?: chosen
             }
-            if (score > bestRawScore) {
-                bestRawScore = score
+            if (kotlin.math.abs(bestRawScore) >= MATE_SCORE - 1000) {
+                break
             }
-            scoredMoves.add(move to (score + jitter))
         }
 
-        return scoredMoves.maxByOrNull { it.second }?.first
+        return bestCompletedMove ?: legal.first()
     }
 
     private fun minimax(
@@ -263,6 +355,8 @@ object ChessAI {
         ply: Int,
         ctx: SearchContext
     ): Int {
+        if (ctx.checkTime()) return evaluate(state)
+
         when (val st = state.status) {
             is GameStatus.Checkmate -> {
                 return if (st.winner == PieceColor.WHITE) MATE_SCORE - ply else -(MATE_SCORE - ply)
@@ -281,7 +375,7 @@ object ChessAI {
 
         if (depth <= 0) {
             return if (qDepth > 0) {
-                quiescence(state, qDepth, alpha, beta, maximizingWhite)
+                quiescence(state, qDepth, alpha, beta, maximizingWhite, ctx)
             } else {
                 evaluate(state)
             }
@@ -330,6 +424,7 @@ object ChessAI {
                     ply + 1,
                     ctx
                 )
+                if (ctx.aborted) return maxEval
                 if (eval > maxEval) {
                     maxEval = eval
                     bestMove = move
@@ -356,6 +451,7 @@ object ChessAI {
                     ply + 1,
                     ctx
                 )
+                if (ctx.aborted) return minEval
                 if (eval < minEval) {
                     minEval = eval
                     bestMove = move
@@ -391,10 +487,11 @@ object ChessAI {
         qDepth: Int,
         alpha: Int,
         beta: Int,
-        maximizingWhite: Boolean
+        maximizingWhite: Boolean,
+        ctx: SearchContext
     ): Int {
         val standPat = evaluate(state)
-        if (qDepth <= 0 || state.status.isGameOver) return standPat
+        if (qDepth <= 0 || state.status.isGameOver || ctx.checkTime()) return standPat
 
         var a = alpha
         var b = beta
@@ -422,8 +519,10 @@ object ChessAI {
                     qDepth - 1,
                     a,
                     b,
-                    false
+                    false,
+                    ctx
                 )
+                if (ctx.aborted) return best
                 if (score > best) best = score
                 if (score > a) a = score
                 if (a >= b) break
@@ -437,8 +536,10 @@ object ChessAI {
                     qDepth - 1,
                     a,
                     b,
-                    true
+                    true,
+                    ctx
                 )
+                if (ctx.aborted) return best
                 if (score < best) best = score
                 if (score < b) b = score
                 if (a >= b) break

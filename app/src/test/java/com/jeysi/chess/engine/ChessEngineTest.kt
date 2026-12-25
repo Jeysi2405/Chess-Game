@@ -410,4 +410,36 @@ class ChessEngineTest {
         val alreadyMated = ChessEngine.fromFen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1").board
         assertNotNull(ChessEngine.validateCustomBoard(alreadyMated, PieceColor.BLACK))
     }
+
+    @Test
+    fun inferCastleRightsAndCustomFenParsingWork() {
+        val stdBoard = ChessEngine.initialState().board
+        val rights = ChessEngine.inferCastleRights(stdBoard)
+        assertTrue(rights.whiteKingside && rights.whiteQueenside && rights.blackKingside && rights.blackQueenside)
+
+        // Removing h1 rook strips white kingside castling only
+        val noH1 = stdBoard.toMutableList()
+        noH1[Square.fromAlgebraic("h1")!!.index] = null
+        val rightsNoH1 = ChessEngine.inferCastleRights(noH1)
+        assertTrue(!rightsNoH1.whiteKingside && rightsNoH1.whiteQueenside && rightsNoH1.blackKingside && rightsNoH1.blackQueenside)
+
+        // Valid custom FEN parsing
+        val parsed = ChessEngine.tryParseCustomFen("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3")
+        assertNotNull(parsed)
+        assertEquals(PieceColor.WHITE, parsed!!.second)
+        assertEquals(Piece(PieceType.KNIGHT, PieceColor.WHITE), parsed.first[Square.fromAlgebraic("f3")!!.index])
+
+        // Malformed FEN rejected cleanly
+        assertNull(ChessEngine.tryParseCustomFen("not a valid fen"))
+        assertNull(ChessEngine.tryParseCustomFen("8/8/8/8/8/8/8 w - - 0 1")) // only 7 ranks
+        assertNull(ChessEngine.tryParseCustomFen("9/8/8/8/8/8/8/8 w - - 0 1")) // invalid count 9
+    }
+
+    @Test
+    fun masterAiPlaysValidOpeningBookMoveFast() {
+        val start = ChessEngine.initialState()
+        val move = ChessAI.findBestMove(start, AiDifficulty.MASTER)
+        assertNotNull(move)
+        assertTrue(ChessEngine.legalMoves(start).contains(move))
+    }
 }

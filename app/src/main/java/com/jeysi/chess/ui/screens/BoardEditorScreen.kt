@@ -1,5 +1,8 @@
 package com.jeysi.chess.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
@@ -32,6 +35,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -48,6 +53,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -55,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.jeysi.chess.ChessUiState
 import com.jeysi.chess.R
 import com.jeysi.chess.engine.ChessEngine
+import com.jeysi.chess.engine.GameState
 import com.jeysi.chess.engine.Piece
 import com.jeysi.chess.engine.PieceColor
 import com.jeysi.chess.engine.PieceType
@@ -65,6 +72,7 @@ import com.jeysi.chess.ui.components.AnimatedColorToggle
 import com.jeysi.chess.ui.components.AnimatedIconButton
 import com.jeysi.chess.ui.components.ChessPieceGraphic
 import com.jeysi.chess.ui.components.PhosphorIcon
+import com.jeysi.chess.ui.components.SmoothBottomSheet
 import com.jeysi.chess.ui.components.pressBounce
 import com.jeysi.chess.ui.theme.ChessTheme
 
@@ -76,11 +84,27 @@ fun BoardEditorScreen(
     onBack: () -> Unit
 ) {
     val c = ChessTheme.colors
+    val context = LocalContext.current
     var board by remember { mutableStateOf(ChessEngine.initialState().board) }
     var sideToMove by remember { mutableStateOf(PieceColor.WHITE) }
     // null = Eraser tool
     var activeBrush by remember { mutableStateOf<Piece?>(Piece(PieceType.QUEEN, PieceColor.WHITE)) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var showFenSheet by remember { mutableStateOf(false) }
+    var fenInput by remember { mutableStateOf("") }
+    var fenError by remember { mutableStateOf<String?>(null) }
+    var copiedFeedback by remember { mutableStateOf(false) }
+
+    val inferredCastleRights = remember(board) { ChessEngine.inferCastleRights(board) }
+    val currentFen = remember(board, sideToMove, inferredCastleRights) {
+        ChessEngine.toFen(
+            GameState(
+                board = board,
+                turn = sideToMove,
+                castleRights = inferredCastleRights
+            )
+        )
+    }
 
     BackHandler(onBack = onBack)
 
@@ -133,14 +157,29 @@ fun BoardEditorScreen(
                     actions = {
                         OutlinedButton(
                             onClick = {
+                                fenInput = currentFen
+                                fenError = null
+                                copiedFeedback = false
+                                showFenSheet = true
+                            },
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, c.border),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.padding(end = 5.dp).height(32.dp)
+                        ) {
+                            Text("FEN", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                        }
+                        OutlinedButton(
+                            onClick = {
                                 board = List(64) { null }
                                 errorMessage = null
                             },
                             shape = CircleShape,
                             border = BorderStroke(1.dp, c.border),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textSecondary),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-                            modifier = Modifier.padding(end = 6.dp).height(32.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                            modifier = Modifier.padding(end = 5.dp).height(32.dp)
                         ) {
                             Text("Clear", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium)
                         }
@@ -152,7 +191,7 @@ fun BoardEditorScreen(
                             shape = CircleShape,
                             border = BorderStroke(1.dp, c.border),
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                             modifier = Modifier.padding(end = 12.dp).height(32.dp)
                         ) {
                             Text("Reset", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
@@ -185,13 +224,25 @@ fun BoardEditorScreen(
                             .padding(horizontal = 14.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = "First to move",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = c.textPrimary,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "First to move",
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = c.textPrimary
+                            )
+                            val castleSummary = buildString {
+                                if (inferredCastleRights.whiteKingside) append('K')
+                                if (inferredCastleRights.whiteQueenside) append('Q')
+                                if (inferredCastleRights.blackKingside) append('k')
+                                if (inferredCastleRights.blackQueenside) append('q')
+                            }.ifEmpty { "None" }
+                            Text(
+                                text = "Castling: $castleSummary",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = c.textSecondary
+                            )
+                        }
                         AnimatedColorToggle(
                             selected = sideToMove,
                             onSelect = { sideToMove = it }
@@ -400,6 +451,85 @@ fun BoardEditorScreen(
                 showEraser = true,
                 onSelect = { activeBrush = it }
             )
+        }
+    }
+
+    if (showFenSheet) {
+        SmoothBottomSheet(
+            title = "FEN Position",
+            onDismiss = { showFenSheet = false }
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "Copy the current board setup or paste a FEN string to load a position.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = c.textSecondary
+                )
+                OutlinedTextField(
+                    value = fenInput,
+                    onValueChange = {
+                        fenInput = it
+                        fenError = null
+                    },
+                    singleLine = true,
+                    placeholder = { Text("Paste FEN string...", color = c.textMuted) },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = c.borderSelected,
+                        unfocusedBorderColor = c.border,
+                        focusedTextColor = c.textPrimary,
+                        unfocusedTextColor = c.textPrimary,
+                        cursorColor = c.textPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                fenError?.let { err ->
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = c.dangerFg
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("Chess FEN", currentFen))
+                            copiedFeedback = true
+                        },
+                        shape = CircleShape,
+                        border = BorderStroke(1.dp, c.border),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = c.textPrimary),
+                        modifier = Modifier.weight(1f).height(46.dp)
+                    ) {
+                        Text(if (copiedFeedback) "Copied!" else "Copy FEN", fontWeight = FontWeight.Medium)
+                    }
+                    Button(
+                        onClick = {
+                            val parsed = ChessEngine.tryParseCustomFen(fenInput)
+                            if (parsed == null) {
+                                fenError = "Invalid FEN format. Check piece ranks and side to move."
+                            } else {
+                                board = parsed.first
+                                sideToMove = parsed.second
+                                errorMessage = null
+                                showFenSheet = false
+                            }
+                        },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = c.accentBg,
+                            contentColor = c.accentFg
+                        ),
+                        modifier = Modifier.weight(1f).height(46.dp)
+                    ) {
+                        Text("Load FEN", fontWeight = FontWeight.SemiBold)
+                    }
+                }
+            }
         }
     }
 }

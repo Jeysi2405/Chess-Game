@@ -40,6 +40,13 @@ import com.jeysi.chess.ui.components.OutlineCloseButton
 import com.jeysi.chess.ui.theme.ChessTheme
 
 val APP_CHANGELOG = listOf(
+    "v1.49.0" to listOf(
+        "+ Added an evaluation bar, captured pieces, move ratings, and playback speed controls (0.5× / 1× / 2×) to Match Replay.",
+        "+ Added an \"Unsolved\" filter in Puzzle Browse and a Daily Puzzle streak counter.",
+        "+ Added automatic castling detection and FEN copy/paste import in Board Editor.",
+        "~ Added opening variety and a search time cap to the Computer so Master games feel fresher and never stall.",
+        "~ Moved the 500-puzzle library loading to the background for faster app startup."
+    ),
     "v1.48.0" to listOf(
         "~ Paused local game clocks and Puzzle Rush/Storm timers automatically while Settings is open or when the app is minimized.",
         "~ Saved your chosen Computer difficulty across app restarts.",

@@ -123,6 +123,8 @@ data class ChessUiState(
     val bestStormScore: Int = 0,
     val bestPuzzleStreak: Int = 0,
     val dailyPuzzleSolvedDate: String? = null,
+    val dailyPuzzleStreak: Int = 0,
+    val bestDailyPuzzleStreak: Int = 0,
     val dailyPuzzle: ChessPuzzle? = null,
     val isLoadingDailyPuzzle: Boolean = false,
     val stats: PlayerStats = PlayerStats(),
@@ -244,11 +246,17 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 hapticsEnabled = prefs.getBoolean("haptics_enabled", true),
                 spokenMovesEnabled = prefs.getBoolean("spoken_moves_enabled", false),
                 solvedPuzzleIds = prefs.getStringSet("solved_puzzles", emptySet())?.toSet() ?: emptySet(),
-                totalPuzzleCount = ChessPuzzles.ensureLoaded(application).size,
+                totalPuzzleCount = ChessPuzzles.all.size,
                 bestRushScore = prefs.getInt("puzzle_best_rush", 0),
                 bestStormScore = prefs.getInt("puzzle_best_storm", 0),
                 bestPuzzleStreak = prefs.getInt("puzzle_best_streak", 0),
                 dailyPuzzleSolvedDate = prefs.getString("puzzle_daily_solved_date", null),
+                dailyPuzzleStreak = run {
+                    val lastDate = prefs.getString("puzzle_daily_solved_date", null)
+                    val saved = prefs.getInt("puzzle_daily_streak", 0)
+                    if (lastDate == ChessPuzzles.todayDateKey() || lastDate == ChessPuzzles.yesterdayDateKey()) saved else 0
+                },
+                bestDailyPuzzleStreak = prefs.getInt("puzzle_best_daily_streak", 0),
                 stats = PlayerStats(
                     gamesPlayed = prefs.getInt("stats_games", 0),
                     wins = prefs.getInt("stats_wins", 0),
@@ -315,6 +323,10 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         }
         loadSavedGameSummary()
         loadMatchHistory()
+        viewModelScope.launch(Dispatchers.IO) {
+            val loaded = ChessPuzzles.ensureLoaded(getApplication())
+            _uiState.update { it.copy(totalPuzzleCount = loaded.size) }
+        }
     }
 
     private fun observeMultiplayer() {
@@ -490,6 +502,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             .remove("puzzle_best_storm")
             .remove("puzzle_best_streak")
             .remove("puzzle_daily_solved_date")
+            .remove("puzzle_daily_streak")
+            .remove("puzzle_best_daily_streak")
             .apply()
         _uiState.update {
             it.copy(
@@ -497,7 +511,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 bestRushScore = 0,
                 bestStormScore = 0,
                 bestPuzzleStreak = 0,
-                dailyPuzzleSolvedDate = null
+                dailyPuzzleSolvedDate = null,
+                dailyPuzzleStreak = 0,
+                bestDailyPuzzleStreak = 0
             )
         }
     }
@@ -873,7 +889,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             startFen = startFen,
             uciMoves = st.gameState.history.map { it.move.toUci() },
             accuracyPercent = accuracy,
-            ratingCounts = ratingCounts
+            ratingCounts = ratingCounts,
+            moveRatings = st.gameState.history.indices.map { ply -> st.moveRatings[ply]?.name ?: "" }
         )
         appendMatchHistoryEntry(entry)
 
@@ -942,6 +959,12 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                                     }
                                 }
                             }
+                            val mrArr = obj.optJSONArray("moveRatings")
+                            val moveRatingsList = buildList {
+                                if (mrArr != null) {
+                                    for (j in 0 until mrArr.length()) add(mrArr.optString(j, ""))
+                                }
+                            }
                             val acc = if (obj.has("accuracyPercent")) obj.optInt("accuracyPercent", -1).takeIf { it >= 0 } else null
                             val variant = runCatching {
                                 ChessVariant.valueOf(obj.getString("variant"))
@@ -963,7 +986,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                                     startFen = obj.optString("startFen", ""),
                                     uciMoves = uciMoves,
                                     accuracyPercent = acc,
-                                    ratingCounts = ratingCounts
+                                    ratingCounts = ratingCounts,
+                                    moveRatings = moveRatingsList
                                 )
                             )
                         }
@@ -989,6 +1013,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                     e.uciMoves.forEach { uciArr.put(it) }
                     val countsObj = org.json.JSONObject()
                     e.ratingCounts.forEach { (k, v) -> countsObj.put(k, v) }
+                    val mrArr = org.json.JSONArray()
+                    e.moveRatings.forEach { mrArr.put(it) }
                     arr.put(
                         org.json.JSONObject().apply {
                             put("id", e.id)
@@ -1007,6 +1033,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                             put("uciMoves", uciArr)
                             if (e.accuracyPercent != null) put("accuracyPercent", e.accuracyPercent)
                             put("ratingCounts", countsObj)
+                            put("moveRatings", mrArr)
                         }
                     )
                 }
@@ -1103,7 +1130,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         val initial = GameState(
             board = board,
             turn = turn,
-            castleRights = CastleRights(false, false, false, false),
+            castleRights = ChessEngine.inferCastleRights(board),
             variant = ChessVariant.STANDARD
         )
         val withCounts = initial.copy(positionCounts = mapOf(ChessEngine.positionKey(initial) to 1))
@@ -1147,12 +1174,29 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun markDailyPuzzleSolved(dateKey: String, puzzleId: String) {
-        val next = if (puzzleId.startsWith("daily_")) _uiState.value.solvedPuzzleIds else _uiState.value.solvedPuzzleIds + puzzleId
+        val cur = _uiState.value
+        val next = if (puzzleId.startsWith("daily_")) cur.solvedPuzzleIds else cur.solvedPuzzleIds + puzzleId
+        val prevDate = cur.dailyPuzzleSolvedDate
+        val newStreak = when (prevDate) {
+            dateKey -> cur.dailyPuzzleStreak.coerceAtLeast(1)
+            ChessPuzzles.yesterdayDateKey() -> cur.dailyPuzzleStreak + 1
+            else -> 1
+        }
+        val newBestStreak = maxOf(cur.bestDailyPuzzleStreak, newStreak)
         prefs.edit()
             .putStringSet("solved_puzzles", next)
             .putString("puzzle_daily_solved_date", dateKey)
+            .putInt("puzzle_daily_streak", newStreak)
+            .putInt("puzzle_best_daily_streak", newBestStreak)
             .apply()
-        _uiState.update { it.copy(solvedPuzzleIds = next, dailyPuzzleSolvedDate = dateKey) }
+        _uiState.update {
+            it.copy(
+                solvedPuzzleIds = next,
+                dailyPuzzleSolvedDate = dateKey,
+                dailyPuzzleStreak = newStreak,
+                bestDailyPuzzleStreak = newBestStreak
+            )
+        }
     }
 
     fun recordRushScore(score: Int) {
