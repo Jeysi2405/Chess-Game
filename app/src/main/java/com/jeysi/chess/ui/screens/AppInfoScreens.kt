@@ -40,6 +40,11 @@ import com.jeysi.chess.ui.components.OutlineCloseButton
 import com.jeysi.chess.ui.theme.ChessTheme
 
 val APP_CHANGELOG = listOf(
+    "v1.47.0" to listOf(
+        "+ Added 500 real puzzles (520 total offline) across 6 themes and 4 difficulty levels.",
+        "+ Added 5 puzzle modes: Daily Puzzle, Practice, Puzzle Rush, Puzzle Storm, and Puzzle Streak with saved best scores.",
+        "~ Redesigned the puzzle gameplay screen with side-to-move emblems, difficulty strength bars, step progress bars, live run history pills, countdown timers, and solve feedback."
+    ),
     "v1.46.0" to listOf(
         "+ Added quick Auto-Flip toggles for Pass & Play on both the Main Screen and gameplay top bar.",
         "~ Redesigned the bottom Nav Bar across Gameplay, Puzzles, and Match Replay into a cleaner floating pill with tactile press highlights.",
@@ -294,8 +299,9 @@ fun LegalFullScreen(onClose: () -> Unit) {
                 "This app does not collect personal data, does not track your activity, and includes no ads.",
                 "Internet access is used only to check for app updates from GitHub Releases and to play local Wi-Fi or Hotspot matches with nearby players."
             ),
-            "Open-Source Artwork & Sounds" to listOf(
+            "Open-Source Artwork, Puzzles & Sounds" to listOf(
                 "Chess piece designs and sound effect packs include open-source community sets created by Lichess contributors and independent chess artists under their respective open-source and Creative Commons licenses.",
+                "Built-in chess puzzles include positions from the Lichess Open Puzzle Database released under the CC0 1.0 Public Domain license.",
                 "Interface icons are sourced from Phosphor Icons under the MIT License."
             ),
             "Terms & Disclaimer" to listOf(

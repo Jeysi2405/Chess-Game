@@ -370,12 +370,12 @@ fun HomeScreen(
 
                     BentoTileCard(
                         title = "Puzzles",
-                        meta = "${uiState.solvedPuzzleIds.size}/20 solved",
+                        meta = "${uiState.solvedPuzzleIds.size}/${uiState.totalPuzzleCount} solved",
                         regularIcon = R.drawable.ic_ph_strategy_regular,
                         filledIcon = R.drawable.ic_ph_strategy_regular,
                         selected = false,
                         isNavigation = true,
-                        progressFraction = (uiState.solvedPuzzleIds.size / 20f).coerceIn(0f, 1f),
+                        progressFraction = (uiState.solvedPuzzleIds.size.toFloat() / uiState.totalPuzzleCount.coerceAtLeast(1)).coerceIn(0f, 1f),
                         onClick = onOpenPuzzles,
                         modifier = Modifier
                             .weight(1f)

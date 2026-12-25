@@ -956,7 +956,7 @@ fun SettingsFullScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             Text(
-                                text = "${uiState.solvedPuzzleIds.size}/20",
+                                text = "${uiState.solvedPuzzleIds.size}/${uiState.totalPuzzleCount}",
                                 style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
                                 color = c.textSecondary
                             )

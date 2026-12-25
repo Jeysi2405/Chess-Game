@@ -107,7 +107,7 @@ fun ChessBoardView(
     overrideLastMove: Move? = null
 ) {
     val activeBoard = overrideBoard ?: gameState.board
-    val activeLastMove = if (overrideBoard != null) overrideLastMove else gameState.lastMove
+    val activeLastMove = if (overrideBoard != null) overrideLastMove else (overrideLastMove ?: gameState.lastMove)
     val isReviewingHistory = overrideBoard != null
 
     val pieceBitmaps = rememberPieceBitmaps(pieceStyle)

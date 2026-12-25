@@ -246,18 +246,37 @@ class ChessEngineTest {
 
     @Test
     fun allBuiltInPuzzlesAreValidAndSolvable() {
-        assertEquals(20, ChessPuzzles.all.size)
-        for (puzzle in ChessPuzzles.all) {
-            var state = ChessEngine.fromFen(puzzle.fen)
+        val tsvFile = java.io.File("src/main/assets/puzzles/lichess_puzzles.tsv")
+        assertTrue("Expected bundled Lichess puzzle dataset at ${tsvFile.absolutePath}", tsvFile.exists())
+        val extra = tsvFile.inputStream().use { ChessPuzzles.parseTsvStream(it) }
+        assertEquals("Expected exactly 500 bundled Lichess puzzles", 500, extra.size)
+
+        val combined = ChessPuzzles.all + extra
+        assertEquals("Expected 520 total puzzles (20 classic + 500 Lichess)", 520, combined.size)
+        assertEquals("All puzzle IDs must be unique", 520, combined.map { it.id }.toSet().size)
+
+        for (puzzle in combined) {
+            var state = ChessPuzzles.initialStateFor(puzzle)
+            if (puzzle.setupUci != null) {
+                val base = ChessEngine.fromFen(puzzle.fen)
+                assertNotNull(
+                    "Illegal setup move ${puzzle.setupUci} in puzzle ${puzzle.id}",
+                    ChessPuzzles.parseUciMove(base, puzzle.setupUci)
+                )
+            }
             assertTrue("Puzzle ${puzzle.id} must start in progress", !state.status.isGameOver)
-            for (uci in puzzle.solutionUci) {
+            assertTrue("Puzzle ${puzzle.id} must have odd number of solution plies", puzzle.solutionUci.size % 2 == 1)
+            for ((step, uci) in puzzle.solutionUci.withIndex()) {
                 val move = ChessPuzzles.parseUciMove(state, uci)
-                assertNotNull("Illegal move $uci in puzzle ${puzzle.id}", move)
+                assertNotNull("Illegal move #$step ($uci) in puzzle ${puzzle.id}", move)
                 state = ChessEngine.applyMove(state, move!!)
             }
-            if (puzzle.category == PuzzleCategory.MATE_IN_1 || puzzle.category == PuzzleCategory.MATE_IN_2) {
+            if (puzzle.category == PuzzleCategory.MATE_IN_1 ||
+                puzzle.category == PuzzleCategory.MATE_IN_2 ||
+                puzzle.category == PuzzleCategory.MATE_IN_3
+            ) {
                 assertTrue(
-                    "Puzzle ${puzzle.id} must end in Checkmate, got ${state.status}",
+                    "Mate puzzle ${puzzle.id} (${puzzle.category}) must end in Checkmate, got ${state.status}",
                     state.status is GameStatus.Checkmate
                 )
             }

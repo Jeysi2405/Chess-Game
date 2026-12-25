@@ -268,6 +268,10 @@ private fun ChessAppRoot(
                 AppScreen.PUZZLES -> PuzzleScreen(
                     uiState = uiState,
                     onPuzzleSolved = vm::markPuzzleSolved,
+                    onDailyPuzzleSolved = vm::markDailyPuzzleSolved,
+                    onRecordRushScore = vm::recordRushScore,
+                    onRecordStormScore = vm::recordStormScore,
+                    onRecordPuzzleStreak = vm::recordPuzzleStreak,
                     onMoveFeedback = vm::playPuzzleFeedback,
                     onWrongMoveFeedback = vm::playWrongMoveFeedback,
                     onOpenSettings = { showSettingsScreen = true },

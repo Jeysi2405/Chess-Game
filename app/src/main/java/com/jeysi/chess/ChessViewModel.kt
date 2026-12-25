@@ -11,6 +11,8 @@ import com.jeysi.chess.engine.AiDifficulty
 import com.jeysi.chess.engine.CastleRights
 import com.jeysi.chess.engine.ChessAI
 import com.jeysi.chess.engine.ChessEngine
+import com.jeysi.chess.engine.ChessPuzzle
+import com.jeysi.chess.engine.ChessPuzzles
 import com.jeysi.chess.engine.ChessVariant
 import com.jeysi.chess.engine.GameState
 import com.jeysi.chess.engine.GameStatus
@@ -116,6 +118,13 @@ data class ChessUiState(
     val activeReplayEntry: MatchHistoryEntry? = null,
     val evalCentipawns: Int = 0,
     val solvedPuzzleIds: Set<String> = emptySet(),
+    val totalPuzzleCount: Int = ChessPuzzles.all.size,
+    val bestRushScore: Int = 0,
+    val bestStormScore: Int = 0,
+    val bestPuzzleStreak: Int = 0,
+    val dailyPuzzleSolvedDate: String? = null,
+    val dailyPuzzle: ChessPuzzle? = null,
+    val isLoadingDailyPuzzle: Boolean = false,
     val stats: PlayerStats = PlayerStats(),
     val savedGameSummary: SavedGameSummary? = null,
     val isBotMatchPaused: Boolean = false,
@@ -234,6 +243,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 hapticsEnabled = prefs.getBoolean("haptics_enabled", true),
                 spokenMovesEnabled = prefs.getBoolean("spoken_moves_enabled", false),
                 solvedPuzzleIds = prefs.getStringSet("solved_puzzles", emptySet())?.toSet() ?: emptySet(),
+                totalPuzzleCount = ChessPuzzles.ensureLoaded(application).size,
+                bestRushScore = prefs.getInt("puzzle_best_rush", 0),
+                bestStormScore = prefs.getInt("puzzle_best_storm", 0),
+                bestPuzzleStreak = prefs.getInt("puzzle_best_streak", 0),
+                dailyPuzzleSolvedDate = prefs.getString("puzzle_daily_solved_date", null),
                 stats = PlayerStats(
                     gamesPlayed = prefs.getInt("stats_games", 0),
                     wins = prefs.getInt("stats_wins", 0),
@@ -462,8 +476,22 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun resetPuzzleProgress() {
-        prefs.edit().remove("solved_puzzles").apply()
-        _uiState.update { it.copy(solvedPuzzleIds = emptySet()) }
+        prefs.edit()
+            .remove("solved_puzzles")
+            .remove("puzzle_best_rush")
+            .remove("puzzle_best_storm")
+            .remove("puzzle_best_streak")
+            .remove("puzzle_daily_solved_date")
+            .apply()
+        _uiState.update {
+            it.copy(
+                solvedPuzzleIds = emptySet(),
+                bestRushScore = 0,
+                bestStormScore = 0,
+                bestPuzzleStreak = 0,
+                dailyPuzzleSolvedDate = null
+            )
+        }
     }
 
     fun resetSettingsToDefaults() {
@@ -523,11 +551,26 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openPuzzles() {
+        ChessPuzzles.ensureLoaded(getApplication())
         _uiState.update {
             it.copy(
                 screen = AppScreen.PUZZLES,
+                totalPuzzleCount = ChessPuzzles.all.size,
                 backStack = pushScreen(it.backStack, AppScreen.PUZZLES)
             )
+        }
+        loadDailyPuzzleIfNeeded()
+    }
+
+    private fun loadDailyPuzzleIfNeeded() {
+        val today = ChessPuzzles.todayDateKey()
+        val existing = _uiState.value.dailyPuzzle
+        if (existing != null && existing.id.contains(today)) return
+        if (_uiState.value.isLoadingDailyPuzzle) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingDailyPuzzle = true) }
+            val fetched = ChessPuzzles.fetchDailyPuzzle(today)
+            _uiState.update { it.copy(dailyPuzzle = fetched, isLoadingDailyPuzzle = false) }
         }
     }
 
@@ -1093,6 +1136,33 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         val next = _uiState.value.solvedPuzzleIds + puzzleId
         prefs.edit().putStringSet("solved_puzzles", next).apply()
         _uiState.update { it.copy(solvedPuzzleIds = next) }
+    }
+
+    fun markDailyPuzzleSolved(dateKey: String, puzzleId: String) {
+        val next = if (puzzleId.startsWith("daily_")) _uiState.value.solvedPuzzleIds else _uiState.value.solvedPuzzleIds + puzzleId
+        prefs.edit()
+            .putStringSet("solved_puzzles", next)
+            .putString("puzzle_daily_solved_date", dateKey)
+            .apply()
+        _uiState.update { it.copy(solvedPuzzleIds = next, dailyPuzzleSolvedDate = dateKey) }
+    }
+
+    fun recordRushScore(score: Int) {
+        if (score <= _uiState.value.bestRushScore) return
+        prefs.edit().putInt("puzzle_best_rush", score).apply()
+        _uiState.update { it.copy(bestRushScore = score) }
+    }
+
+    fun recordStormScore(score: Int) {
+        if (score <= _uiState.value.bestStormScore) return
+        prefs.edit().putInt("puzzle_best_storm", score).apply()
+        _uiState.update { it.copy(bestStormScore = score) }
+    }
+
+    fun recordPuzzleStreak(streak: Int) {
+        if (streak <= _uiState.value.bestPuzzleStreak) return
+        prefs.edit().putInt("puzzle_best_streak", streak).apply()
+        _uiState.update { it.copy(bestPuzzleStreak = streak) }
     }
 
     fun playPuzzleFeedback(record: com.jeysi.chess.engine.MoveRecord, nextStatus: GameStatus) {
